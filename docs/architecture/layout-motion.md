@@ -107,6 +107,11 @@ grid-named aliases so existing imports remain source-compatible.
 Use it when survivors change tracks, columns, sizes, or element families. Do
 not use it for a single conditional row or for pointer-driven movement.
 
+When the survivors stand in another list, draw them once over it at the boxes
+their originals hold, capture, then give them their own layout and play. The
+originals stay hidden until their copies land on them again. The LOOP tab's
+closing steps do this: `OptionMarkedPage.svelte`.
+
 ## Sequence edits inside a pictograph
 
 When a sequence edit changes what an existing pictograph shows, the drawing

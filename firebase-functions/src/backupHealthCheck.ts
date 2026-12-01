@@ -1,6 +1,6 @@
-import * as functions from "firebase-functions";
 import { defineSecret } from "firebase-functions/params";
 import { v1 } from "@google-cloud/firestore";
+import { runAsV1 } from "./runtime/runAs";
 
 const PROJECT_ID = "the-kinetic-alphabet";
 // The Firestore database for this project is in nam5 (multi-region).
@@ -48,11 +48,10 @@ async function findNewestBackup(client: AdminClient) {
  * it emails independently. Two alerting paths cover different silent-
  * failure modes.
  */
-export const backupHealthCheck = functions
-  .runWith({
-    timeoutSeconds: 120,
-    secrets: [backupHealthcheckUrl],
-  })
+export const backupHealthCheck = runAsV1({
+  timeoutSeconds: 120,
+  secrets: [backupHealthcheckUrl],
+})
   .region("us-central1")
   .pubsub.schedule("every monday 09:00")
   .timeZone("UTC")

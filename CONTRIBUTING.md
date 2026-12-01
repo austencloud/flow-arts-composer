@@ -1,4 +1,4 @@
-# Contributing to TKA Platform
+# Contributing to Flow Arts Composer
 
 Thanks for your interest in contributing to The Kinetic Alphabet. This project is a mix of open-source foundation packages (MIT), an application under the Elastic License 2.0, and openly licensed documentation and data. See the root `LICENSE` file for the full breakdown.
 

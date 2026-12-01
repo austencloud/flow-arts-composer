@@ -46,6 +46,10 @@ export {
   loopSpecWithReflectionAxis,
   validateLOOPSpec,
   type LOOPSpecValidationError,
+  type RewoundOrder,
+  REWOUND_ORDERS,
+  rewoundOrderOf,
+  withoutRewound,
 } from "./loop-spec.js";
 
 // Validator
@@ -253,6 +257,7 @@ export {
   completeLOOPExtension,
   isLegacyLOOPSeedValid,
   isSupportedLegacyLOOPType,
+  legacyExtensionSpec,
   type LOOPCompletionRequest,
   type LOOPCompletionResult,
 } from "./execution/complete-loop-extension.js";

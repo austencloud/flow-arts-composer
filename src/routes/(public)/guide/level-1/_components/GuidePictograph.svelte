@@ -36,6 +36,9 @@
     /** Draw the app's StepNumber overlay ("Start" for step 0, else the
      *  number) from the data's stepNumber, as the Create step grid does. */
     showStepNumbers = false,
+    /** The hand's colour key under a start position; undefined keeps the
+     *  pictograph's own rule. */
+    showHandKey,
     /** Opt-in theme override for the reflow flow view. "dark" renders the
      *  pictograph dark (dark fill + light grid/props) instead of the print
      *  ink-on-white that getGuidePrintMode() otherwise forces; "light" keeps the
@@ -63,6 +66,7 @@
     showReversals?: boolean;
     showNonRadialPoints?: boolean;
     showStepNumbers?: boolean;
+    showHandKey?: boolean;
     forceTheme?: "light" | "dark";
     placeholder?: boolean;
   } = $props();
@@ -190,6 +194,7 @@
     {showNonRadialPoints}
     {stepNumber}
     showStepNumber={showStepNumbers}
+    showHandColorKey={showHandKey}
     leftMotionVisible={true}
     rightMotionVisible={true}
   />

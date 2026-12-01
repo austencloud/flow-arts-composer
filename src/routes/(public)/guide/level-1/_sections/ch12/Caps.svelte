@@ -4,8 +4,7 @@
 
 <GuideSection id="loops" title="LOOPs">
   <p>
-    When a word ends on a variation of its start position, we can repeat it with a transformation
-    applied, eventually returning back to the start position (aka home). This type of sequence is
+    When a word ends on a variation of its start position, you can repeat it with a transformation applied, until it comes back to the start position (aka home). This type of sequence is
     called a LOOP.
   </p>
   <p>LOOPs have six base transformation types:</p>

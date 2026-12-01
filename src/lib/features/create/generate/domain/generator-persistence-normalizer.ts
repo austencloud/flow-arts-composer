@@ -65,6 +65,15 @@ export function normalizePersistedGenerationConfig(
   ) {
     delete normalized.matchHandTurns;
   }
+  // A setup saved with LOOP off can carry loopType: null. The LOOP card opens
+  // its panel on the current type, and with none it opened an empty panel, so
+  // drop it and let the current or default type stand.
+  if (
+    "loopType" in value &&
+    (typeof value.loopType !== "string" || value.loopType === "")
+  ) {
+    delete normalized.loopType;
+  }
   // Level 4 (SKEWED) pictograph data does not exist yet (see
   // MAX_AVAILABLE_LEVEL in config-mapper.ts). A config saved to localStorage
   // or Firestore before that gate existed can still carry level 4; clamp it

@@ -67,8 +67,9 @@ export class FrameSystem {
   private gridJoinTweenEnded: (() => void) | null = null;
   /**
    * The glide between a sequence and its transform. PlaybackSync starts it
-   * when the host keeps the same `transitionKey` across the change; frames
-   * built while it runs blend the props from where they were drawn.
+   * when the host keeps the same `transitionKey` across the change, or per
+   * hand when the host names `transitionHands`; frames built while it runs
+   * blend the props from where they were drawn.
    */
   readonly poseGlide = new PoseGlide();
   /** Pure pose source for slow-frame trail sampling; reads the lifecycle
@@ -132,6 +133,11 @@ export class FrameSystem {
       performance.now(),
       !!props.sequenceData
     );
+    params.poseGlideHands =
+      params.poseGlide && this.poseGlide.perHand
+        ? this.poseGlide.glidingHands
+        : undefined;
+    params.mandalaHandReveal = props.mandalaHandReveal ?? null;
     this.applyGridJoin(
       params,
       resolveAnimationGridJoin(props.sequenceData, props.gridMode)

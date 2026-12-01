@@ -22,8 +22,7 @@
 
   <p>
     In this example of B&#x394;MX, the right hand stops on steps 2 and 4 before resuming its motion
-    around the center point. Even when there is a step with no motion in between, we can still mark
-    the reversal with an "R" to indicate the prop reversal.
+    around the center point. Even when there is a step with no motion in between, an "R" still marks the prop reversal.
   </p>
   <GuideDiagram
     src="/guide/level-1/images/prop-rev-caps/BΔMX.png"

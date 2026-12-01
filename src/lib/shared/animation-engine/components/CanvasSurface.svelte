@@ -33,6 +33,8 @@ captureEffectDiagnostics to the context menu.
 ================================================================================
 -->
 <script lang="ts">
+  import type { PoseGlideHands } from "../services/pose-glide";
+  import type { MandalaHandRevealMap } from "#lib/shared/mandala/domain/mandala-overlay-types.js";
   import { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
   import { getSettings } from "#lib/shared/application/state/app-state.svelte.js";
   import type { GridJoin } from "@tka/tka-types";
@@ -101,6 +103,7 @@ captureEffectDiagnostics to the context menu.
     stepData = null,
     sequenceData = null,
     transitionKey = null,
+    transitionHands = null,
     currentStep = 0,
     isPlaying = false,
     trailSettings: externalTrailSettings = $bindable(),
@@ -114,12 +117,14 @@ captureEffectDiagnostics to the context menu.
     showNonRadialPoints = true,
     mandalaVisibleOverride = undefined,
     mandalaStrokeWidthOverride = undefined,
+    mandalaHandReveal = null,
     trailResetKey = undefined,
     fireConfig = undefined,
     ledConfig = undefined,
     tipEffectMap: cellTipEffectMap = undefined,
     tipEffortMap: cellTipEffortMap = undefined,
     virtualTime = undefined,
+    ledLookScale = undefined,
     // Overlay / glyph visibility props (resolved by the parent from the visibility manager)
     hideTkaGlyph = false,
     hideStepNumbers = false,
@@ -182,6 +187,9 @@ captureEffectDiagnostics to the context menu.
     /** Same key across a sequence change glides the props to their new pose
      *  (a transform); see AnimationEngineProps.transitionKey. */
     transitionKey?: string | null;
+    /** Per-hand glide for the next sequence change (Fuse's redraw); see
+     *  AnimationEngineProps.transitionHands. */
+    transitionHands?: PoseGlideHands | null;
     currentStep?: number;
     isPlaying?: boolean;
     trailSettings?: TrailSettings;
@@ -195,12 +203,16 @@ captureEffectDiagnostics to the context menu.
     showNonRadialPoints?: boolean;
     mandalaVisibleOverride?: boolean;
     mandalaStrokeWidthOverride?: number;
+    /** Each hand's visible guide span while the host redraws a path. */
+    mandalaHandReveal?: MandalaHandRevealMap | null;
     trailResetKey?: number;
     fireConfig?: Partial<FireOverlayConfig>;
     ledConfig?: Partial<LedOverlayConfig>;
     tipEffectMap?: TipEffectMap;
     tipEffortMap?: TipEffortMap;
     virtualTime?: number;
+    /** CSS pixels of this canvas per pixel of the look the LED glow was judged at; keeps the glow the same at any size. Unset leaves it as the app draws it. */
+    ledLookScale?: number;
     hideTkaGlyph?: boolean;
     hideStepNumbers?: boolean;
     /** Show the canvas's Start/End text overlay. On by default; the guide
@@ -548,6 +560,7 @@ captureEffectDiagnostics to the context menu.
       stepData,
       sequenceData,
       transitionKey,
+      transitionHands,
       currentStep,
       isPlaying,
       externalTrailSettings,
@@ -559,9 +572,11 @@ captureEffectDiagnostics to the context menu.
       previewDarkMode,
       isSeamlesslyLoopable,
       virtualTime,
+      ledLookScale,
       showNonRadialPoints,
       mandalaVisibleOverride,
       mandalaStrokeWidthOverride,
+      mandalaHandReveal,
       trailResetKey,
     };
     untrack(() => {

@@ -16,7 +16,7 @@ import {
 import { createMotionData } from "#lib/shared/pictograph/shared/domain/models/motion-data.js";
 import { describePictograph } from "#lib/shared/pictograph/shared/domain/utils/pictograph-description.js";
 
-import { loopTypeLabel } from "#lib/features/create/generate/components/loop-component-presentation.js";
+import { generateLoopName } from "#lib/shared/create/services/loop-name.js";
 import {
   feedbackStatusLabel,
   feedbackTypePlaceholder,
@@ -137,7 +137,7 @@ describe("German audit display helpers", () => {
 
   it("updates combined LOOP names and existing form helpers after a locale switch", async () => {
     const read = () => ({
-      loop: loopTypeLabel("rotated_swapped"),
+      loop: generateLoopName("rotated_swapped", "quartered"),
       status: feedbackStatusLabel("in-progress"),
       placeholder: feedbackTypePlaceholder("bug"),
       auth: mapAuthError({ code: "auth/popup-blocked" }),
@@ -150,7 +150,7 @@ describe("German audit display helpers", () => {
       expect(german[key]).not.toBe(english[key]);
       expect(german[key]).not.toMatch(/^(feedback_|generator_|auth_)/);
     }
-    expect(german.loop).toContain(" + ");
+    expect(german.loop).toMatch(/^¼\s/);
     await setLocale("en");
     expect(read()).toEqual(english);
   });

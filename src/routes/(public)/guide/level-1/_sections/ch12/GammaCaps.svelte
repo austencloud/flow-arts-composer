@@ -6,8 +6,7 @@
 <GuideSection id="gamma-loops" title="Gamma LOOPs">
   <p>
     The &#x393; letters can connect to any other &#x393; letter. In these examples, each word ends
-    in gamma position on the opposite side. By repeating the word from there, we return to home
-    position.
+    in gamma position on the opposite side. Repeating the word from there returns to home position.
   </p>
 
   <GuideDiagram

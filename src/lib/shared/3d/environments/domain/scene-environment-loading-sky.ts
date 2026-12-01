@@ -34,9 +34,9 @@ export const SCENE_ENVIRONMENT_LOADING_SKY: Record<
   // createDefaultForestFireflyConfig
   forest: { top: "#0c1632", mid: "#1a4a5a", horizon: "#0d2218" },
   // createDefaultAutumnConfig
-  autumn: { top: "#120b2b", mid: "#38265a", horizon: "#3b2948" },
-  // rainbow-environment-world background (a night sky the bands cross)
-  rainbow: { top: "#07111f", mid: "#0c1a2e", horizon: "#15253b" },
+  autumn: { top: "#3f86a0", mid: "#e9a77c", horizon: "#dc9a5c" },
+  // Pride lakeside at blue hour: the fog colour low over the water
+  rainbow: { top: "#0d1834", mid: "#141f45", horizon: "#2a2350" },
   // createDefaultCelestialConfig
   celestial: { top: "#6797cf", mid: "#a9c9e7", horizon: "#f4d6ab" },
   // void-environment-world: black, lit only by its platform grid

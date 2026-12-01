@@ -1,5 +1,18 @@
 import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
 
+/** The button that makes the LOOP, standing where its repeat will begin. */
+export interface RepeatMaker {
+  readonly label: string;
+  readonly icon: string;
+  readonly color: string;
+  /** The same colour, light enough to read on the grid's dark plate. */
+  readonly ink: string;
+  readonly enabled: boolean;
+  /** Only the steps that close the LOOP are being offered. */
+  readonly asking: boolean;
+  readonly press: () => void;
+}
+
 /**
  * The repeat that a LOOP being built will add, shown under the steps before it
  * is made. It holds one waiting place per step, then the real repeat drawn
@@ -12,12 +25,7 @@ export interface PendingRepeat {
   readonly steps: readonly StepData[] | null;
   /** Whether the steps can close now. */
   readonly ready: boolean;
-  readonly color: string;
-  readonly ink: string;
-  readonly icon: string;
-  readonly label: string;
-  /** How many times it repeats: three for a LOOP made of quarters, else one. */
-  readonly times: number;
+  readonly maker: RepeatMaker;
 }
 
 /** What the LOOP tab asks the workspace's step grid to show beside the steps. */

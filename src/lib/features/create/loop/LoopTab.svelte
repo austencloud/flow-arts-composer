@@ -9,14 +9,12 @@
   import { UndoOperationType } from "#lib/features/create/shared/services/undo-manager.js";
   import { getErrorHandler } from "#lib/shared/application/get-error-handler.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
-  import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
   import { showToast } from "#lib/shared/toast/state/toast-state.svelte.js";
-  import { Period } from "#lib/shared/foundation/domain/models/generation/circular-models.js";
   import type { LoopGoalDisplay } from "#lib/shared/create/domain/loop-goal-display.js";
   import { onDestroy, type Snippet } from "svelte";
   import LoopWorkbench from "./components/LoopWorkbench.svelte";
   import { setLoopBuilderContext } from "./context/loop-builder-context";
-  import { loopFamily, loopFamilyIcon } from "./domain/loop-families";
+  import { recipeLook } from "./domain/loop-families";
   import { getLoopStepWorkshop } from "./get-loop-step-workshop";
   import { createLoopTabMemory } from "./services/loop-tab-memory";
   import {
@@ -24,13 +22,7 @@
     type LoopGoalState,
   } from "./state/loop-goal-state.svelte";
 
-  let {
-    tools,
-  }: {
-    tools: Snippet<
-      [((option: PictographData) => boolean) | undefined, boolean]
-    >;
-  } = $props();
+  let { tools }: { tools: Snippet<[boolean]> } = $props();
 
   const { CreateModuleState: createModuleState, panelState } =
     getCreateModuleContext();
@@ -39,18 +31,21 @@
   function goalOnGrid(loop: LoopGoalState): LoopGoalDisplay {
     const pending = $derived.by(() => {
       if (loop.stepCount === 0 || loop.made) return null;
-      const info = loopFamily(loop.family);
       const ready = loop.stage === "ready";
-      const quarter = ready && loop.variant?.period === Period.QUARTERED;
+      const info = recipeLook(loop.recipe, ready ? loop.form : null);
       return {
         count: loop.stepCount,
         steps: loop.nextPart,
         ready,
-        color: info.ink,
-        ink: info.ink,
-        icon: loopFamilyIcon(loop.family, ready ? loop.variant : null),
-        label: t("create_loop_repeat_row"),
-        times: quarter ? 3 : 1,
+        maker: {
+          label: t("create_loop_make"),
+          icon: info.icon,
+          color: info.color,
+          ink: info.ink,
+          enabled: ready ? !loop.preparing : loop.marks && !loop.noneClose,
+          asking: loop.closing,
+          press: loop.make,
+        },
       };
     });
     return {

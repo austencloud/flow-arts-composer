@@ -13,6 +13,7 @@ import {
   type LOOPSpec,
   allActiveComponents,
   loopSpecFromLegacyRhythm,
+  rewoundOrderOf,
   specsAreEqual,
   symmetricSpec,
   validateLOOPSpec,
@@ -145,8 +146,12 @@ function resolveSpec(request: LOOPCompletionRequest): LOOPSpec {
 }
 
 /** Extension-only compatibility translation. Fresh generation keeps the public
- * `loopSpecFromLegacyRhythm` interpretation unchanged. */
-function legacyExtensionSpec(loopType: LOOPType, period: Period): LOOPSpec {
+ * `loopSpecFromLegacyRhythm` interpretation unchanged. Exported so a picker can
+ * name the LOOP an extension will run before it runs. */
+export function legacyExtensionSpec(
+  loopType: LOOPType,
+  period: Period
+): LOOPSpec {
   const rotationPeriod = period === Period.QUARTERED ? 4 : 2;
   const base = loopSpecFromLegacyRhythm(loopType, rotationPeriod);
   if (rotationPeriod === 2) return base;
@@ -233,7 +238,13 @@ function validateSelectedSeed(
   // deliberately ignores overlays. Checking components independently rejects
   // valid composites such as swapped+inverted and rotated+swapped.
   const expectedEnds = determineEndPlacementsForSpec(spec, start);
-  if (expectedEnds.length > 0 && !expectedEnds.includes(end)) {
+  // No ends means "anything goes" for plain specs, but "refused" for a
+  // Rewound joined to another change: that start can't make it at all.
+  const refusesEmpty = rewoundOrderOf(spec.left ?? spec.right) !== undefined;
+  if (
+    (expectedEnds.length > 0 || refusesEmpty) &&
+    !expectedEnds.includes(end)
+  ) {
     throw new Error(
       `Selected seed is not valid for this LOOP (${start} -> ${end})`
     );

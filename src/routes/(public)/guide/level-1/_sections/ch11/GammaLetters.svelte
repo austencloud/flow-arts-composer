@@ -42,7 +42,7 @@
 <GuideSection id="gamma-letters" title="Gamma Letters">
   <p>
     &#915; motions can combine with any other &#915; motion to create lots of words!
-    First let's look at the compound letters (Quarter-Opp).
+    First come the compound letters (Quarter-Opp).
   </p>
 
   <GuidePictographGrid

@@ -36,6 +36,12 @@ const SHORT_SEED = 2;
 /** The most squares a row of short repeats holds. */
 const SHORT_ROW = 4;
 /**
+ * The most repetitions that each get a row of their own. Past this, as in
+ * "¼ Rotated, then Rewound" with a long turn, a row each makes the squares
+ * tiny on a phone, so two repetitions may share a row when that is bigger.
+ */
+const OWN_ROWS = 8;
+/**
  * Two shapes whose squares are this close in size count as equal, so the
  * start keeps its place instead of hopping for a few pixels.
  */
@@ -60,8 +66,9 @@ const LANES: readonly StartLane[] = ["top", "left"];
 /**
  * Made: the start in its lane, then the repetitions in order, read left to
  * right. A repetition of three or more steps gets a row of its own, and a long
- * one on a small screen folds onto more rows. Shorter repetitions share a row,
- * up to four squares across, so a one-step LOOP never stands as a column.
+ * one on a small screen folds onto more rows; past eight repetitions two may
+ * share a row instead. Shorter repetitions share a row, up to four squares
+ * across, so a one-step LOOP never stands as a column.
  */
 export function madeLayout(
   room: Room,
@@ -80,6 +87,12 @@ export function madeLayout(
         partColumns,
         perRow: 1,
       });
+      if (repeats > OWN_ROWS && repeats % 2 === 0)
+        plans.push({
+          shape: { lane, columns: part * 2, rows: repeats / 2 },
+          partColumns: part,
+          perRow: 2,
+        });
       continue;
     }
     for (let perRow = 1; perRow <= repeats; perRow++) {

@@ -69,10 +69,7 @@ const gammaGrid: SheetGrid = {
 // Verbatim intro HTML (HandPositionsPage.svelte lines 125–128; terminology
 // updated from "position" to "placement" for the two-hand sense).
 const INTRO_HTML =
-  "There are multiple ways to combine two hand points to form a hand placement.<br>" +
-  'Placements can be rotated or mirrored.<span class="lg"></span>' +
-  '<strong><span class="cR">Red = Right</span> and <span class="cB">Blue = Left.</span></strong><br>' +
-  "In The Kinetic Alphabet, our first three placements are called Alpha, Beta, and Gamma.";
+  'There are multiple ways to combine two hand points to form a hand placement.<br>Placements can be rotated or mirrored.<span class="lg"></span><strong><span class="cR">Red = Right</span> and <span class="cB">Blue = Left.</span></strong><br>In The Kinetic Alphabet, the first three placements are called Alpha, Beta, and Gamma.';
 
 // Array order = the FLOW reading order (intro → per-section: glyph, name, its
 // pictographs, definition). SheetFrame ignores this order and places every block

@@ -136,8 +136,7 @@ export const handMotionsContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "Using these, we can derive six combinations, named below.<br>" +
-      "We’ll explore each one individually:",
+      "From these come six combinations, named below<br>and explored one at a time:",
   },
   { kind: "heading", level: 2, text: "Dual-Shift" },
   { kind: "prose", html: "Both hands travel to an adjacent point." },

@@ -258,7 +258,7 @@
       y: 54,
       fs: 15,
       lh: 18,
-      html: "Let’s add reversals after the second B.",
+      html: "Now the reversals go after the second B.",
     },
     {
       y: 266,
@@ -267,10 +267,7 @@
       left: 46,
       width: 520,
       html:
-        "Take note - step 5 has the right hand coming down on the left side of the grid, so it’s " +
-        "impossible to follow through to step 6 while remaining square with the audience in wall " +
-        "plane. We must <em>body turn</em> on step 5. If turning left, we can bring the left staff into the " +
-        "plane behind us as it comes up, moving our relative position into wheel plane.",
+        "Take note - step 5 has the right hand coming down on the left side of the grid, so it’s impossible to follow through to step 6 while remaining square with the audience in wall plane. You must <em>body turn</em> on step 5. If turning left, bring the left staff into the plane behind you as it comes up, moving your relative position into wheel plane.",
     },
     {
       y: 356,
@@ -287,8 +284,7 @@
       fs: 15,
       lh: 18,
       html:
-        "Now let’s observe how reversals affect pro/anti hybrid words like CCCC.<br>" +
-        "They present more variations than non-hybrids:",
+        "Next, how reversals affect pro/anti hybrid words like CCCC.<br>They present more variations than non-hybrids:",
     },
   ]);
 

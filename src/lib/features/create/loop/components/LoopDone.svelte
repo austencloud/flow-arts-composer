@@ -5,10 +5,10 @@
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { Crossfade } from "#lib/shared/transitions/motion.js";
   import { getLoopBuilderContext } from "../context/loop-builder-context";
-  import { loopFamily } from "../domain/loop-families";
+  import { recipeLook } from "../domain/loop-families";
 
   const { state: loop } = getLoopBuilderContext();
-  const info = $derived(loopFamily(loop.family));
+  const info = $derived(recipeLook(loop.recipe, loop.form));
 
   // The button that led here is on its way out, so keyboard and screen reader
   // land on the news.

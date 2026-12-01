@@ -10,13 +10,18 @@ import {
   type Object3D,
 } from "three";
 
-import { AUTUMN_MAGIC_HABITATS } from "../../scenes/autumn/runtime/interaction/autumn-magic-habitat-layout";
+import {
+  AUTUMN_FLAT_GROUND_RADIUS,
+  AUTUMN_HABITAT_SPOTS,
+} from "./autumn-clearing-layout";
 import type { AutumnPulseTarget } from "./autumn-interaction";
 
 export interface AutumnMagicHabitats {
   object: Group;
   targets: readonly AutumnPulseTarget[];
   setGroundY(groundY: number): void;
+  /** Follows the mushrooms that grow on the log, the stump and the ring. */
+  setRim(rimRadius: number): void;
   setIntensity(intensity: number): void;
   dispose(): void;
 }
@@ -47,6 +52,7 @@ export function createAutumnMagicHabitats(options: {
   environment: Object3D;
   groundY: number;
   intensity?: number;
+  rimRadius?: number;
 }): AutumnMagicHabitats {
   const object = new Group();
   object.name = "autumn-magic-habitats";
@@ -57,8 +63,9 @@ export function createAutumnMagicHabitats(options: {
   let groundY = options.groundY;
   let intensity = options.intensity ?? 1;
   let disposed = false;
+  let rimRadius = options.rimRadius ?? 3.35;
 
-  const entries = AUTUMN_MAGIC_HABITATS.map((habitat) => {
+  const entries = AUTUMN_HABITAT_SPOTS.map((habitat) => {
     const material = new ShaderMaterial({
       name: `Autumn Magic Habitat ${habitat.id}`,
       uniforms: {
@@ -81,11 +88,8 @@ export function createAutumnMagicHabitats(options: {
       ...habitat,
       material,
       mesh,
-      worldPosition: new Vector3(
-        habitat.position[0],
-        groundY,
-        habitat.position[1]
-      ),
+      position: habitat.at(rimRadius),
+      worldPosition: new Vector3(),
     };
   });
 
@@ -103,8 +107,14 @@ export function createAutumnMagicHabitats(options: {
     const terrain = options.environment.getObjectByName("Autumn_Terrain");
     options.environment.updateMatrixWorld(true);
     entries.forEach((entry, index) => {
+      entry.position = entry.at(rimRadius);
       let surfaceY = groundY;
-      if (terrain) {
+      // Inside the flat clearing the ground is at groundY; only the far
+      // patches need the terrain's height (and the floor moves often).
+      const onFlat =
+        Math.hypot(entry.position[0], entry.position[1]) <
+        AUTUMN_FLAT_GROUND_RADIUS - 0.5;
+      if (terrain && !onFlat) {
         rayOrigin.set(entry.position[0], groundY + 40, entry.position[1]);
         raycaster.set(rayOrigin, down);
         const hit = raycaster.intersectObject(terrain, true)[0];
@@ -137,6 +147,11 @@ export function createAutumnMagicHabitats(options: {
     setGroundY(nextGroundY) {
       if (disposed || nextGroundY === groundY) return;
       groundY = nextGroundY;
+      placeOnTerrain();
+    },
+    setRim(nextRim) {
+      if (disposed || nextRim === rimRadius) return;
+      rimRadius = nextRim;
       placeOnTerrain();
     },
     setIntensity(nextIntensity) {

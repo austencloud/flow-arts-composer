@@ -87,6 +87,7 @@
           state.activeView === "matrix"}
         corner={cornerGuide}
         revealToken={state.revealToken}
+        handoff={state.mandalaHandoff}
         onselect={onselect ?? state.selectPair}
         onsolo={onsolo ?? state.selectSolo}
         soloHand={state.soloHand}

@@ -7,7 +7,7 @@
   <p>
     Just like positions, each motion pictograph can be rotated, reflected, or color swapped.
     Letters are organized on the page by end position, Alpha, Beta, then Gamma.
-    Let's look at each type individually.
+    Here is each type on its own.
   </p>
 
   <h3 class="type-dual-shift">Type 1: Dual-Shift</h3>

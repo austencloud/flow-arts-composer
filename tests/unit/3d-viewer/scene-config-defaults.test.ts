@@ -54,8 +54,10 @@ const expectedHashes: Record<keyof typeof factories, string> = {
   // unchanged from the 2026-09-01 baseline.
   // Re-baselined 2026-09-01 by 9ba0e1c614 (fix(autumn): preserve distant
   // ground through haze) after the approved fog and horizon-colour retune.
+  // Re-baselined 2026-11-25 for the Autumn lift: last-sun amber, peach and
+  // teal sky with matching fog, and no stars.
   createDefaultAutumnConfig:
-    "2707056bcbed71fb20af8acb0eecb3888b4238ddb64edc8ff153a56340f9b3ef",
+    "76653b3371b0c1c575e0b616f9fc6c95a88a6e766c131b3e30721e64ecbe2bd9",
   createDefaultBlossomConfig:
     "5c298691285086c1dfbd4480bd306f2ff0cb51e7e2e2c0db9e400e7314780074",
   createDefaultCelestialConfig:
@@ -82,8 +84,11 @@ const expectedHashes: Record<keyof typeof factories, string> = {
     "eae14dd630091ff87a777a0b7bd540c2af79b37b84e340bedc4487eec4f38981",
   createDefaultOceanReefConfig:
     "eae14dd630091ff87a777a0b7bd540c2af79b37b84e340bedc4487eec4f38981",
+  // Re-baselined 2026-11-25 for the Pride lift: the lakeside at blue hour
+  // (fog #0d1834 at 0.0035, cooler hemisphere 0.35), the 4.2 m solo deck and
+  // full-speed motion.
   createDefaultRainbowConfig:
-    "f48423db026b9a7a3d3acfdf32440d5ba5defc11f87f47bcaf2d2eae789296ca",
+    "addd2658c9ade1dc0a581c84563c43d0213bb6acd29ffebf6e94f61cec5cf058",
   createDefaultVoidConfig:
     "b10ed0531f8504ea86366957b22e713b80aeb1b03a6b4f33fd485e395d6b42b2",
   createDefaultWinterConfig:

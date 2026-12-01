@@ -18,6 +18,7 @@ import type { UserRecord } from "firebase-admin/auth";
 import { defineSecret } from "firebase-functions/params";
 import { notifyAdmins } from "../pulse/notifyAdmins";
 import { deleteByPrefix, getR2Client } from "../r2/r2-client";
+import { runAsV1 } from "../runtime/runAs";
 
 const RETENTION_DAYS = 365;
 const r2AccountId = defineSecret("R2_ACCOUNT_ID");
@@ -287,10 +288,9 @@ export async function _handleAuthUserDeleted(
   return null;
 }
 
-export const onAuthUserDeleted = functionsV1
-  .runWith({
-    secrets: [r2AccountId, r2AccessKeyId, r2SecretAccessKey, r2BucketName],
-    failurePolicy: true,
-  })
+export const onAuthUserDeleted = runAsV1({
+  secrets: [r2AccountId, r2AccessKeyId, r2SecretAccessKey, r2BucketName],
+  failurePolicy: true,
+})
   .auth.user()
   .onDelete(async (user: UserRecord) => _handleAuthUserDeleted(user));

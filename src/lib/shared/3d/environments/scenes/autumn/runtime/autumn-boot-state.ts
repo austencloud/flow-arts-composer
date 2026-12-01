@@ -1,18 +1,16 @@
-export type AutumnBootAsset = "environment" | "groundDetail" | "pondNormals";
+export type AutumnBootAsset = "environment" | "pondNormals";
 export type AutumnBootStatus = "pending" | "ready" | "failed";
 
 export type AutumnBootState = Record<AutumnBootAsset, AutumnBootStatus>;
 
 export const AUTUMN_BOOT_ASSETS: readonly AutumnBootAsset[] = [
   "environment",
-  "groundDetail",
   "pondNormals",
 ];
 
 export function createAutumnBootState(): AutumnBootState {
   return {
     environment: "pending",
-    groundDetail: "pending",
     pondNormals: "pending",
   };
 }
@@ -49,15 +47,14 @@ export function getAutumnBootProgress(state: AutumnBootState): number {
 
 export function isAutumnBootReady(state: AutumnBootState): boolean {
   return (
-    state.environment === "ready" &&
-    state.groundDetail !== "pending" &&
-    state.pondNormals !== "pending"
+    state.environment === "ready" && state.pondNormals !== "pending"
   );
 }
 
+/** The Blender-built clearing (scripts/build-autumn-clearing.py). */
+export const AUTUMN_CLEARING_URL = "/models/autumn/autumn-clearing.glb" as const;
+
 export function getAutumnEnvironmentUrl(retryRequest: number): string {
   const retry = Math.max(0, Math.floor(retryRequest));
-  return retry === 0
-    ? "/models/autumn/autumn-environment.glb"
-    : `/models/autumn/autumn-environment.glb?retry=${retry}`;
+  return retry === 0 ? AUTUMN_CLEARING_URL : `${AUTUMN_CLEARING_URL}?retry=${retry}`;
 }

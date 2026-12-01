@@ -10,7 +10,6 @@ icons when enabled. Click opens the expanded overlay.
     LOOPType,
     Period,
   } from "#lib/shared/foundation/domain/models/generation/circular-models.js";
-  import { LOOPComponent } from "#lib/shared/foundation/domain/models/generation/generate-models.js";
   import { onMount, getContext } from "svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import type { PanelCoordinationState } from "#lib/shared/create/state/panel-coordination-state.svelte.js";
@@ -24,6 +23,7 @@ icons when enabled. Click opens the expanded overlay.
   } from "./loop-card-display";
   import { reflectionAxisName } from "../loop-component-presentation";
   import { REFLECTION_AXIS_DETAILS } from "./loop-expanded-overlay-model";
+  import { generateLoopName } from "#lib/shared/create/services/loop-name.js";
   import { morphGenerateCard } from "../../shared/services/generate-card-morph";
   import type { ReflectionAxis } from "@tka/sequence-engine/loop";
   import type { TnDSelection } from "#lib/shared/create/domain/hand-relationship.js";
@@ -36,6 +36,7 @@ icons when enabled. Click opens the expanded overlay.
     inversionMode,
     reflectionAxis,
     handRelationship,
+    closedByExtend = false,
     onLOOPTypeChange,
     cardIndex = 0,
     headerFontSize = "var(--font-size-compact, 12px)",
@@ -48,6 +49,8 @@ icons when enabled. Click opens the expanded overlay.
     inversionMode?: "expand" | "overlay";
     reflectionAxis?: ReflectionAxis;
     handRelationship?: TnDSelection;
+    /** A typed word that nothing constrains is closed by Extend's LOOP. */
+    closedByExtend?: boolean;
     onLOOPTypeChange: (loopType: LOOPType) => void;
     cardIndex?: number;
     headerFontSize?: string;
@@ -84,47 +87,16 @@ icons when enabled. Click opens the expanded overlay.
   // transformations remain readable without relying on color or glyphs alone.
   const displayValue = $derived.by(() => {
     if (!loopEnabled) return t("create_ui_off");
-    if (display.effectiveAxis) {
-      // One type on every axis: the icon below turns to the chosen line.
-      const parts = [t("generator_loop_reflected")];
-      if (selectedComponents.has(LOOPComponent.ROTATED)) {
-        parts.push(t("generator_loop_rotated"));
-      }
-      if (selectedComponents.has(LOOPComponent.SWAPPED)) {
-        parts.push(t("generator_loop_swapped"));
-      }
-      if (selectedComponents.has(LOOPComponent.INVERTED)) {
-        parts.push(t("generator_loop_inverted"));
-      }
-      return parts.join(" + ");
-    }
-    // Reflected types never reach here; they always have an axis.
-    const typeMap: Partial<Record<LOOPType, string>> = {
-      [LOOPType.ROTATED]: t("generator_loop_rotated"),
-      [LOOPType.SWAPPED]: t("generator_loop_swapped"),
-      [LOOPType.INVERTED]: t("generator_loop_inverted"),
-      [LOOPType.SWAPPED_INVERTED]: t("generator_loop_swapped_inverted"),
-      [LOOPType.ROTATED_INVERTED]: t("generator_loop_rotated_inverted"),
-      [LOOPType.ROTATED_SWAPPED]: t("generator_loop_rotated_swapped"),
-      [LOOPType.ROTATED_SWAPPED_INVERTED]:
-        t("generator_loop_rotated_swapped") +
-        " + " +
-        t("generator_loop_inverted"),
-      [LOOPType.STRICT_REWOUND]: t("generator_loop_rewound"),
-    };
-    // Fallback: strip "strict_" prefix and title-case for unmapped legacy values
-    return (
-      typeMap[currentLOOPType as keyof typeof typeMap] ||
-      currentLOOPType
-        .replace(/^strict_/, "")
-        .split("_")
-        .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(" / ")
+    return generateLoopName(
+      currentLOOPType,
+      period,
+      { inversionInterval, inversionMode, reflectionAxis, handRelationship },
+      closedByExtend
     );
   });
 
-  // Combined labels run to ~40 characters ("Reflected + Rotated + Swapped +
-  // Inverted"). At the shared card text size those wrap to two full
+  // Combined labels run to ~47 characters ("¼ Rotated + ½ Inverted, then
+  // Reflected + Swapped"). At the shared card text size those wrap to two full
   // lines and push the icon row past the card's edge, so the label steps down
   // by length onto the same ramp the Customize summary uses.
   const lengthTier = $derived(
@@ -529,10 +501,57 @@ icons when enabled. Click opens the expanded overlay.
     }
   }
 
+  /* A narrow card breaks the longest translations over four lines of the 13px
+     type, and up to 132px that is more than it has; the smallest type takes
+     three. The narrowest phones need tighter letters for that too. */
+  @container loop-card (max-width: 182px) and (max-height: 132px) {
+    .tight .card-value[data-label="long"] {
+      font-size: var(--font-size-compact, 12px);
+      line-height: 1.2;
+      letter-spacing: -0.04em;
+    }
+  }
+
+  @container loop-card (max-width: 158px) and (min-height: 73px) and (max-height: 132px) {
+    .card-value[data-label="long"],
+    .tight .card-value[data-label="long"] {
+      padding-bottom: 3px;
+      margin-bottom: -3px;
+      line-height: 1.13;
+      letter-spacing: -0.06em;
+    }
+
+    .card-value[data-label="short"] {
+      font-size: var(--font-size-sm);
+      letter-spacing: -0.03em;
+    }
+  }
+
+  /* Arabic letters join; pulling them together smears the word. */
+  .loop-body .card-value[data-label]:lang(ar) {
+    letter-spacing: 0;
+  }
+
+  /* Three tight lines end inside their last descender, and the label clips;
+     this lets the descender through without moving anything. */
+  @container loop-card (min-height: 73px) and (max-height: 132px) {
+    .tight .card-value[data-label="long"] {
+      padding-bottom: 3px;
+      margin-bottom: -3px;
+    }
+  }
+
   /* Keeps descenders off the icons wherever three lines aren't needed. The
      settings panel zeroes the body's gap on short rows, so this is a margin. */
   @container loop-card (min-height: 73px) and (max-height: 104px) {
     .loop-body:not(.tight) .loop-icon-row {
+      margin-top: 2px;
+    }
+  }
+
+  /* From 84px even three lines leave that gap. */
+  @container loop-card (min-height: 84px) and (max-height: 104px) {
+    .loop-body.tight .loop-icon-row {
       margin-top: 2px;
     }
   }

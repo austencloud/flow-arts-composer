@@ -259,7 +259,7 @@
   .hand-motions-topic {
     display: grid;
     gap: clamp(1rem, 2.5cqw, 1.75rem);
-    font-family: Inter, system-ui, sans-serif;
+    font-family: var(--guide-display, "Cormorant Garamond", Georgia, serif);
     color: var(--ink, #1a1a1a);
     text-align: left;
   }

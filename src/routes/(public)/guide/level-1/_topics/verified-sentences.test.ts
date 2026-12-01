@@ -14,7 +14,7 @@ describe("takeSentences", () => {
         "Since a dash has further to travel, it moves slightly faster."
     );
     expect(takeSentences(html, 2, 3)).toBe(
-      'To understand <span class="cross">Cross</span><span class="shift">-Shifts</span>, let’s break one down into parts:'
+      "Here is one broken down into parts:"
     );
   });
 

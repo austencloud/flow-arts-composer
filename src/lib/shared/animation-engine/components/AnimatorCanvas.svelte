@@ -22,6 +22,8 @@ Last audit: 2025-12-27
 ================================================================================
 -->
 <script lang="ts">
+  import type { PoseGlideHands } from "../services/pose-glide";
+  import type { MandalaHandRevealMap } from "#lib/shared/mandala/domain/mandala-overlay-types.js";
   import type { Snippet } from "svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
@@ -111,6 +113,7 @@ Last audit: 2025-12-27
     stepData = null,
     sequenceData = null,
     transitionKey = null,
+    transitionHands = null,
     currentStep = 0,
     isPlaying = false,
     onCanvasReady = () => {},
@@ -124,6 +127,7 @@ Last audit: 2025-12-27
     word = null,
     previewDarkMode = null,
     mandalaStrokeWidthOverride = undefined,
+    mandalaHandReveal = null,
     trailResetKey = undefined,
     hideTkaGlyph = false,
     hideStepNumbers = false,
@@ -164,8 +168,10 @@ Last audit: 2025-12-27
     effectsConfigState = undefined,
     externalToggleDisassemble = undefined,
     externalDisassembled = false,
+    hideDisassembleAction = false,
     suppress2DOverlays = false,
     virtualTime = undefined,
+    ledLookScale = undefined,
     onToggle3DView = undefined,
     contextId = undefined,
     tapToToggle = false,
@@ -216,6 +222,9 @@ Last audit: 2025-12-27
     /** Same key across a sequence change glides the props to their new pose
      *  (a transform); see AnimationEngineProps.transitionKey. */
     transitionKey?: string | null;
+    /** Per-hand glide for the next sequence change (Fuse's redraw); see
+     *  AnimationEngineProps.transitionHands. */
+    transitionHands?: PoseGlideHands | null;
     currentStep?: number;
     isPlaying?: boolean;
     onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
@@ -229,6 +238,8 @@ Last audit: 2025-12-27
     word?: string | null;
     previewDarkMode?: boolean | null;
     mandalaStrokeWidthOverride?: number;
+    /** Each hand's visible guide span while the host redraws a path. */
+    mandalaHandReveal?: MandalaHandRevealMap | null;
     /** Change this to wipe the trail. A caller that scrubs its own clock
      *  (QfT) bumps it on a backward seek, so the trail never joins the old
      *  place to the new one. */
@@ -340,10 +351,15 @@ Last audit: 2025-12-27
     /** When provided alongside externalToggleDisassemble, controls the context menu label
      * ("Disassemble" vs "Reassemble"). Defaults to false. */
     externalDisassembled?: boolean;
+    /** Leaves Disassemble / Reassemble out of the context menu, for a host
+     *  that always shows its own split view (Fuse's corner insets). */
+    hideDisassembleAction?: boolean;
     /** When true, 2D effect overlays (fire/charcoal/LED/trails) are hidden - 3D mode handles effects */
     suppress2DOverlays?: boolean;
     /** Virtual time for this frame (in ms). Used during video export. */
     virtualTime?: number;
+    /** CSS pixels of this canvas per pixel of the look the LED glow was judged at; keeps the glow the same at any size. Unset leaves it as the app draws it. */
+    ledLookScale?: number;
     onToggle3DView?: () => void;
     contextId?: string;
     /** When true, a quick tap on the canvas body toggles play/pause and flashes
@@ -1023,6 +1039,7 @@ Last audit: 2025-12-27
       {stepData}
       {sequenceData}
       {transitionKey}
+      {transitionHands}
       {currentStep}
       {isPlaying}
       bind:trailSettings={externalTrailSettings}
@@ -1033,6 +1050,7 @@ Last audit: 2025-12-27
       {rightBuugengFlipped}
       {previewDarkMode}
       {mandalaStrokeWidthOverride}
+      {mandalaHandReveal}
       {trailResetKey}
       {isSeamlesslyLoopable}
       {showNonRadialPoints}
@@ -1041,6 +1059,7 @@ Last audit: 2025-12-27
       tipEffectMap={cellTipEffectMap}
       tipEffortMap={cellTipEffortMap}
       {virtualTime}
+      {ledLookScale}
       {hideTkaGlyph}
       {hideStepNumbers}
       {placementGlyphVisible}
@@ -1087,6 +1106,8 @@ Last audit: 2025-12-27
         {letter}
         {stepData}
         {sequenceData}
+        {transitionHands}
+        {mandalaHandReveal}
         {currentStep}
         {isPlaying}
         {fireConfig}
@@ -1219,7 +1240,9 @@ Last audit: 2025-12-27
       disassembled={externalToggleDisassemble
         ? externalDisassembled
         : (disassemblyTarget ?? isDisassembledView)}
-      onToggleDisassemble={requestDisassemblyToggle}
+      onToggleDisassemble={hideDisassembleAction
+        ? undefined
+        : requestDisassemblyToggle}
       captureEffectDiagnostics={() => engine?.captureEffectDiagnostics() ?? {}}
       {onToggle3DView}
       extraItems={extraContextMenuItems}

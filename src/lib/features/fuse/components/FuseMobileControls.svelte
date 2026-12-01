@@ -1,7 +1,6 @@
 <script lang="ts">
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
-  import ActionButton from "#lib/shared/components/selection/ActionButton.svelte";
   import { getFuseContext } from "../context/fuse-context";
 
   let {
@@ -37,6 +36,15 @@
       !fuseState.right.sequence ||
       (fuseState.mode === "symmetry" && fuseState.driverSide !== "right")
   );
+  // New Left and New Right are the page's loud buttons. In Linked the hand
+  // that follows has no new path of its own, so its button keeps the hand's
+  // quiet tint.
+  const leftLeads = $derived(
+    fuseState.mode !== "symmetry" || fuseState.driverSide === "left"
+  );
+  const rightLeads = $derived(
+    fuseState.mode !== "symmetry" || fuseState.driverSide === "right"
+  );
 </script>
 
 <div
@@ -46,7 +54,7 @@
     fuseState.isFusing}
 >
   <div class="action-row" role="group" aria-label={t("fuse_mobile_actions_aria")}>
-    <div class="shuffle-control blue-shuffle">
+    <div class="shuffle-control blue-shuffle" class:accent={leftLeads}>
       <PanelButton
         variant="secondary"
         fullWidth={true}
@@ -67,19 +75,23 @@
     </div>
 
     <div class="viewer-control">
-      <ActionButton
-        label={t("fuse_mobile_open_viewer")}
-        busyLabel={t("fuse_mobile_opening")}
-        icon={fuseState.isFusing ? "fa-spinner fa-spin" : "fa-expand"}
-        color="fuse"
-        ariaDisabled={!fuseState.canFuse}
-        ariaDescribedBy="fuse-action-status"
-        busy={fuseState.isFusing}
+      <PanelButton
+        variant="secondary"
+        disabled={!fuseState.canFuse || fuseState.isFusing}
+        ariaLabel={fuseState.isFusing
+          ? t("fuse_mobile_opening")
+          : t("fuse_mobile_open_viewer")}
+        ariaBusy={fuseState.isFusing}
         onclick={() => void onOpenViewer()}
-      />
+      >
+        <i
+          class="fas {fuseState.isFusing ? 'fa-spinner fa-spin' : 'fa-expand'}"
+          aria-hidden="true"
+        ></i>
+      </PanelButton>
     </div>
 
-    <div class="shuffle-control red-shuffle">
+    <div class="shuffle-control red-shuffle" class:accent={rightLeads}>
       <PanelButton
         variant="secondary"
         fullWidth={true}
@@ -198,8 +210,17 @@
   /* Equal while every name fits; a longer one takes the width it needs from
      the other two. */
   .result-row.with-customize {
-    grid-template-columns: repeat(3, minmax(max-content, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 6px;
+  }
+
+  /* All three on one line while they fit; in a column too narrow for the
+     language's three names (Russian beside a short landscape result) the last
+     goes to a second line rather than past the edge. */
+  .result-row.with-customize :global(.panel-btn) {
+    flex: 1 1 0;
+    min-width: max-content;
   }
 
   .result-row.with-customize :global(.panel-btn) {
@@ -243,35 +264,20 @@
     white-space: nowrap;
   }
 
-  .viewer-control :global(.action-button) {
+  /* Quiet: Open viewer steps back so New Left and New Right lead. */
+  .viewer-control :global(.panel-btn) {
     width: var(--viewer-size);
     min-width: var(--viewer-size);
     height: var(--viewer-size);
     min-height: var(--viewer-size);
     padding: 0;
     border-radius: 50%;
-    font-size: 18px;
-    box-shadow:
-      0 6px 18px
-        color-mix(in srgb, var(--semantic-warning, #f97316) 36%, transparent),
-      inset 0 1px 0 var(--theme-stroke-strong);
-  }
-
-  .viewer-control :global(.action-button i) {
+    color: var(--theme-text-dim, rgba(255, 255, 255, 0.7));
     font-size: 18px;
   }
 
-  .viewer-control :global(.action-button span) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
+  .viewer-control :global(.panel-btn i) {
+    font-size: 18px;
   }
 
   .blue-shuffle :global(.panel-btn) {
@@ -294,6 +300,14 @@
       var(--prop-red, #f44336) 16%,
       var(--theme-card-bg, #161821)
     );
+  }
+
+  /* The loud button: the accent Open viewer wore, from FuseLayout. */
+  .shuffle-control.accent :global(.panel-btn) {
+    border-color: transparent;
+    background: var(--fuse-accent-fill);
+    color: var(--fuse-accent-text);
+    box-shadow: var(--fuse-accent-shadow);
   }
 
   .blue-shuffle :global(.panel-btn:focus-visible) {
@@ -344,6 +358,11 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
+    .shuffle-control.accent :global(.panel-btn:hover:not(:disabled)) {
+      background: var(--fuse-accent-fill);
+      box-shadow: var(--fuse-accent-shadow-hover);
+    }
+
     .blue-shuffle :global(.panel-btn:hover:not(:disabled)) {
       background: color-mix(
         in srgb,

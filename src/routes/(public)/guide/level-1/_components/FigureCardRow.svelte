@@ -124,6 +124,7 @@
   {/if}
   <div
     class="figure-row"
+    style:--n={row.length}
     role={choice ? "group" : undefined}
     aria-labelledby={choice ? `choice-q-${choice.id}` : undefined}
   >
@@ -197,7 +198,10 @@
     flex: none;
     width: min(
       calc(14rem * var(--fit, 1)),
-      calc((100cqw - var(--pair-gap) - var(--choice-room, 0px)) / 2)
+      calc(
+        (100cqw - (var(--n, 2) - 1) * var(--pair-gap) - var(--choice-room, 0px)) /
+          max(var(--n, 2), 2)
+      )
     );
     display: flex;
     flex-direction: column;

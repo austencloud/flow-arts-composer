@@ -1,32 +1,33 @@
-<!-- LoopBar - two lines: which LOOP is being built with Make beside it, and
-     the one thing to do next with a dot for each of the three stages. The name
-     is the picker for the kind of LOOP. -->
+<!-- LoopBar - two lines: which LOOP is being built, and the one thing to do
+     next with a dot for each of the three stages. The name is the picker for
+     the kind of LOOP. Make stands in the step grid, where the repeat will be. -->
 <script lang="ts">
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { Crossfade, opaqueFade } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
   import { getLoopBuilderContext } from "../context/loop-builder-context";
+  import { recipeLook } from "../domain/loop-families";
   import {
-    LOOP_FAMILIES,
-    loopFamily,
-    loopFamilyIcon,
-  } from "../domain/loop-families";
-  import {
-    familyFullKey,
-    familyNameKey,
+    exactName,
+    pickKey,
     readyKey,
+    recipeName,
     resultKey,
   } from "../domain/loop-words";
 
   let {
     menuOpen,
     menuId,
+    quiet,
     onToggleMenu,
     onReplay,
     trigger = $bindable(null),
   }: {
     menuOpen: boolean;
     menuId: string;
+    /** The words stand over the steps below instead, so only the dots show.
+     *  A screen reader still hears them from here. */
+    quiet: boolean;
     onToggleMenu: () => void;
     /** Plays the film again while it is showing. */
     onReplay: () => void;
@@ -43,46 +44,51 @@
     "create_loop_stage_repeat",
   ] as const;
 
-  const info = $derived(loopFamily(loop.family));
-  const icon = $derived(loopFamilyIcon(loop.family, loop.variant));
+  const info = $derived(recipeLook(loop.recipe, loop.form));
+  const icon = $derived(info.icon);
   const away = $derived(loop.view !== "tools");
-  const action = $derived.by(() => {
-    if (loop.view === "watch") return "replay";
-    if (loop.view === "compare") return "none";
-    return loop.stage === "steps" || loop.stage === "ready" ? "make" : "none";
-  });
+  const longName = $derived(exactName(loop.recipe, loop.form));
+  const shortName = $derived(recipeName(loop.recipe));
 
-  // The whole name, "Rotated LOOP", wherever it fits beside the buttons, and in
-  // the middle of the panel wherever that leaves room for them on one side.
+  // The name at its most exact wherever it fits: "Rotated LOOP", or a mix
+  // with its fractions. Then without them, then in smaller letters, and a
+  // long mix in a long language on a phone goes onto two lines. While the
+  // film shows, it stays only where it clears the buttons at both ends.
   const GAP = 8;
-  /** The name button's own padding and border, past what hangs outside. */
+  /** The name button's own padding and border. */
   const NAME_EDGE = 22;
   let rowWidth = $state(0);
-  let actionWidth = $state(0);
-  let makeWidth = $state(0);
+  let backWidth = $state(0);
   let playWidth = $state(0);
-  let longestWidth = $state(0);
   let fullWidth = $state(0);
   let shortWidth = $state(0);
-  const centred = $derived(
+  let smallWidth = $state(0);
+  const fits = (width: number) =>
+    rowWidth > 0 && width > 0 && width + NAME_EDGE <= rowWidth;
+  const level = $derived<"full" | "short" | "small" | "wrap">(
+    rowWidth === 0 || fits(fullWidth)
+      ? "full"
+      : fits(shortWidth)
+        ? "short"
+        : fits(smallWidth)
+          ? "small"
+          : "wrap"
+  );
+  const name = $derived(level === "full" ? longName : shortName);
+  // Eased, so the name grows and shrinks from its middle.
+  const nameWidth = $derived(
+    {
+      full: fullWidth,
+      short: shortWidth,
+      small: smallWidth,
+      wrap: Math.max(0, rowWidth - NAME_EDGE),
+    }[level]
+  );
+  const clears = $derived(
     rowWidth > 0 &&
-      fullWidth + NAME_EDGE + (Math.max(makeWidth, playWidth) + GAP) * 2 <=
+      nameWidth + NAME_EDGE + (Math.max(backWidth, playWidth) + GAP) * 2 <=
         rowWidth
   );
-  const endWidth = $derived(action === "none" ? 0 : GAP + actionWidth);
-  const full = $derived(
-    centred || (rowWidth > 0 && fullWidth + NAME_EDGE + endWidth <= rowWidth)
-  );
-  // A long word for a kind of LOOP takes the room of Make's icon, for every
-  // kind at once so that Make stays the same while kinds are tried out.
-  const tight = $derived(
-    rowWidth > 0 && longestWidth + NAME_EDGE + GAP + makeWidth > rowWidth
-  );
-  const name = $derived(
-    t(full ? familyFullKey(loop.family) : familyNameKey(loop.family))
-  );
-  // Both eased, so nothing beside them jumps when the words or Make change.
-  const nameWidth = $derived(full ? fullWidth : shortWidth);
 
   /** 0 to 2 for the stage being worked on, 3 once the LOOP is made. A LOOP that
    *  an edit has broken loses its last tick. */
@@ -96,12 +102,12 @@
     if (loop.made)
       return loop.broken
         ? t("create_loop_done_broken")
-        : t(resultKey(loop.made.family, loop.made.variant));
-    if (loop.stage === "ready" && loop.variant)
-      return t(readyKey(loop.family, loop.variant));
+        : t(resultKey(loop.made.recipe, loop.made.form));
+    if (loop.stage === "ready" && loop.form)
+      return t(readyKey(loop.recipe, loop.form));
     if (loop.stage === "start") return t("create_loop_say_start");
     if (!loop.marks) return t("create_loop_say_any");
-    if (loop.closing) return t("create_loop_say_pick", { mark: MARK });
+    if (loop.closing) return t(pickKey(loop.closers));
     if (loop.noneClose) return t("create_loop_say_none");
     return t("create_loop_say_steps", { mark: MARK });
   });
@@ -126,35 +132,31 @@
   style:--loop-ink={info.ink}
   style:--loop-on={info.on}
 >
-  <div class="row" class:centred class:tight bind:clientWidth={rowWidth}>
+  <div class="row" bind:clientWidth={rowWidth}>
     <!-- The names and the buttons, drawn out of sight, so their room is known. -->
     <span class="sizers name" aria-hidden="true">
       <span class="name-words" bind:offsetWidth={fullWidth}>
         <i class="fas {icon}"></i>
-        <span>{t(familyFullKey(loop.family))}</span>
+        <span>{longName}</span>
         <i class="fas fa-chevron-down chevron"></i>
       </span>
       <span class="name-words" bind:offsetWidth={shortWidth}>
         <i class="fas {icon}"></i>
-        <span>{t(familyNameKey(loop.family))}</span>
+        <span>{shortName}</span>
         <i class="fas fa-chevron-down chevron"></i>
       </span>
-      <span class="loop-act" bind:offsetWidth={makeWidth}>
-        <i class="fas {info.icon}"></i>
-        <span>{t("create_loop_make")}</span>
+      <span class="name-words small" bind:offsetWidth={smallWidth}>
+        <i class="fas {icon}"></i>
+        <span>{shortName}</span>
+        <i class="fas fa-chevron-down chevron"></i>
+      </span>
+      <span class="loop-act" bind:offsetWidth={backWidth}>
+        <i class="fas fa-chevron-left"></i>
+        <span>{t("common_back")}</span>
       </span>
       <span class="loop-act" bind:offsetWidth={playWidth}>
         <i class="fas fa-rotate-right"></i>
         <span>{t("create_loop_play_again")}</span>
-      </span>
-      <span class="longest" bind:offsetWidth={longestWidth}>
-        {#each LOOP_FAMILIES as family (family.id)}
-          <span class="name-words">
-            <i class="fas {family.icon}"></i>
-            <span>{t(familyNameKey(family.id))}</span>
-            <i class="fas fa-chevron-down chevron"></i>
-          </span>
-        {/each}
       </span>
     </span>
     {#if away}
@@ -165,25 +167,27 @@
         </button>
       </div>
     {/if}
-    {#if !away || (centred && loop.view === "watch")}
+    {#if !away || (clears && loop.view === "watch")}
       <div class="title" transition:opaqueFade={{ duration: DURATION.normal }}>
         <button
           type="button"
           class="name"
           class:open={menuOpen}
+          class:small={level === "small" || level === "wrap"}
+          class:wrap={level === "wrap"}
           bind:this={trigger}
           onclick={onToggleMenu}
           onkeydown={handleNameKey}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-controls={menuId}
-          aria-label={`${t("create_loop_kind_label")}: ${t(familyNameKey(loop.family))}`}
+          aria-label={`${t("create_loop_kind_label")}: ${longName}`}
         >
           <span
             class="name-room"
             style:width={nameWidth > 0 ? `${nameWidth}px` : null}
           >
-            <Crossfade key={`${name} ${icon}`}>
+            <Crossfade key={`${name} ${icon} ${level}`}>
               <span class="name-words">
                 <i class="fas {icon}" aria-hidden="true"></i>
                 <span>{name}</span>
@@ -195,42 +199,14 @@
       </div>
     {/if}
 
-    <div class="end">
-      <div
-        class="action"
-        style:width={action === "none" ? "0px" : `${actionWidth}px`}
-      >
-        <div class="action-room">
-          <Crossfade key={action}>
-            {#if action === "make"}
-              <!-- The same button from the first step on: an outline while the
-                   steps can't close yet, filled once they can. -->
-              <div class="act-size" bind:offsetWidth={actionWidth}>
-                <button
-                  type="button"
-                  class="loop-act make"
-                  class:ready={loop.stage === "ready"}
-                  disabled={loop.stage === "ready"
-                    ? loop.preparing
-                    : !loop.marks || loop.noneClose}
-                  onclick={loop.make}
-                >
-                  <i class="fas {info.icon}" aria-hidden="true"></i>
-                  <span>{t("create_loop_make")}</span>
-                </button>
-              </div>
-            {:else if action === "replay"}
-              <div class="act-size" bind:offsetWidth={actionWidth}>
-                <button type="button" class="loop-act" onclick={onReplay}>
-                  <i class="fas fa-rotate-right" aria-hidden="true"></i>
-                  <span>{t("create_loop_play_again")}</span>
-                </button>
-              </div>
-            {/if}
-          </Crossfade>
-        </div>
+    {#if loop.view === "watch"}
+      <div class="again" transition:opaqueFade={{ duration: DURATION.normal }}>
+        <button type="button" class="loop-act" onclick={onReplay}>
+          <i class="fas fa-rotate-right" aria-hidden="true"></i>
+          <span>{t("create_loop_play_again")}</span>
+        </button>
       </div>
-    </div>
+    {/if}
   </div>
 
   <ol class="visually-hidden">
@@ -240,7 +216,12 @@
   </ol>
 
   <div class="say" class:hushed={menuOpen}>
-    <span class="stages" class:gone={!showsStages} aria-hidden="true">
+    <span
+      class="stages"
+      class:gone={!showsStages}
+      class:alone={quiet}
+      aria-hidden="true"
+    >
       {#each STAGES as stage, index (stage)}
         <span class="dot" class:done={index < at} class:now={index === at}
         ></span>
@@ -249,11 +230,17 @@
     <!-- Its width is eased, so the dots slide as the words change. -->
     <div
       class="line"
-      style:width={lineWidth > 0 ? `${lineWidth}px` : null}
+      class:quiet
+      style:width={quiet ? "0px" : lineWidth > 0 ? `${lineWidth}px` : null}
       aria-live="polite"
     >
       <Crossfade key={wayBack ? "back" : line} mode="swap">
-        <div class="line-size" bind:offsetWidth={lineWidth}>
+        <!-- Words that were out of sight stay so as they leave. -->
+        <div
+          class="line-size"
+          class:unseen={quiet}
+          bind:offsetWidth={lineWidth}
+        >
           {#if wayBack}
             <button type="button" class="way" onclick={loop.backToMade}>
               <i class="fas fa-chevron-left" aria-hidden="true"></i>
@@ -270,7 +257,7 @@
                 >{#each parts as part, index (index)}{#if index > 0}<span
                       class="mark"
                       role="img"
-                      aria-label={t(familyNameKey(loop.family))}
+                      aria-label={shortName}
                       ><i class="fas {info.icon}"></i></span
                     >{/if}<span>{part}</span>{/each}</span
               >
@@ -304,58 +291,28 @@
   .row {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     align-items: center;
-    column-gap: 0.5rem;
     min-height: var(--loop-tap);
   }
 
   .back,
-  .title {
-    grid-row: 1;
-    grid-column: 1;
-    justify-self: start;
+  .title,
+  .again {
+    grid-area: 1 / 1;
     max-width: 100%;
   }
 
-  .end {
-    display: flex;
-    grid-row: 1;
-    grid-column: 2;
-    align-items: center;
-    justify-self: end;
-    gap: 0.5rem;
+  .back {
+    justify-self: start;
   }
 
-  .row.centred {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  }
-
-  .centred .title {
-    grid-column: 2;
+  .title {
     justify-self: center;
   }
 
-  .centred .end {
-    grid-column: 3;
-  }
-
-  .centred .name {
-    margin: 0;
-  }
-
-  .action {
-    display: flex;
-    justify-content: flex-end;
-    transition: width var(--duration-normal) var(--ease-in-out);
-  }
-
-  .action-room {
-    flex: none;
-  }
-
-  .act-size {
-    width: max-content;
+  .again {
+    justify-self: end;
   }
 
   button {
@@ -380,11 +337,7 @@
     font-size: var(--font-size-min, 14px);
     font-weight: 600;
     white-space: nowrap;
-    transition:
-      background-color var(--duration-normal) var(--ease-out),
-      border-color var(--duration-normal) var(--ease-out),
-      color var(--duration-normal) var(--ease-out),
-      opacity var(--duration-fast) var(--ease-out);
+    transition: background-color var(--duration-normal) var(--ease-out);
   }
 
   .loop-act i {
@@ -392,50 +345,11 @@
     font-size: var(--font-size-compact, 12px);
   }
 
-  .loop-act.make {
-    border-color: var(--loop-ink);
-    background: transparent;
-  }
-
-  .loop-act.make i {
-    color: var(--loop-ink);
-    transition: color var(--duration-normal) var(--ease-out);
-  }
-
-  .tight .loop-act.make {
-    padding: 0 0.625rem;
-  }
-
-  .tight .loop-act.make i {
-    display: none;
-  }
-
-  .loop-act.make.ready {
-    border-color: var(--loop-color);
-    background: var(--loop-color);
-    color: var(--loop-on);
-  }
-
-  .loop-act.make.ready i {
-    color: inherit;
-  }
-
-  .loop-act:disabled {
-    cursor: default;
-    opacity: 0.6;
-  }
-
-  /* The engine is usually done at once; only a real wait dims the button. */
-  .loop-act.make.ready:disabled {
-    transition-delay: 0s, 0s, 0s, var(--duration-normal);
-  }
-
   .name {
     position: relative;
     display: flex;
     align-items: center;
     height: var(--loop-tap);
-    margin-inline-start: -0.5rem;
     padding: 0 0.625rem;
     border: 1px solid transparent;
     border-radius: 1.375rem;
@@ -446,6 +360,23 @@
     transition:
       background-color var(--duration-normal) var(--ease-out),
       border-color var(--duration-normal) var(--ease-out);
+  }
+
+  /* A long mix: smaller letters, and on two balanced lines if need be. Two
+     lines of the small size still sit inside the button's height. */
+  .name.small,
+  .name-words.small {
+    font-size: var(--font-size-min, 14px);
+  }
+
+  .name.wrap {
+    white-space: normal;
+  }
+
+  .name.wrap .name-words {
+    line-height: 1.15;
+    text-align: center;
+    text-wrap: balance;
   }
 
   .name.open {
@@ -463,10 +394,6 @@
     overflow: hidden;
     visibility: hidden;
     pointer-events: none;
-  }
-
-  .longest {
-    display: grid;
   }
 
   .name-room {
@@ -527,6 +454,10 @@
     opacity: 0;
   }
 
+  .stages.alone {
+    margin: 0;
+  }
+
   .dot {
     flex: none;
     width: 0.375rem;
@@ -550,11 +481,22 @@
   .line {
     display: grid;
     min-width: 0;
-    transition: width var(--duration-emphasis) var(--ease-in-out);
+    transition:
+      width var(--duration-emphasis) var(--ease-in-out),
+      opacity var(--duration-fast) var(--ease-out);
+  }
+
+  .line.quiet {
+    overflow: hidden;
+    opacity: 0;
   }
 
   .line-size {
     width: max-content;
+  }
+
+  .unseen {
+    opacity: 0;
   }
 
   p {
@@ -655,17 +597,9 @@
 
   @media (hover: hover) {
     .way:hover,
-    .loop-act:not(.make):hover:not(:disabled),
+    .loop-act:hover,
     .name:hover {
       background: var(--theme-card-hover-bg);
-    }
-
-    .loop-act.make:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--loop-color) 18%, transparent);
-    }
-
-    .loop-act.make.ready:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--loop-color) 86%, white);
     }
   }
 
@@ -673,9 +607,7 @@
     .chevron,
     .name,
     .name-room,
-    .action,
     .loop-act,
-    .loop-act.make i,
     .stages,
     .dot,
     .line,

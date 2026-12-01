@@ -5,6 +5,7 @@
     { "name": "create", "path": "/create" },
     { "name": "construct", "path": "/create/construct" },
     { "name": "generate", "path": "/create/generate" },
+    { "name": "loop", "path": "/create/loop" },
     { "name": "fuse", "path": "/create/fuse" },
     { "name": "shape-engine", "path": "/create/shape-engine" },
     { "name": "assemble", "path": "/create/assemble" },

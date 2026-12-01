@@ -187,12 +187,17 @@ export interface MandalaGuideRevealFrame {
  * `progress`) at a still's size and fit. The Create front door's Shape
  * preview draws a matrix tile's mandala with it. Returns null where nothing
  * can be painted: no size yet, or no 2D context.
+ *
+ * `only` draws just that hand on while the other shows whole throughout,
+ * through the painter's per-hand spans (`handReveal`): a Shape Matrix tile
+ * redrawing one hand's line after that hand's ratio changes.
  */
 export function createMandalaGuideRevealFrame(
 	canvas: HTMLCanvasElement,
 	paths: MandalaPaths,
 	options: MandalaGuideImageOptions,
-	deps: Pick<MandalaGuideImageDependencies, "prepare" | "paint"> = DEFAULT_DEPS
+	deps: Pick<MandalaGuideImageDependencies, "prepare" | "paint"> = DEFAULT_DEPS,
+	only?: "left" | "right"
 ): MandalaGuideRevealFrame | null {
 	const surface = prepareGuideSurface(
 		canvas,
@@ -209,6 +214,23 @@ export function createMandalaGuideRevealFrame(
 		paint(progress: number): void {
 			// NaN (say, a zero-length turn) counts as done, not a stale partial dash.
 			const complete = !(progress < 1);
+			if (only) {
+				// The complete guide, one hand cut to its first `progress`. An
+				// empty span paints nothing (no round-cap dot).
+				deps.paint(
+					surface.target,
+					{
+						...surface.paint,
+						reveal: false,
+						progress: 1,
+						handReveal: complete
+							? null
+							: { [only]: { from: 0, to: Math.max(0, progress) } },
+					},
+					frameMasks
+				);
+				return;
+			}
 			deps.paint(
 				surface.target,
 				{

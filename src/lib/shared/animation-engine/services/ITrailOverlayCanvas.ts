@@ -52,6 +52,12 @@ export interface TrailOverlayRenderParams {
    */
   isSeamlesslyLoopable?: boolean;
   /**
+   * True on a frame where a paused scrub or step moved the props somewhere
+   * else. The overlay drops its source rings like a non-seamless loop seam, so
+   * no segment is drawn across the jump; paint already on screen keeps fading.
+   */
+  pathBreak?: boolean;
+  /**
    * True while that hand's prop-type is mid hot-swap — either the texture is
    * still loading, or (post-load) its prop crossfade is still running. Tip
    * geometry (getTipPoints/getTrailPointConfig) differs per prop type, so

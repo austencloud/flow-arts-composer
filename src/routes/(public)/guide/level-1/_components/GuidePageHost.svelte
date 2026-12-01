@@ -36,6 +36,7 @@
   import {
     flowRenderItems,
     flowScreens,
+    pageRepeats,
     taglineInHero,
   } from "../_data/flow-render-items";
   import { localizeLevel1Block } from "../_data/localize-level1-content";
@@ -102,14 +103,17 @@
     return { ...r, lead: words + VIDEO_NOTE_COST };
   });
   // Most taglines open the page's own intro; show the line once, in the intro.
-  const heroTagline = $derived(
-    seo.tagline &&
-      canFlow &&
-      taglineInHero(seo.tagline, room) &&
-      !(content && taglineInIntro(content, seo.tagline) === "contains")
-      ? seo.tagline
-      : null
-  );
+  // A tagline lifted from a later screen (CCCC) shows there, not under the
+  // title as well.
+  const heroTagline = $derived.by(() => {
+    if (!seo.tagline || !canFlow || !taglineInHero(seo.tagline, room))
+      return null;
+    const intro = content ? taglineInIntro(content, seo.tagline) : "none";
+    if (intro === "contains") return null;
+    if (content && intro === "none" && pageRepeats(content, seo.tagline))
+      return null;
+    return seo.tagline;
+  });
   const pageScreens = $derived(
     useFlow && content
       ? flowScreens(

@@ -46,6 +46,8 @@
     void createLoadedRainbowEnvironmentWorld({
       config: currentConfig,
       groundY: untrack(() => userProportionsState.groundY),
+      qualityTier: untrack(() => quality?.contentTier ?? "high"),
+      motionScale: untrack(() => (reducedMotion.current ? 0 : 1)),
       reflectionResolution: untrack(() =>
         quality?.contentTier === "low" ? 256 : 512
       ),
@@ -77,7 +79,7 @@
       .catch((error: unknown) => {
         if (!cancelled) {
           console.error(
-            "[RainbowScene] Spectrum Commons could not load",
+            "[RainbowScene] The Pride lakeside could not load",
             error
           );
           sceneFeatures?.reportFailed(
@@ -102,6 +104,7 @@
     )
   );
   $effect(() => world?.setMotionScale(reducedMotion.current ? 0 : 1));
+  $effect(() => world?.setQualityTier(quality?.contentTier ?? "high"));
   $effect(() => world?.setConfig(config ? $state.snapshot(config) : undefined));
   useTask((delta) => {
     if (world && camera.current) world.update(delta, 0, camera.current);

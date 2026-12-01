@@ -150,6 +150,27 @@ describe("live card rendering lifecycle", () => {
     expect(deps.onRenderProgress).toHaveBeenLastCalledWith(2, 2);
     engine.dispose();
   });
+  // A card handed a new sequence redraws on one wave from the top-left cell.
+  // The stamp has to be shared by every cell, or cells that prepare at
+  // different moments break the front; the first paint must not wave.
+  it("stamps a shared redraw wave only when a live card is redrawn", async () => {
+    const { engine, model, deps, setDeps } = setup();
+    await engine.renderAllCells();
+    expect(model.cells.every((cell) => cell.live!.wave === undefined)).toBe(
+      true
+    );
+
+    setDeps({ ...deps, sequence: { ...deps.sequence, id: "regenerated" } });
+    await engine.renderAllCells();
+    const waves = model.cells.map((cell) => cell.live!.wave!);
+    expect(new Set(waves.map((wave) => wave.startedAt)).size).toBe(1);
+    const start = model.cells.find((cell) => cell.index === -1)!;
+    expect(start.live!.wave!.band).toBe(0);
+    for (const cell of model.cells) {
+      expect(cell.live!.wave!.band).toBe(cell.gridRow - 1 + cell.gridColumn - 1);
+    }
+    engine.dispose();
+  });
   // A keyed card glides its props and arrows when a transform swaps its
   // sequence, as the workspace cells do. Each cell needs its own identity,
   // the same before and after, so the old pose is found for the new one.

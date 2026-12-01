@@ -8,18 +8,17 @@
  * re-bent after the clip poses them, every frame.
  *
  * Copied from the Flow Fest jam's crowd (flow-fest-jam-crowd.ts: seatOnChair's
- * chair pose, measureSeat and the sitting clip remap), which solved it first.
+ * chair pose and measureSeat), which solved it first. The clip itself is
+ * loaded and remapped onto a character by sitting-clip.ts.
  * The jam poses figures on a detached skeleton at the world origin facing +z;
  * here every target is worked out in the character root's own space, so a
  * sitter can stand anywhere, face any way and be uniformly scaled.
  */
 
 import {
-  AnimationClip,
   Quaternion,
   Vector3,
   type Bone,
-  type KeyframeTrack,
   type Object3D,
   type SkinnedMesh,
 } from "three";
@@ -57,64 +56,6 @@ export interface ChairPose {
   floorY: number;
   legs: Limb[];
   arms: Limb[];
-}
-
-/**
- * Every bone name in a model. Not one mesh's skeleton: in several characters
- * the first skinned mesh is the eyelashes or the shoes, bound to a handful of
- * bones with no arms and sometimes no hips. (That is why the scene package's
- * seated-audience loader can only seat a few of the characters.)
- */
-export function boneNames(root: Object3D): Set<string> {
-  const names = new Set<string>();
-  root.traverse((child) => {
-    if ((child as Bone).isBone) names.add(child.name);
-  });
-  return names;
-}
-
-/** What comes before "Hips" in a rig's bone names ("mixamorig:", "mixamorig1", ""). */
-export function bonePrefix(names: Iterable<string>): string {
-  for (const name of names) {
-    const at = name.indexOf("Hips");
-    if (at !== -1) return name.slice(0, at);
-  }
-  return "";
-}
-
-/**
- * The sitting clip on this model's bones: every rotation, plus the pelvis
- * position from centimetres to metres so the hips drop to seat height.
- */
-export function sittingClipFor(
-  model: Object3D,
-  raw: AnimationClip,
-  clipPrefix: string
-): AnimationClip {
-  const names = boneNames(model);
-  const modelPrefix = bonePrefix(names);
-  const tracks: KeyframeTrack[] = [];
-  for (const track of raw.tracks) {
-    const dot = track.name.lastIndexOf(".");
-    if (dot === -1) continue;
-    const bone = track.name.slice(0, dot);
-    const property = track.name.slice(dot);
-    const hipsPosition = property === ".position" && bone.includes("Hips");
-    if (property === ".position" && !hipsPosition) continue;
-    const core =
-      clipPrefix && bone.startsWith(clipPrefix)
-        ? bone.slice(clipPrefix.length)
-        : bone;
-    const target = `${modelPrefix}${core}`;
-    if (!names.has(target)) continue;
-    const cloned = track.clone();
-    cloned.name = `${target}${property}`;
-    if (hipsPosition)
-      for (let i = 0; i < cloned.values.length; i++)
-        cloned.values[i] = cloned.values[i]! * 0.01;
-    tracks.push(cloned);
-  }
-  return new AnimationClip(raw.name || "sitting-idle", raw.duration, tracks);
 }
 
 const scratchVertex = new Vector3();

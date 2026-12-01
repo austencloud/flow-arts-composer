@@ -242,8 +242,8 @@
       fs: 15,
       lh: 18,
       html:
-        "When a word ends on a variation of its start position, we can repeat it to trace a<br>" +
-        "complimentary pattern, eventually returning back to the start position (aka home).<br>" +
+        "When a word ends on a variation of its start position, you can repeat it, tracing a<br>" +
+        "matching pattern, until it comes back to the start position (aka home).<br>" +
         "This type of sequence is called a <strong><em>LOOP</em></strong>.",
     },
     {

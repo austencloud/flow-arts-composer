@@ -210,7 +210,7 @@ export const lt1AbcGhiContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "The first words we will learn correspond to VTG’s 1:1 motions.<br>" +
+      "The first words correspond to VTG’s 1:1 motions.<br>" +
       "To execute these, <strong><em>you’ll need to use body turns and/or negative space</em></strong>.",
   },
   {

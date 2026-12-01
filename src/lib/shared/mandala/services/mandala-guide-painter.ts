@@ -21,6 +21,10 @@ import { mixColors } from "../domain/mandala-palette";
 import { resolveViewerCustomColorPair } from "#lib/shared/sequence-viewer/domain/viewer-custom-colors.js";
 import type { PreparedMandalaPath } from "./types";
 import type { MandalaHandOffsets } from "./mandala-grid-join";
+import type {
+	MandalaHandReveal,
+	MandalaHandRevealMap,
+} from "../domain/mandala-overlay-types";
 
 export type MandalaGuideContext =
 	| CanvasRenderingContext2D
@@ -53,6 +57,12 @@ export interface MandalaGuidePaintOptions {
 	 * its own grid. Absent or null for one grid, which paints as it always has.
 	 */
 	handOffsets?: MandalaHandOffsets | null;
+	/**
+	 * Each hand's visible span and emphasis while a host redraws a path (see
+	 * MandalaHandReveal). A hand left out, or no map, paints as it always has.
+	 * Applies to the complete guide; `reveal` (drawing mode) ignores it.
+	 */
+	handReveal?: MandalaHandRevealMap | null;
 }
 
 interface OverlapMaskPair {
@@ -142,14 +152,61 @@ export function fitMandalaStrokeWidth(
 	return Math.max(Math.min(strokeWidth, MIN_FITTED_STROKE_PX), fitted);
 }
 
+/** How much wider a fully emphasised redraw line is than the guide. */
+const REVEAL_EMPHASIS_WIDTH = 1.6;
+/** How far toward white a fully emphasised redraw line is lifted. */
+const REVEAL_EMPHASIS_LIGHT = 0.2;
+
+/** A path's dash: the pattern, its offset, or null when nothing shows. */
+export interface MandalaPathDash {
+	dash: number[];
+	offset: number;
+}
+
+const WHOLE_PATH: MandalaPathDash = { dash: [], offset: 0 };
+
+/**
+ * The dash that shows `from`..`to` (fractions of the path's length) of a path
+ * `totalLength` long. The whole path is no dash at all, so a guide without a
+ * reveal strokes exactly as before. An empty span is null: a zero-length dash
+ * with round caps would still paint a dot.
+ */
+export function spanDash(
+	totalLength: number,
+	from: number,
+	to: number
+): MandalaPathDash | null {
+	const start = Math.max(0, Math.min(1, from));
+	const end = Math.max(0, Math.min(1, to));
+	if (start <= 0 && end >= 1) return WHOLE_PATH;
+	const visible = (end - start) * totalLength;
+	if (!(visible > 1e-6)) return null;
+	// One dash `visible` long, then a gap the length of the whole path, with
+	// the pattern pushed forward so the dash begins `start` along the path.
+	// Everything before it falls in the previous period's gap (start <= 1).
+	return { dash: [visible, totalLength], offset: -start * totalLength };
+}
+
 function revealDash(
 	path: PreparedMandalaPath,
 	progress: number,
-	reveal: boolean
-): number[] {
-	if (!reveal) return [];
-	const clamped = Math.max(0, Math.min(1, progress));
-	return [path.totalLength * clamped, path.totalLength];
+	reveal: boolean,
+	handReveal: MandalaHandReveal | undefined
+): MandalaPathDash | null {
+	if (reveal) {
+		const clamped = Math.max(0, Math.min(1, progress));
+		return { dash: [path.totalLength * clamped, path.totalLength], offset: 0 };
+	}
+	if (!handReveal) return WHOLE_PATH;
+	return spanDash(path.totalLength, handReveal.from, handReveal.to);
+}
+
+function handEmphasis(
+	reveal: boolean,
+	handReveal: MandalaHandReveal | undefined
+): number {
+	if (reveal || !handReveal?.emphasis) return 0;
+	return Math.max(0, Math.min(1, handReveal.emphasis));
 }
 
 function paintHandMask(
@@ -175,11 +232,17 @@ function paintHandMask(
 	context.lineWidth = adjustedStrokeWidth;
 	context.lineCap = "round";
 	context.lineJoin = "round";
-	context.lineDashOffset = 0;
+	const handReveal = options.handReveal?.[hand];
+	context.lineWidth =
+		adjustedStrokeWidth *
+		(1 + REVEAL_EMPHASIS_WIDTH * handEmphasis(reveal, handReveal));
 
 	for (const path of options.paths) {
 		if (path.hand !== hand) continue;
-		context.setLineDash(revealDash(path, progress, reveal));
+		const dash = revealDash(path, progress, reveal, handReveal);
+		if (!dash) continue;
+		context.setLineDash(dash.dash);
+		context.lineDashOffset = dash.offset;
 		context.stroke(path.path2d);
 	}
 }
@@ -214,22 +277,31 @@ export function paintMandalaGuide(
 	context.scale(options.scale, options.scale);
 
 	for (const path of options.paths) {
+		const handReveal = options.handReveal?.[path.hand];
+		const dash = revealDash(path, progress, reveal, handReveal);
+		if (!dash) continue;
+		const emphasis = handEmphasis(reveal, handReveal);
 		context.strokeStyle = path.color;
-		context.lineWidth = adjustedStrokeWidth;
+		context.lineWidth =
+			adjustedStrokeWidth * (1 + REVEAL_EMPHASIS_WIDTH * emphasis);
 		context.lineCap = "round";
 		context.lineJoin = "round";
 		context.globalAlpha = 1;
-		context.setLineDash(revealDash(path, progress, reveal));
-		context.lineDashOffset = 0;
+		context.setLineDash(dash.dash);
+		context.lineDashOffset = dash.offset;
 		const offset = options.handOffsets?.[path.hand];
 		if (offset) {
 			context.save();
 			context.translate(offset.x, offset.y);
-			context.stroke(path.path2d);
-			context.restore();
-		} else {
+		}
+		context.stroke(path.path2d);
+		if (emphasis > 0) {
+			// A fresh line reads brighter: the same stroke again, part white.
+			context.strokeStyle = "white";
+			context.globalAlpha = REVEAL_EMPHASIS_LIGHT * emphasis;
 			context.stroke(path.path2d);
 		}
+		if (offset) context.restore();
 	}
 	context.restore();
 

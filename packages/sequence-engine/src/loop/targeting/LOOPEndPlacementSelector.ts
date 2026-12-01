@@ -36,7 +36,9 @@ import {
   type LOOPSpec,
   type PropLOOPSpec,
   getReflectionAxis,
+  rewoundOrderOf,
   specsAreEqual,
+  withoutRewound,
 } from "../loop-spec.js";
 import { gridPlacementDeriver } from "../../core/placements/GridPlacementDeriver.js";
 
@@ -168,11 +170,22 @@ export function determineEndPlacementForSpec(
   );
 }
 
-/** Return every valid placement seam; period-four rotation can orbit either way. */
+/**
+ * Return every valid placement seam; period-four rotation can orbit either way.
+ *
+ * An empty list means no seam constraint for a spec without a Rewound order
+ * (plain Rewound closes from anywhere). For a spec whose Rewound has an order
+ * it means the start can't make this LOOP at all.
+ */
 export function determineEndPlacementsForSpec(
   spec: LOOPSpec,
   startPlacement: string
 ): readonly string[] {
+  if (specsAreEqual(spec.left, spec.right)) {
+    const prop = spec.left ?? spec.right;
+    const order = rewoundOrderOf(prop);
+    if (prop && order) return rewoundMixEnds(prop, order, startPlacement);
+  }
   const clockwise = determineEndPlacementForSpecWithRotationMap(
     spec,
     startPlacement,
@@ -194,6 +207,42 @@ export function determineEndPlacementsForSpec(
       )
     ),
   ];
+}
+
+/**
+ * Where a seed may end for Rewound joined to the move X:
+ * - "X, then Rewound": wherever the X LOOP may end.
+ * - "Rewound, then X": anywhere on the start's grid, when X leaves the start
+ *   where it is (hand for hand); otherwise nowhere.
+ * - "Rewound + X": every placement X leaves where it is, when X also leaves
+ *   the start where it is; otherwise nowhere.
+ * "X leaves P where it is" is read from X's own seam: P is one of X's ends
+ * from P.
+ */
+function rewoundMixEnds(
+  prop: PropLOOPSpec,
+  order: "with" | "first" | "last",
+  startPlacement: string
+): readonly string[] {
+  const moveProp = withoutRewound(prop);
+  const move: LOOPSpec = { left: moveProp, right: moveProp };
+  if (order === "last") return determineEndPlacementsForSpec(move, startPlacement);
+  const fixes = (placement: string) =>
+    determineEndPlacementsForSpec(move, placement).includes(placement);
+  if (!fixes(startPlacement)) return [];
+  const grid = placementsOnGridOf(startPlacement);
+  return order === "first" ? grid : grid.filter(fixes);
+}
+
+/** Every two-hand placement on the grid (diamond or box) a placement sits on. */
+function placementsOnGridOf(placement: string): string[] {
+  const [left] = gridPlacementDeriver.getGridLocationsFromPlacement(placement);
+  const locations = ["n", "e", "s", "w"].includes(left)
+    ? ["n", "e", "s", "w"]
+    : ["ne", "se", "sw", "nw"];
+  return locations.flatMap((a) =>
+    locations.map((b) => gridPlacementDeriver.getGridPlacementFromLocations(a, b))
+  );
 }
 
 function determineEndPlacementForSpecWithRotationMap(

@@ -227,8 +227,13 @@ describe("draining", () => {
       });
       return Promise.resolve(new Response(body));
     });
-    warmSceneAssets(BackgroundType.AUTUMN);
-    const urls = sceneAssetUrls(BackgroundType.AUTUMN);
+    // Any scene with at least two files shows the order; Autumn ships one.
+    const scene = Object.values(BackgroundType).find(
+      (type) => sceneAssetUrls(type).length >= 2
+    )!;
+    expect(scene).toBeDefined();
+    warmSceneAssets(scene);
+    const urls = sceneAssetUrls(scene);
     await vi.waitFor(() => expect(order).toHaveLength(urls.length * 2));
     expect(order.slice(0, 3)).toEqual([
       `start ${urls[0]}`,

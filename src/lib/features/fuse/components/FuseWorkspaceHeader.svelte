@@ -1,26 +1,31 @@
 <script lang="ts">
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { Crossfade } from "#lib/shared/transitions/motion.js";
+  import { DURATION } from "#lib/shared/transitions/transitions.js";
   import { getFuseContext } from "../context/fuse-context";
   import type { FuseMode } from "../state/fuse-state.svelte";
+  import FuseLinkedRuleRow from "./FuseLinkedRuleRow.svelte";
   import FuseModeBar from "./FuseModeBar.svelte";
 
   let {
     onModeChange,
+    onOpenRule,
+    compact = false,
   }: {
     onModeChange: (mode: FuseMode) => void;
+    /** Opens the rule editor from the rule line. */
+    onOpenRule: () => void;
+    /** A phone: the switch is the whole header, and the rule row sits under
+     *  it, outside this component. */
+    compact?: boolean;
   } = $props();
 
   const { state: fuseState } = getFuseContext();
 
-  // One line on what the switch's choice does, rather than its own word again.
-  const note = $derived.by(() => {
-    if (fuseState.mode === "shuffle") return t("fuse_header_each_own_path");
-    return t(
-      fuseState.previewDriverSide === "left"
-        ? "fuse_header_left_leads"
-        : "fuse_header_right_leads"
-    );
-  });
+  // The header's one rule line. Separate: what the switch's choice does,
+  // rather than its own word again. Linked: the rule itself, which opens the
+  // rule editor, so the old note of who leads is dropped.
+  const linked = $derived(fuseState.mode === "symmetry");
 </script>
 
 <!-- Separate | Linked is the first thing on the tab, top left: it is the one
@@ -32,7 +37,17 @@
   <div class="mode-switch">
     <FuseModeBar compact={true} onSelect={onModeChange} />
   </div>
-  <p class="mode-note">{note}</p>
+  {#if !compact}
+    <div class="rule-line">
+      <Crossfade key={linked} duration={DURATION.normal}>
+        {#if linked}
+          <FuseLinkedRuleRow onOpen={onOpenRule} />
+        {:else}
+          <p class="mode-note">{t("fuse_header_each_own_path")}</p>
+        {/if}
+      </Crossfade>
+    </div>
+  {/if}
 </header>
 
 <style>
@@ -72,13 +87,23 @@
     min-width: 0;
   }
 
-  .mode-note {
+  .rule-line {
     flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Beside the switch the rule is a desktop control: the 44px tap. */
+  .rule-line :global(.linked-rule-row:not(.two-lines) .panel-btn) {
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .mode-note {
     min-width: 0;
     margin: 0;
     overflow: hidden;
     color: var(--theme-text-dim);
-    font-size: var(--font-size-compact, 12px);
+    font-size: var(--font-size-min, 14px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -103,10 +128,6 @@
     .mode-switch :global(.segment) {
       min-height: var(--alt-touch-target, 36px);
       padding-block: 0;
-    }
-
-    .mode-note {
-      display: none;
     }
   }
 

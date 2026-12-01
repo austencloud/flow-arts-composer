@@ -109,6 +109,7 @@ export class MandalaGuidePainter {
         canvasSize,
         currentStep: params.currentStep,
         handOffsets,
+        handReveal: params.mandalaHandReveal ?? null,
       });
       return;
     }
@@ -154,6 +155,7 @@ export class MandalaGuidePainter {
       canvasSize,
       currentStep: params.currentStep,
       handOffsets,
+      handReveal: params.mandalaHandReveal ?? null,
     });
   }
 }

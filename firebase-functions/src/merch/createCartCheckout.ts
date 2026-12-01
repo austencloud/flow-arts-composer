@@ -1,7 +1,7 @@
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import Stripe from "stripe";
-import { defineString } from "firebase-functions/params";
+import { defineSecret, defineString } from "firebase-functions/params";
 import { buildCartCheckoutParams, type CartCheckoutLine } from "./cartCheckoutParams";
 import { isUsShippingIncludedProductType } from "./shippingOptions";
 import {
@@ -15,8 +15,9 @@ import {
   SHOP_PROP_TYPES,
   type LoopConfigRequest,
 } from "./loopConfigValidation";
+import { runAsV1 } from "../runtime/runAs";
 
-const stripeSecretKey = defineString("STRIPE_SECRET_KEY");
+const stripeSecretKey = defineSecret("STRIPE_SECRET_KEY");
 const appBaseUrl = defineString("APP_BASE_URL", { default: "https://tkaflowarts.com" });
 
 const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
@@ -167,7 +168,7 @@ export async function createCartCheckoutHandler(
     return { url: session.url };
 }
 
-export const createCartCheckout = functions.https.onCall(
+export const createCartCheckout = runAsV1({ secrets: [stripeSecretKey] }).https.onCall(
   async (data: CartCheckoutRequest): Promise<CheckoutResponse> => {
     return createCartCheckoutHandler(data, {
       db: admin.firestore(),

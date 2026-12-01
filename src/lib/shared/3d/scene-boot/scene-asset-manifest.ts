@@ -1,7 +1,6 @@
 import { BackgroundType } from "@austencloud/backgrounds";
 
 import { oceanFloraSceneUrl } from "../environments/scenes/ocean/authored/ocean-flora-url";
-import { AUTUMN_MOON_TEXTURE_URL } from "../environments/scenes/autumn/runtime/lighting/autumn-moon";
 import { CELESTIAL_SHELL_URL } from "../environments/worlds/celestial/celestial-shell-url";
 
 /**
@@ -31,7 +30,7 @@ import { CELESTIAL_SHELL_URL } from "../environments/worlds/celestial/celestial-
 export const SCENE_ASSET_MANIFEST: Readonly<
   Record<BackgroundType, readonly string[]>
 > = {
-  [BackgroundType.AUTUMN]: ["/models/autumn/autumn-environment.glb"],
+  [BackgroundType.AUTUMN]: ["/models/autumn/autumn-clearing.glb"],
   [BackgroundType.BLOSSOM]: ["/models/blossom/blossom_environment.glb"],
   // The same constant the scene loads, `?v=` tag included, so the warmed
   // cache entry is the one the scene asks for.
@@ -52,7 +51,7 @@ export const SCENE_ASSET_MANIFEST: Readonly<
     "/models/forest/forest-stage.glb",
   ],
   [BackgroundType.OCEAN]: ["/models/ocean/ocean-environment.glb"],
-  [BackgroundType.PRIDE]: ["/models/rainbow/spectrum-commons.glb"],
+  [BackgroundType.PRIDE]: ["/models/rainbow/pride-lakeside.glb"],
   [BackgroundType.VOID]: [],
   [BackgroundType.WINTER]: ["/models/winter/blue-hour-lodge.glb"],
 };
@@ -64,14 +63,7 @@ export const SCENE_ASSET_MANIFEST: Readonly<
  */
 const SCENE_TEXTURE_PREFETCH: Partial<
   Readonly<Record<BackgroundType, readonly string[]>>
-> = {
-  [BackgroundType.AUTUMN]: [
-    "/textures/autumn-floor/ground-detail-modulation.ktx2",
-    "/textures/water/Water_1_M_Normal.jpg",
-    "/textures/water/Water_2_M_Normal.jpg",
-    AUTUMN_MOON_TEXTURE_URL,
-  ],
-};
+> = {};
 
 /**
  * The compressed-texture and geometry decoders every GLB path shares. They are

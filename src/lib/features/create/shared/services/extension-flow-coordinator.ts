@@ -122,6 +122,14 @@ export class ExtensionFlowCoordinator {
   ): Promise<ExtensionApplyResult> {
     try {
       const originalLength = sequence.steps?.length || 0;
+      // Named before the sequence grows: its placements decide the LOOP.
+      const loopName = loopOptionName(
+        this.sequenceExtender
+          .analyzeSequence(sequence)
+          .availableLOOPOptions.find(
+            (option) => option.loopType === loopType
+          ) ?? { loopType }
+      );
 
       const extendedSequence = await this.sequenceExtender.extendSequence(
         sequence,
@@ -140,7 +148,6 @@ export class ExtensionFlowCoordinator {
         };
       }
 
-      const loopName = loopOptionName(loopType);
       return {
         success: true,
         sequence: extendedSequence,

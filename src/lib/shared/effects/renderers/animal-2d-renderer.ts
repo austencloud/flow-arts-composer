@@ -39,6 +39,7 @@ export class Animal2DRenderer {
     dt: number,
     scale: number = 1,
     loopDetected: boolean = false,
+    pathBreak: boolean = false,
   ): void {
     this.time += dt;
 
@@ -70,6 +71,10 @@ export class Animal2DRenderer {
       const bodyLen = params.bodyLengthPx * scale;
 
       for (const [id, tip] of present) {
+        // Paused jump: carry the whole creature, curves and all, to the new
+        // place instead of stretching its body straight back to the old one.
+        // Once play resumes the head moves on and the body follows as usual.
+        if (pathBreak) this.carryTo(id, tip);
         let chain = this.chains.get(id);
         if (!chain) {
           chain = new Array<Vec2>(N);
@@ -77,7 +82,9 @@ export class Animal2DRenderer {
           this.chains.set(id, chain);
         }
 
-        if (loopDetected) {
+        // A paused jump backwards also reads as a loop seam; the carry above
+        // already moved the body, so a straight re-seed would undo its shape.
+        if (loopDetected && !pathBreak) {
           // Tip teleports at the loop seam — drop the recorded path so the body
           // doesn't whip across the canvas, and re-seed it straight behind the
           // head along its heading. The whisker sub-chain resets for the same
@@ -691,6 +698,26 @@ export class Animal2DRenderer {
     ctx.globalAlpha = 1;
   }
 
+
+  /** Shift one creature's recorded path and body so its head sits on `tip`. */
+  private carryTo(id: string, tip: EmitterTip): void {
+    const path = this.paths.get(id);
+    const head = path?.[0];
+    if (!path || !head) return;
+    const dx = tip.x - head.x;
+    const dy = tip.y - head.y;
+    for (const p of path) {
+      p.x += dx;
+      p.y += dy;
+    }
+    const chain = this.chains.get(id);
+    if (chain)
+      for (const p of chain) {
+        p.x += dx;
+        p.y += dy;
+      }
+    this.whiskerChains.delete(id);
+  }
 
   dispose(): void {
     this.chains.clear();

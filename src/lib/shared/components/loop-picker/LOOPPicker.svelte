@@ -105,7 +105,7 @@
             <LOOPChoiceButton
               components={parseLoopComponents(option.loopType)}
               tint={loopTypeTint(option.loopType)}
-              name={loopOptionName(option.loopType)}
+              name={loopOptionName(option)}
               description={tDynamic(
                 `loop_picker_description_${option.loopType}`
               )}
@@ -166,7 +166,7 @@
                   <LOOPChoiceButton
                     components={parseLoopComponents(loop.loopType)}
                     tint={loopTypeTint(loop.loopType)}
-                    name={loopOptionName(loop.loopType)}
+                    name={loopOptionName(loop)}
                     glyphSize={18}
                     disabled={isApplying}
                     title={tDynamic(`loop_picker_description_${loop.loopType}`)}
@@ -387,10 +387,12 @@
       gap: 8px;
     }
 
+    /* The hint wraps to a second line rather than ending in an ellipsis; the
+       title keeps its own column and the line stays at the support-text size. */
     .subtitle {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      min-width: 0;
+      overflow-wrap: break-word;
+      text-wrap: pretty;
     }
   }
 

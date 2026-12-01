@@ -141,8 +141,7 @@ export const examplesAcacContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "When combining a hybrid like C with a non-hybrid like A or B, a prop-reversal is necessary.<br>" +
-      "Let’s look at the word ACAC.",
+      "When combining a hybrid like C with a non-hybrid like A or B, a prop-reversal is necessary.<br>Take the word ACAC.",
   },
   {
     kind: "prose",
@@ -165,9 +164,7 @@ export const examplesAcacContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "The previous example shows the hands moving in a <em>continuous</em> path.<br>" +
-      "Let’s change that in the next example by including a full-reversal in the middle.<br>" +
-      'In this example, the reversals alternate between left (<strong class="cB">R</strong>) and right (<strong class="cR">R</strong>).',
+      'The previous example shows the hands moving in a <em>continuous</em> path.<br>The next example breaks it with a full-reversal in the middle.<br>In this example, the reversals alternate between left (<strong class="cB">R</strong>) and right (<strong class="cR">R</strong>).',
   },
   {
     kind: "prose",

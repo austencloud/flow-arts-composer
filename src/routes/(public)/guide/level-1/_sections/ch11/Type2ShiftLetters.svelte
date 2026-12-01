@@ -29,9 +29,8 @@
 
 <GuideSection id="type-2-shifts-letters" title="Type 2: Shift Letters">
   <p>
-    So far we've learned how to move between &#945;&#8596;&#945; and between
-    &#946;&#8596;&#946; and between &#945;&#8596;&#946;. In order to travel between
-    these two modes, we can use a Type 2 Motion called a Shift.
+    So far you've learned how to move between &#945;&#8596;&#945; and between
+    &#946;&#8596;&#946; and between &#945;&#8596;&#946;. To travel between these two modes, use a Type 2 Motion called a Shift.
   </p>
 
   <p>
@@ -43,12 +42,11 @@
   <GuidePictographGrid rows={shiftRows} />
 
   <p>
-    When we arrange them in continuous motions, we get the words W&#931;Y&#952;
+    Arranged in continuous motions, they make the words W&#931;Y&#952;
     and X&#916;Z&#937;.
   </p>
 
   <p>
-    Though simple at this stage, these motions become more complex as we dive deeper
-    into the Alphabet and add rotations to static motions.
+    Though simple at this stage, these motions become more complex further into the Alphabet, once static motions gain rotations.
   </p>
 </GuideSection>

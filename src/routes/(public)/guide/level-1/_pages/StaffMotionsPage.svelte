@@ -265,7 +265,7 @@
       fs: 15,
       lh: 18,
       left: true,
-      html: "• <strong>Prospin</strong> - The prop rotates the same direction as the handpath<br>A 90 degree isolation is our base unit of a prospin.",
+      html: "• <strong>Prospin</strong> - The prop rotates the same direction as the handpath<br>A 90 degree isolation is the base unit of a prospin.",
     },
     {
       x: 0,
@@ -280,7 +280,7 @@
       fs: 16,
       lh: 19.2,
       left: true,
-      html: "• <strong>Antispin</strong> - The prop rotates in the opposite direction of the handpath<br>A 90 degree antispin is our base unit of antispin.",
+      html: "• <strong>Antispin</strong> - The prop rotates in the opposite direction of the handpath<br>A 90 degree antispin is the base unit of antispin.",
     },
     {
       x: 0,

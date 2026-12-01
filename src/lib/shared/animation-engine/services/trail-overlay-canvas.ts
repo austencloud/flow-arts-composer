@@ -314,7 +314,10 @@ export class TrailOverlayCanvas implements ITrailOverlayCanvas {
     // canvases are left untouched, so the previous trail keeps fading via
     // destination-out while the fresh trail builds from the start position.
     // Seamless loops (end == start) flow across the boundary with no teleport.
-    if (params.loopDetected && !params.isSeamlesslyLoopable) {
+    if (
+      (params.loopDetected && !params.isSeamlesslyLoopable) ||
+      params.pathBreak
+    ) {
       this.leftLeftRing = [];
       this.leftRightRing = [];
       this.rightLeftRing = [];

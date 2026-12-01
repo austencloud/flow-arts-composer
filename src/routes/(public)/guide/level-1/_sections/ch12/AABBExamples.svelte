@@ -5,8 +5,7 @@
 
 <GuideSection id="aabb-examples" title="Examples: AABB">
   <p>
-    Let's practice reversals and permutations. We'll use AABB as an example to explore different
-    reversal placements. These start from the same alpha start position. Interpret it from the first
+    Practice reversals and permutations. AABB is the example for exploring different reversal placements. These start from the same alpha start position. Interpret it from the first
     motions.
   </p>
 
@@ -21,9 +20,7 @@
   />
 
   <p>
-    Let's place the reversals in a different place. This time we'll put them after step 1. This will
-    put our left hand on top after step 4, so we'll repeat the sequence again mirrored (with a
-    reversal after step 5) to return to our original home position. This is a Mirrored LOOP.
+    This time the reversals go after step 1. This puts the left hand on top after step 4, so the sequence repeats again mirrored (with a reversal after step 5) to return to the original home position. This is a Mirrored LOOP.
   </p>
   <GuideDiagram
     src="/guide/level-1/images/abc-examples/AABB_mir_perm.png"
@@ -31,7 +28,7 @@
     caption="AABB Mirrored LOOP"
   />
 
-  <p>Now let's look at another variation of AABB×2 with reversals after steps 3 & 7.</p>
+  <p>Another variation of AABB×2, with reversals after steps 3 & 7.</p>
   <GuideDiagram
     src="/guide/level-1/images/abc-examples/AABB_mir_perm_2.png"
     alt="AABB×2 with reversals after steps 3 and 7"

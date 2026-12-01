@@ -17,6 +17,8 @@
   import { ensureGuestIdentity } from "#lib/shared/auth/services/guest-identity.js";
   import { authState } from "#lib/shared/auth/state/auth-state.svelte.js";
   import { showToast } from "#lib/shared/toast/state/toast-state.svelte.js";
+  import { Crossfade } from "#lib/shared/transitions/motion.js";
+  import { DURATION } from "#lib/shared/transitions/transitions.js";
   import { getFuseContext } from "../context/fuse-context";
   import { fuseRuleLabel } from "../domain/fuse-rule";
   import {
@@ -28,36 +30,31 @@
   import { resolveFusePictographMotionFrame } from "../services/fuse-pictograph-motion-frame";
   import { createCircularFuseSoloSequence } from "../services/fuse-solo-sequence";
   import {
-    FUSE_LIVE_GRID_GAP,
-    getFittedFuseCellSize,
-    resolveFuseSideCardGrid,
-    type FuseContextPlacement,
-  } from "../services/fuse-workspace-split";
+    fuseRowStacksActions,
+    resolveFuseRowGrid,
+  } from "../services/fuse-row-grid";
+  import { fuseRowActions } from "../state/fuse-row-actions-width.svelte";
 
   let {
     side,
-    full = false,
     compactHero = false,
     toolbarOnly = false,
-    stepCols = null,
+    rowBudget = 132,
     onBuildPath,
     onEditPath,
     onOpenSettings,
     onEditPairing,
   }: {
     side: FuseSide;
-    // Big desktop only: render the complete choreo card — start placement plus
-    // the solo-colored mandala — instead of the lean steps-only view. Gated by
-    // FuseLayout on cell size so the extra cells never shrink the pictographs.
-    full?: boolean;
     /** Full-bleed current-step preview used by the phone workspace. */
     compactHero?: boolean;
     /** Compact source identity and actions without a second pictograph. The
      * shared decomposed animator owns the live hand view in this mode. */
     toolbarOnly?: boolean;
-    // The stacked desktop solver coordinates this with its draggable seam.
-    // A null value lets a full-height side card fit itself from its own stage.
-    stepCols?: number | null;
+    /** The tallest this path's row should be before its steps wrap to another
+     * line. FuseLayout sets it from the room, so the result stays the largest
+     * thing on the page. */
+    rowBudget?: number;
     onBuildPath: (side: FuseSide) => void;
     /** Opens this hand's Edit path screen: changes to the path on screen. */
     onEditPath: (side: FuseSide) => void;
@@ -71,11 +68,6 @@
 
   const { state: fuseState } = getFuseContext();
   const settings = getSettings();
-  // Regenerate and its gear wear the hand's colour. The shared button takes
-  // its fill from its accent, so the tint goes in as that accent; a style
-  // override from here loses to the button's own rule.
-  const REGENERATE_TINT =
-    "color-mix(in srgb, var(--source-color) 46%, var(--theme-card-bg, #161821))";
   const source = $derived(side === "left" ? fuseState.left : fuseState.right);
   const leftSide = $derived(side === "left");
   const sideWord = $derived(
@@ -91,15 +83,13 @@
     granularity: "solo",
     hand: side,
   });
-  // The notation stage's live size. ChoreoCard's autoFit reads a landscape
-  // stage as "one long row" — 8 tiny cells with dead space above and below.
-  // Instead we measure the real stage and pick the column count that maximizes
-  // pictograph size, the same optimization the desktop seam runs. A stacked
-  // full card keeps FuseLayout's seam-aware count; a side card fits itself.
+  // The path's steps are one flow of square cells (Start first) in the room
+  // this row has beside its name and actions; a longer path wraps to a second
+  // line instead of shrinking. The width is measured, the count of lines and
+  // the cell size follow from it (resolveFuseRowGrid).
   let stageEl = $state<HTMLDivElement | null>(null);
   let stageW = $state(0);
   let stageH = $state(0);
-  const startLayout = $derived<"row" | "column" | null>(full ? "column" : null);
   const sourceControlsDisabled = $derived(
     fuseState.isLoadingLength ||
       fuseState.pendingSide !== null ||
@@ -170,78 +160,51 @@
       : null
   );
 
-  // The stacked desktop passes its seam-aware count. Full-height side cards and
-  // lean cards solve from their own measured stage, so moving Left and Right
-  // beside the result makes the notation taller instead of merely narrower.
-  const STAGE_COL_CANDIDATES = [2, 4, 6, 8] as const;
-  function bestStageCols(w: number, h: number, steps: number): number {
-    if (w <= 0 || h <= 0 || steps <= 0) return Math.min(4, Math.max(1, steps));
-    let best = Math.min(STAGE_COL_CANDIDATES[0], steps);
-    let bestCell = -1;
-    for (const cols of STAGE_COL_CANDIDATES) {
-      if (cols > steps) continue;
-      const rows = Math.ceil(steps / cols);
-      const cell = Math.min(w / cols, h / rows);
-      if (cell > bestCell) {
-        bestCell = cell;
-        best = cols;
-      }
-    }
-    return best;
-  }
-  // The step grid draws its own plate hugging the cells, a gutter wide, and
-  // the stage clips at its edge. So the cells are fitted to the stage less
-  // that gutter on both axes, or the plate's border and corners would be cut
-  // off on whichever axis the grid fills. The phone hero fills the stage with
-  // one pictograph and keeps the stage's own frame.
-  const LIVE_GRID_GUTTER = 6;
+  const ROW_GAP = 4;
+  const ACTIONS_FALLBACK_W = 288;
   const hostsGrid = $derived(!compactHero && displaySequence !== null);
-  const fitW = $derived(
-    hostsGrid ? Math.max(0, stageW - 2 * LIVE_GRID_GUTTER) : stageW
+  let cardW = $state(0);
+  let regenerateRowW = $state(0);
+  let editRowW = $state(0);
+  // The actions' natural width, published once the leading row has them on
+  // screen, so a follower row (a quiet note only) lines up with it.
+  $effect(() => {
+    const natural = Math.max(regenerateRowW, editRowW);
+    if (natural > 0) fuseRowActions.width = natural;
+  });
+  const rowGrid = $derived(
+    resolveFuseRowGrid({
+      width: stageW,
+      steps: stepCount + 1,
+      gap: ROW_GAP,
+      maxHeight: rowBudget,
+    })
   );
-  const fitH = $derived(
-    hostsGrid ? Math.max(0, stageH - 2 * LIVE_GRID_GUTTER) : stageH
+  const actionsW = $derived(fuseRowActions.width || ACTIONS_FALLBACK_W);
+  // Name + steps at 72px + actions on one line, or the actions move to their
+  // own line under the steps and the steps take the row's whole width.
+  const stacked = $derived(
+    hostsGrid &&
+      fuseRowStacksActions({
+        width: cardW,
+        steps: stepCount + 1,
+        gap: ROW_GAP,
+        actionsWidth: actionsW,
+      })
   );
-  // A full card with no seam-aware count is a wide-workbench side card: it is
-  // tall, and may seat Start and the mandala in a row above two step columns
-  // rather than strand empty cells in a context column between them.
-  const sideCardGrid = $derived(
-    full && stepCols === null
-      ? resolveFuseSideCardGrid(fitW, fitH, stepCount)
-      : null
-  );
-  const contextPlacement = $derived<FuseContextPlacement>(
-    sideCardGrid?.contextPlacement ?? "column"
-  );
-  const contextRow = $derived(full && contextPlacement === "row");
-  const stepColumns = $derived(
-    full
-      ? (stepCols ?? sideCardGrid?.stepColumns ?? 1)
-      : bestStageCols(fitW, fitH, stepCount)
-  );
-  const liveGridColumns = $derived(Math.max(1, stepColumns ?? 1));
-  const liveGridRows = $derived(
-    contextRow
-      ? Math.ceil(stepCount / liveGridColumns) + 1
-      : Math.max(1, Math.ceil(stepCount / liveGridColumns), full ? 2 : 1)
-  );
-  const liveGridTotalColumns = $derived(
-    liveGridColumns + (full && !contextRow ? 1 : 0)
-  );
-  const liveCellSize = $derived(
-    Math.max(
-      1,
-      Math.floor(
-        getFittedFuseCellSize(
-          fitW,
-          fitH,
-          liveGridTotalColumns,
-          liveGridRows,
-          FUSE_LIVE_GRID_GAP
-        )
-      )
-    )
-  );
+  // A switch between the two layouts eases the actions in (two identical
+  // keyframes taking turns, so each switch restarts it); the first
+  // measurement is a starting state, not a change.
+  let swap = $state(0);
+  let lastStacked: boolean | null = null;
+  $effect(() => {
+    const now = stacked;
+    if (cardW <= 0) return;
+    if (lastStacked !== null && lastStacked !== now) {
+      swap = swap === 1 ? 2 : 1;
+    }
+    lastStacked = now;
+  });
 
   // Phone cards keep one canonical pictograph renderer mounted. Fuse's shared
   // clock drives the same motion geometry used by the Construct arrival stage,
@@ -455,7 +418,11 @@
   class:loading={source.isLoading}
   class:compact-hero={compactHero}
   class:compact-toolbar={toolbarOnly}
-  class:full-card={full}
+  class:path-row={!compactHero}
+  class:stacked
+  data-swap={swap}
+  style:--row-actions-w="{actionsW}px"
+  bind:clientWidth={cardW}
   aria-label={sidePath}
   aria-busy={source.isLoading}
 >
@@ -475,7 +442,7 @@
   <div
     class="notation-stage"
     class:hosts-grid={hostsGrid}
-    style:--live-grid-gutter="{LIVE_GRID_GUTTER}px"
+    style:height={hostsGrid ? `${rowGrid.height}px` : null}
     bind:this={stageEl}
     oncontextmenu={openCardContextMenu}
     role="group"
@@ -513,11 +480,11 @@
         <FuseLivePathGrid
           sequence={displaySequence}
           {side}
-          columns={liveGridColumns}
-          cellSize={liveCellSize}
-          includeStart={full}
-          showMandala={full}
-          {contextPlacement}
+          columns={rowGrid.columns}
+          cellSize={rowGrid.cell}
+          includeStart={true}
+          inline={true}
+          gap={ROW_GAP}
           highlightedStepIndex={fuseState.waitingAtStart
             ? null
             : highlightIndex}
@@ -580,119 +547,109 @@
     {/if}
   {/if}
 
-  {#if isSymmetryFollower && !compactHero}
-    <svelte:element
-      this={onEditPairing ? "button" : "div"}
-      class="follower-note"
-      class:interactive={Boolean(onEditPairing)}
-      type={onEditPairing ? "button" : undefined}
-      role={onEditPairing ? undefined : "status"}
-      onclick={onEditPairing}
-      style="--rule-accent: {followerElement.accentColor}"
-      aria-label={onEditPairing ? changeRuleAria : undefined}
-    >
-      <span class="note-glyph">
-        <img class="rule-icon" src={followerElement.iconPath} alt="" />
-      </span>
-      <span class="note-copy">
-        <span class="note-role"
-          >{t(
-            driverLeft ? "fuse_card_follows_left" : "fuse_card_follows_right"
-          )}</span
-        >
-        <strong>{followerModeLabel}</strong>
-        <span class="note-ops">{followerTransformLabel}</span>
-      </span>
-      {#if onEditPairing}
-        <span class="note-edit">
-          {t("fuse_card_change_rule")}
-          <i class="fas fa-chevron-right" aria-hidden="true"></i>
-        </span>
-      {/if}
-    </svelte:element>
-  {:else if !compactHero}
-    <!-- Three weights in one row: Regenerate is the card's verb and the
-           only filled button, Edit path is the deliberate second choice, and
-           Previous and More are ways back and ways out, drawn quiet so they
-           stop reading as four equal options. -->
-      <div class="source-actions">
-        <div class="quiet-action">
-          <PanelButton
-            variant="secondary"
-            fullWidth={true}
-            disabled={sourceControlsDisabled || !source.canGoBack}
-            onclick={() => fuseState.previous(side)}
+  {#if !compactHero}
+    <!-- The row's actions. In Linked the follower has no Regenerate, only a
+         quiet note of whose path it follows; the two trade places in one cell,
+         so the row keeps its size. Regenerate is the card's verb and takes the
+         page's accent; Previous is its small neighbour, Edit path and More sit
+         under it. -->
+    <div class="row-actions">
+      <Crossfade key={isSymmetryFollower} duration={DURATION.normal}>
+        {#if isSymmetryFollower}
+          <span
+            class="follows-note"
+            role="status"
+            style="--rule-accent: {followerElement.accentColor}"
+            title={followerOf}
           >
-            {t("fuse_card_previous")}
-          </PanelButton>
-        </div>
-        <!-- The one button most people will press: primary, and no shorter
-             than what it sits with. Its gear holds the settings this hand's
-             next new path is made from, joined to the button that uses them,
-             so they never read as a change to the path already on screen. -->
-        <div class="shuffle-slot">
-          <PanelButton
-            variant="primary"
-            fullWidth={true}
-            accentColor={REGENERATE_TINT}
-            disabled={sourceControlsDisabled || !source.sequence}
-            onclick={() => void fuseState.shuffle(side)}
-          >
-            <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
-            {t("fuse_card_regenerate")}
-          </PanelButton>
-          <button
-            type="button"
-            class="regenerate-settings"
-            disabled={sourceControlsDisabled}
-            aria-label={t(
-              leftSide
-                ? "fuse_settings_title_left"
-                : "fuse_settings_title_right"
-            )}
-            title={t(
-              leftSide
-                ? "fuse_settings_title_left"
-                : "fuse_settings_title_right"
-            )}
-            onclick={() => onOpenSettings(side)}
-          >
-            <i class="fas fa-gear" aria-hidden="true"></i>
-          </button>
-        </div>
-        <div class="edit-slot">
-          <PanelButton
-            variant="secondary"
-            fullWidth={true}
-            disabled={sourceControlsDisabled || !source.sequence}
-            ariaLabel={t(
-              leftSide ? "fuse_edit_title_left" : "fuse_edit_title_right"
-            )}
-            onclick={() => onEditPath(side)}
-          >
-            <i class="fas fa-pen" aria-hidden="true"></i>
-            {t("fuse_card_edit_path")}
-          </PanelButton>
-        </div>
-        <div class="source-more quiet-action">
-          <OverflowMenu
-            items={sourceMenuItems}
-            disabled={sourceControlsDisabled}
-            ariaLabel={t(
-              leftSide
-                ? "fuse_card_more_actions_left"
-                : "fuse_card_more_actions_right"
-            )}
-            align="right"
-            triggerPresentation="labelled"
-          >
-            {#snippet trigger()}
-              <span>{t("fuse_card_more")}</span>
-              <i class="fas fa-chevron-down" aria-hidden="true"></i>
-            {/snippet}
-          </OverflowMenu>
-        </div>
-      </div>
+            {t(driverLeft ? "fuse_card_follows_left" : "fuse_card_follows_right")}
+          </span>
+        {:else}
+          <div class="source-actions">
+            <div class="regenerate-row" bind:offsetWidth={regenerateRowW}>
+              <div class="quiet-action previous-slot">
+                <PanelButton
+                  variant="secondary"
+                  fullWidth={true}
+                  disabled={sourceControlsDisabled || !source.canGoBack}
+                  ariaLabel={t("fuse_card_previous")}
+                  onclick={() => fuseState.previous(side)}
+                >
+                  <i class="fas fa-arrow-rotate-left" aria-hidden="true"></i>
+                </PanelButton>
+              </div>
+              <!-- The one button most people will press: the page's accent.
+                   Its gear holds the settings this hand's next new path is
+                   made from, joined to the button that uses them, so they never
+                   read as a change to the path already on screen. -->
+              <div class="shuffle-slot">
+                <PanelButton
+                  variant="primary"
+                  fullWidth={true}
+                  disabled={sourceControlsDisabled || !source.sequence}
+                  onclick={() => void fuseState.shuffle(side)}
+                >
+                  <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
+                  {t("fuse_card_regenerate")}
+                </PanelButton>
+                <button
+                  type="button"
+                  class="regenerate-settings"
+                  disabled={sourceControlsDisabled}
+                  aria-label={t(
+                    leftSide
+                      ? "fuse_settings_title_left"
+                      : "fuse_settings_title_right"
+                  )}
+                  title={t(
+                    leftSide
+                      ? "fuse_settings_title_left"
+                      : "fuse_settings_title_right"
+                  )}
+                  onclick={() => onOpenSettings(side)}
+                >
+                  <i class="fas fa-gear" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+            <div class="edit-row" bind:offsetWidth={editRowW}>
+              <div class="edit-slot">
+                <PanelButton
+                  variant="secondary"
+                  fullWidth={true}
+                  disabled={sourceControlsDisabled || !source.sequence}
+                  ariaLabel={t(
+                    leftSide ? "fuse_edit_title_left" : "fuse_edit_title_right"
+                  )}
+                  onclick={() => onEditPath(side)}
+                >
+                  <i class="fas fa-pen" aria-hidden="true"></i>
+                  {t("fuse_card_edit_path")}
+                </PanelButton>
+              </div>
+              <div class="source-more quiet-action">
+                <OverflowMenu
+                  items={sourceMenuItems}
+                  disabled={sourceControlsDisabled}
+                  ariaLabel={t(
+                    leftSide
+                      ? "fuse_card_more_actions_left"
+                      : "fuse_card_more_actions_right"
+                  )}
+                  align="right"
+                  triggerPresentation="labelled"
+                >
+                  {#snippet trigger()}
+                    <span>{t("fuse_card_more")}</span>
+                    <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                  {/snippet}
+                </OverflowMenu>
+              </div>
+            </div>
+          </div>
+        {/if}
+      </Crossfade>
+    </div>
   {/if}
 </section>
 
@@ -711,10 +668,10 @@
       <ChoreoCard
         sequence={nextSequence}
         browseViewMode={viewMode}
-        columnCount={stepColumns}
-        startPlacementLayoutOverride={startLayout}
-        includeStartPlacement={full}
-        showMandala={full}
+        columnCount={rowGrid.columns}
+        startPlacementLayoutOverride={null}
+        includeStartPlacement={false}
+        showMandala={false}
         showWord={false}
         showStepNumbers={true}
         showDifficultyLevel={false}
@@ -764,22 +721,39 @@
     --source-color: var(--prop-blue, #2196f3);
     container: fuse-source / inline-size;
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: var(--settings-spacing-sm, 10px);
     min-width: 0;
-    padding: var(--settings-spacing-md, 16px);
-    overflow: hidden;
-    border: 1px solid
-      color-mix(in srgb, var(--source-color) 32%, var(--theme-stroke));
-    border-radius: var(--settings-radius-lg, 20px);
-    background:
-      linear-gradient(
-        145deg,
-        color-mix(in srgb, var(--source-color) 8%, transparent),
-        transparent 42%
-      ),
-      var(--theme-card-bg, rgba(255, 255, 255, 0.045));
+  }
+
+  /* A path is one row, with no box around it: its name and colour dot, its
+     steps in one line, then its actions. A hairline, not a coloured edge,
+     tells the two rows apart. */
+  .source-card.path-row {
+    display: grid;
+    grid-template-columns:
+      minmax(0, var(--row-identity-w, 118px))
+      minmax(0, 1fr)
+      var(--row-actions-w, 288px);
+    grid-template-areas: "identity steps actions";
+    align-items: center;
+    column-gap: 14px;
+    row-gap: 6px;
+    padding-block: 6px;
+  }
+
+  .right-source.path-row {
+    border-top: 1px solid
+      color-mix(in srgb, var(--theme-stroke) 70%, transparent);
+  }
+
+  /* Without the width for the steps at 72px beside the actions, the actions
+     move to their own line under the steps and the steps take the row's whole
+     width (the script decides: it knows the actions' real width in this
+     language). */
+  .source-card.path-row.stacked {
+    grid-template-columns: minmax(0, var(--row-identity-w, 118px)) minmax(0, 1fr);
+    grid-template-areas:
+      "identity steps"
+      ". actions";
   }
 
   .left-source {
@@ -791,7 +765,7 @@
     grid-area: right;
   }
 
-  .source-card.loading {
+  .source-card.loading.compact-hero {
     border-style: dashed;
   }
 
@@ -825,7 +799,31 @@
     background: var(--theme-panel-bg);
   }
 
+  /* The row's steps have no frame of their own: the cells are the picture.
+     The height follows the cells, and eases when a path's length changes it. */
+  .path-row .notation-stage {
+    grid-area: steps;
+    flex: none;
+    min-height: 0;
+    min-width: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    transition: height var(--duration-normal) var(--ease-standard);
+  }
+
+  .path-row .notation-scroll {
+    overflow: visible;
+  }
+
+  .path-row .notation-empty,
+  .path-row .notation-skeleton {
+    min-height: 72px;
+  }
+
   .source-identity {
+    grid-area: identity;
     display: flex;
     align-items: center;
     gap: 7px;
@@ -944,11 +942,78 @@
     font-size: 14px;
   }
 
+  /* The actions are as wide as their longest label needs in this language
+     (the script measures it); the steps get what is left. */
+  .row-actions {
+    grid-area: actions;
+    justify-self: end;
+    min-width: 0;
+    width: max-content;
+  }
+
+  .stacked .row-actions {
+    justify-self: start;
+    max-width: 100%;
+  }
+
+  /* Regenerate over Edit path and More, in the actions' column. The accent is
+     the one the page's Open viewer used to wear (--fuse-accent-*, FuseLayout),
+     which is how the page says which button is the verb. */
   .source-actions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--settings-spacing-sm, 8px);
-    margin-top: auto;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  /* Stacked: the same four controls side by side. */
+  .stacked .source-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .regenerate-row,
+  .edit-row {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .stacked .regenerate-row,
+  .stacked .edit-row {
+    flex: none;
+  }
+
+  .regenerate-row {
+    grid-template-columns: var(--min-touch-target, 44px) auto;
+  }
+
+  .edit-row {
+    grid-template-columns: auto auto;
+  }
+
+  .path-row[data-swap="1"] .row-actions {
+    animation: actions-settle-a var(--duration-normal)
+      var(--ease-standard, ease) both;
+  }
+
+  .path-row[data-swap="2"] .row-actions {
+    animation: actions-settle-b var(--duration-normal)
+      var(--ease-standard, ease) both;
+  }
+
+  @keyframes actions-settle-a {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+
+  @keyframes actions-settle-b {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
   }
 
   .source-more,
@@ -970,10 +1035,6 @@
 
   /* The quiet tier: no fill, a faint outline, dimmer words, and the
      secondary surface back on hover so it still answers the pointer. */
-  .source-actions > .quiet-action:not(.source-more) {
-    display: contents;
-  }
-
   .quiet-action :global(.panel-btn),
   .quiet-action :global(.overflow-trigger.labelled-trigger) {
     border-color: color-mix(in srgb, var(--theme-stroke) 60%, transparent);
@@ -989,68 +1050,14 @@
     color: var(--theme-text, #fff);
   }
 
-  /* Footer for the derived follower in symmetry mode. Occupies the same slot the
-     action row would, at the touch-target height, so swapping in and out of
-     symmetry doesn't resize the card. When the host can open the Pairing editor
-     this IS that button — a solid border and a hover, not dashed hint text. */
-  .follower-note {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    width: 100%;
-    min-height: var(--min-touch-target, 44px);
-    margin-top: auto;
-    padding: 6px 12px;
-    border: 1px solid
-      color-mix(in srgb, var(--source-color) 46%, var(--theme-stroke));
-    border-radius: var(--settings-radius-md, 14px);
-    color: var(--theme-text, #fff);
-    background: color-mix(
-      in srgb,
-      var(--source-color) 12%,
-      var(--theme-card-bg, rgba(255, 255, 255, 0.04))
-    );
+  /* The follower has no Regenerate: one small, quiet line says whose path it
+     follows. */
+  .follows-note {
+    display: block;
+    color: var(--theme-text-dim, rgba(255, 255, 255, 0.62));
     font-size: var(--font-size-min, 14px);
     font-weight: 600;
-    text-align: left;
-  }
-
-  .follower-note.interactive {
-    cursor: pointer;
-    transition:
-      border-color var(--duration-fast) var(--ease-standard),
-      background var(--duration-fast) var(--ease-standard);
-  }
-
-  .follower-note.interactive:hover {
-    border-color: color-mix(in srgb, var(--source-color) 82%, transparent);
-    background: color-mix(
-      in srgb,
-      var(--source-color) 22%,
-      var(--theme-card-bg, rgba(255, 255, 255, 0.04))
-    );
-  }
-
-  .follower-note.interactive:focus-visible {
-    outline: 2px solid var(--source-color);
-    outline-offset: 2px;
-  }
-
-  /* The mode's element, the same accent and icon as the chip that chose it in
-     the Rule editor, so the footer names the rule you picked the way the
-     editor does. */
-  .note-glyph {
-    --rule-accent: var(--theme-accent, #8b5cf6);
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    width: 34px;
-    height: 34px;
-    border: 1.5px solid color-mix(in srgb, var(--rule-accent) 58%, transparent);
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--rule-accent) 18%, transparent);
+    text-align: end;
   }
 
   .rule-icon {
@@ -1059,53 +1066,6 @@
     object-fit: contain;
   }
 
-  .note-ops {
-    overflow: hidden;
-    color: var(--theme-text-dim, rgba(255, 255, 255, 0.62));
-    font-size: var(--font-size-compact, 12px);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .note-copy {
-    display: grid;
-    gap: 1px;
-    min-width: 0;
-  }
-
-  .note-role {
-    color: var(--theme-text-dim, rgba(255, 255, 255, 0.62));
-    font-size: var(--font-size-compact, 12px);
-    font-weight: 600;
-  }
-
-  .note-copy strong {
-    overflow: hidden;
-    font-weight: 750;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .note-edit {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: 6px;
-    color: var(--theme-text);
-    font-size: var(--font-size-min, 14px);
-    white-space: nowrap;
-  }
-
-  .note-edit i {
-    font-size: var(--font-size-compact, 12px);
-  }
-
-  /* Regenerate is the primary action, tinted in the path's color; the word
-     "Blue" / "Red" is redundant with the tint, so the label is just the verb.
-     The slot is a grid so the button fills the row's height — the neighbours
-     wrap to two lines and grew to 72px while this one sat at 48, which made
-     the most important control the smallest thing in the row. */
   .shuffle-slot {
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--min-touch-target, 44px);
@@ -1116,27 +1076,29 @@
     border-end-end-radius: 0;
   }
 
+  .shuffle-slot :global(.panel-btn.panel-btn),
+  .shuffle-slot :global(.panel-btn.panel-btn--primary),
+  .regenerate-settings {
+    border-color: transparent;
+    background: var(--fuse-accent-fill, var(--theme-accent));
+    color: var(--fuse-accent-text, var(--theme-text-on-accent, #0b0b0f));
+    box-shadow: var(--fuse-accent-shadow, none);
+    font-weight: 700;
+  }
+
   .regenerate-settings {
     display: grid;
     place-items: center;
     min-height: var(--min-touch-target, 44px);
-    border: 1px solid
-      color-mix(in srgb, var(--source-color) 78%, transparent);
     border-start-end-radius: 8px;
     border-end-end-radius: 8px;
-    color: var(--theme-text, #fff);
-    background: color-mix(
-      in srgb,
-      var(--source-color) 46%,
-      var(--theme-card-bg, #161821)
-    );
     cursor: pointer;
   }
 
   /* Longhand in its own rule: replay serializes it whole (see
-     replay-css-shorthand.test.ts). Same cascade as before. */
+     replay-css-shorthand.test.ts). */
   .regenerate-settings {
-    border-left-color: color-mix(in srgb, black 30%, transparent);
+    border-left: 1px solid color-mix(in srgb, black 24%, transparent);
   }
 
   .regenerate-settings:disabled {
@@ -1144,32 +1106,9 @@
     cursor: not-allowed;
   }
 
+  .shuffle-slot :global(.panel-btn:focus-visible),
   .regenerate-settings:focus-visible {
-    outline: 2px solid var(--source-color);
-    outline-offset: 2px;
-  }
-
-  .edit-slot {
-    display: grid;
-  }
-
-  .shuffle-slot :global(.panel-btn) {
-    height: 100%;
-    border-color: color-mix(in srgb, var(--source-color) 78%, transparent);
-    background: color-mix(
-      in srgb,
-      var(--source-color) 34%,
-      var(--theme-card-bg, #161821)
-    );
-    color: var(--theme-text, #fff);
-    font-weight: 700;
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--source-color) 45%, transparent),
-      0 6px 18px color-mix(in srgb, var(--source-color) 22%, transparent);
-  }
-
-  .shuffle-slot :global(.panel-btn:focus-visible) {
-    outline: 2px solid var(--source-color);
+    outline: 2px solid var(--theme-text, #fff);
     outline-offset: 2px;
   }
 
@@ -1197,24 +1136,17 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .regenerate-settings:hover:not(:disabled) {
-      background: color-mix(
-        in srgb,
-        var(--source-color) 58%,
-        var(--theme-card-bg, #161821)
-      );
-    }
-
-    .shuffle-slot :global(.panel-btn:hover:not(:disabled)) {
-      background: color-mix(
-        in srgb,
-        var(--source-color) 46%,
-        var(--theme-card-bg, #161821)
-      );
+    .regenerate-settings:hover:not(:disabled),
+    .shuffle-slot :global(.panel-btn.panel-btn.panel-btn:hover:not(:disabled)) {
+      background: var(--fuse-accent-fill, var(--theme-accent));
+      box-shadow: var(--fuse-accent-shadow-hover, none);
     }
   }
 
   .source-card.compact-hero {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid transparent;
     height: 100%;
     min-height: 0;
     gap: 0;
@@ -1395,215 +1327,8 @@
     min-width: 210px;
   }
 
-  @container fuse (max-width: 599px) {
-    .source-card {
-      padding: 14px;
-      gap: 10px;
-    }
-
-    .source-actions {
-      margin-top: 0;
-    }
-  }
-
-  /* FuseLayout owns the full-card breakpoint and passes it as a prop. These
-     mode styles follow that same decision so browser zoom cannot leave full
-     markup with the compact card geometry. */
-  .source-card.full-card {
-    min-height: 0;
-    gap: 8px;
-    padding: 12px;
-  }
-
-  .full-card .notation-stage {
-    min-height: 64px;
-  }
-
-  /* While the stage hosts the step grid it is the grid's sizing box, and the
-     grid is bound by one axis or the other, so the stage had a band of black
-     beside the cells that read as a void. The stage takes the card's own
-     surface and the panel surface hugs the cells instead: drawn by a
-     pseudo-element spanning every track, so it is exactly the cells' extent
-     plus the gutter the fit reserved, wherever the centred grid lands. The
-     skeleton, the empty note and the phone hero keep the stage's own frame. */
-  .notation-stage.hosts-grid {
-    border-color: transparent;
-    background: transparent;
-  }
-
-  .notation-stage.hosts-grid :global(.live-path-grid) {
-    background: transparent;
-  }
-
-  .notation-stage.hosts-grid :global(.live-path-grid::before) {
-    content: "";
-    z-index: 0;
-    grid-area: 1 / 1 / -1 / -1;
-    margin: calc(-1 * var(--live-grid-gutter, 6px));
-    border: 1px solid var(--theme-stroke, rgba(255, 255, 255, 0.1));
-    border-radius: var(--settings-radius-md, 14px);
-    background: var(--theme-panel-bg);
-    pointer-events: none;
-  }
-
-  @container fuse (min-width: 1100px) and (max-width: 1500px) and (min-height: 780px) {
-    .source-card {
-      gap: 8px;
-      padding: 12px;
-    }
-  }
-
-  /* The toolbar responds to the source card, not the whole Fuse workspace.
-     This matters around split-pane and browser-zoom seams where the page can
-     be wide while the card itself is still too narrow for seven labels. */
-  @container fuse-source (min-width: 520px) {
-    .source-actions {
-      grid-template-columns:
-        minmax(0, 0.8fr) minmax(0, 1.25fr) minmax(0, 1fr)
-        minmax(0, 0.8fr);
-    }
-  }
-
-  /* Switching which path leads swaps the two footers and nothing else, so the
-     note is as tall as the buttons it trades places with: two rows of them, or
-     one where they fit, with the rule's name and its mirror on one line. */
-  @container fuse (min-height: 780px) {
-    .follower-note {
-      min-height: calc(2 * var(--min-touch-target, 48px) + 8px);
-    }
-  }
-
-  @container fuse (max-height: 779.98px) {
-    .follower-note {
-      padding-block: 2px;
-    }
-
-    .note-copy {
-      grid-template-columns: minmax(0, auto) minmax(0, auto);
-      align-items: baseline;
-      column-gap: 8px;
-      row-gap: 0;
-      line-height: 1.25;
-    }
-
-    .note-role {
-      grid-column: 1 / -1;
-    }
-  }
-
-  @container fuse-source (min-width: 520px) {
-    .follower-note {
-      min-height: var(--min-touch-target, 48px);
-      padding-block: 2px;
-    }
-
-    .note-copy {
-      grid-template-columns: minmax(0, auto) minmax(0, auto);
-      align-items: baseline;
-      column-gap: 8px;
-      row-gap: 0;
-      line-height: 1.25;
-    }
-
-    .note-role {
-      grid-column: 1 / -1;
-    }
-  }
-
-  @container fuse (min-width: 1680px) and (min-height: 900px) {
-    .source-actions :global(.panel-btn) {
-      min-width: 0;
-      padding-inline: 12px;
-      font-size: 16px;
-      white-space: nowrap;
-    }
-
-    .source-identity {
-      font-size: var(--font-size-base, 16px);
-    }
-
-    /* Keep the linked rule beside the path identity on desktop. The summary
-       stays stacked so its labels have room beside the Change rule action. */
-    .source-card:not(.compact-hero):not(.compact-toolbar) {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      grid-template-areas:
-        "identity note"
-        "stage stage"
-        "tail tail";
-    }
-
-    .source-identity {
-      grid-area: identity;
-      align-self: center;
-      min-height: 0;
-    }
-
-    .notation-stage {
-      grid-area: stage;
-    }
-
-    .source-actions {
-      grid-area: tail;
-    }
-
-    .follower-note {
-      grid-area: note;
-      align-self: center;
-      justify-self: end;
-      width: auto;
-      max-width: 100%;
-      min-width: 0;
-      /* The heading row it sits in is 10px shorter than the leader's heading
-         and buttons together, so the two pictures stay one size. */
-      height: 64px;
-      min-height: 0;
-      margin-top: 0;
-      padding: 0 10px;
-      font-size: 16px;
-    }
-
-    .note-copy {
-      grid-template-columns: minmax(0, 1fr);
-      line-height: 1.2;
-    }
-  }
-
-  /* One-page fit layouts only (mirrors FuseLayout's fr-row conditions).
-     min-height: 0 lets the card shrink inside its fr row; anywhere else it
-     zeroes the card's minimum contribution and collapses the auto grid rows.
-     The fitted pictographs shrink with the stage instead of making it scroll. */
-  @container fuse (min-width: 600px) and (min-height: 600px) {
-    .source-card {
-      min-height: 0;
-    }
-
-    .notation-stage {
-      min-height: 64px;
-    }
-  }
-
-  @container fuse (min-width: 1100px) {
-    .source-card {
-      padding: clamp(14px, 1.4cqw, 22px);
-    }
-  }
-
-  /* Locked desktop columns get their taller notation floor back. */
-  @container fuse (min-width: 1100px) and (min-height: 780px) {
-    .notation-stage {
-      min-height: 120px;
-    }
-  }
-
-  @container fuse (min-width: 1100px) and (max-width: 1500px) and (min-height: 780px) {
-    .notation-stage {
-      min-height: 64px;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
+    .row-actions,
     .notation-skeleton,
     .change-flash,
     .notation-loading .fa-spin {

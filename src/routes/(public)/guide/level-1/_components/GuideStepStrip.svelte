@@ -42,6 +42,7 @@
     minCell = 104,
     maxCell = 132,
     fill = false,
+    fillCols,
   }: {
     items: PictographData[];
     /**
@@ -91,6 +92,9 @@
      * frame is the card's. Needs no measuring, so the first paint is final.
      */
     fill?: boolean;
+    /** With `fill`: at most this many cells a row, the rest wrapping into
+        rows of the same cell size (a long word under its card). */
+    fillCols?: number;
   } = $props();
 
   const r = $derived({
@@ -101,6 +105,7 @@
     showReversals: render?.showReversals ?? false,
     showNonRadialPoints: render?.showNonRadialPoints ?? false,
     showStepNumbers: numbered || (render?.showStepNumbers ?? false),
+    showHandKey: render?.showHandKey,
   });
 
   const MIN_CELL = $derived(minCell);
@@ -145,7 +150,10 @@
   const layout = $derived.by(() => {
     const n = steps.length;
     if (!n) return { mode: "none" as Mode, rows: [] as PictographData[][], cols: 1, cellW: 0 };
-    if (fill) return { mode: (startBox ? "column" : "none") as Mode, rows: [steps], cols: n, cellW: 0 };
+    if (fill) {
+      const cols = fillCols && fillCols < n ? fillCols : n;
+      return { mode: (startBox ? "column" : "none") as Mode, rows: chunk(steps, cols), cols, cellW: 0 };
+    }
     if (!measuredW) return { mode: "scroll" as Mode, rows: [steps], cols: n, cellW: 0 };
     // This is a WIDE band, not a portrait card: prefer the WIDEST layout that
     // fits - one row when it fits, else the widest EVEN divisor of the step
@@ -220,6 +228,7 @@
         showReversals={r.showReversals}
         showNonRadialPoints={r.showNonRadialPoints}
         showStepNumbers={r.showStepNumbers}
+        showHandKey={r.showHandKey}
       />
     </div>
   </div>
@@ -253,7 +262,7 @@
       {:else if startAside}
         <div class="start-aside bare">{@render startAside()}</div>
       {/if}
-      <div class="rows" style:flex-grow={fill ? layout.cols : undefined}>
+      <div class="rows" style:flex-grow={fill ? layout.cols : undefined} style:--fill-cols={fill ? layout.cols : undefined}>
         {#each layout.rows as row, ri (ri)}
           <div class="strip">
             {#each row as pos, ci (pos.id ?? ri * layout.cols + ci)}
@@ -452,9 +461,13 @@
     width: 100%;
   }
   .fill .strip-cell {
-    flex: 1 1 0;
+    flex: 0 0 calc(100% / var(--fill-cols, 1));
     width: auto;
     min-width: 0;
+  }
+  /* A wrapped row sits under the one before it with the same seam. */
+  .fill .strip + .strip {
+    border-block-start: 1px solid var(--seam, color-mix(in oklab, var(--ink, #1a1a1a) 16%, transparent));
   }
   .fill .pic-card,
   .fill .start-slot .pic-card,

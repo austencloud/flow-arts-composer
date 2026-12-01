@@ -19,6 +19,18 @@ describe("normalizePersistedGenerationConfig", () => {
     expect(result.level).toBe(3);
   });
 
+  // A setup saved with LOOP off can carry loopType: null. Kept, it opened the
+  // LOOP card onto an empty panel; dropped, the current or default type wins.
+  it("drops a missing LOOP type so the default wins", () => {
+    for (const loopType of [null, "", 0]) {
+      const result = normalizePersistedGenerationConfig({ loopType });
+      expect("loopType" in result, String(loopType)).toBe(false);
+    }
+    expect(
+      normalizePersistedGenerationConfig({ loopType: "rotated" }).loopType
+    ).toBe("rotated");
+  });
+
   it("leaves an in-range level untouched", () => {
     const result = normalizePersistedGenerationConfig({ level: 2 });
     expect(result.level).toBe(2);
@@ -74,7 +86,9 @@ describe("normalizePersistedStartEndOptions", () => {
     // Pre-rename setups saved before these arrays existed at all must still
     // produce [] so downstream .length reads (hasAnyConstraints, setOptions)
     // cannot throw on undefined.
-    const result = normalizePersistedStartEndOptions({ mustContainLetters: [] });
+    const result = normalizePersistedStartEndOptions({
+      mustContainLetters: [],
+    });
     expect(result).toMatchObject({
       blockedStartPlacements: [],
       endPlacements: [],

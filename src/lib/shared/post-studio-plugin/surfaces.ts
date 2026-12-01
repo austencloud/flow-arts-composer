@@ -67,11 +67,21 @@ function createSequenceAnimationSurface(): SurfaceCapture {
         sourceHeight: 1,
         transform: layer.transform,
       });
+      const animation = layerElement.querySelector<HTMLElement>(
+        "[data-sequence-progress-visible]"
+      );
+      if (!animation) {
+        throw new Error("Sequence animation export surface is missing");
+      }
       applyLayerTransform(context, geometry);
       // Footage behind a tunnel intro shows through the panel until the canvas
-      // settles, as it does on the live surface captured below.
+      // settles, as it does on the live surface captured below. A see-through
+      // ground never has a panel.
       context.globalAlpha =
-        layer.opacity * tunnelHookPanelOpacity(layer.tunnelHook, sampleEasing);
+        animation.dataset.ground === "clear"
+          ? 0
+          : layer.opacity *
+            tunnelHookPanelOpacity(layer.tunnelHook, sampleEasing);
       context.fillStyle = input.preset.output.backgroundColor;
       context.fillRect(
         geometry.region.x,
@@ -80,12 +90,6 @@ function createSequenceAnimationSurface(): SurfaceCapture {
         geometry.region.height
       );
       context.globalAlpha = layer.opacity;
-      const animation = layerElement.querySelector<HTMLElement>(
-        "[data-sequence-progress-visible]"
-      );
-      if (!animation) {
-        throw new Error("Sequence animation export surface is missing");
-      }
       await waitForTunnelHookArtwork(layerElement);
       if (animation.querySelector("[data-pictograph-motion]")) {
         await waitForPictographMotion(layerElement);

@@ -7,6 +7,7 @@
 
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
+import { defineSecret } from "firebase-functions/params";
 import { randomUUID } from "crypto";
 import {
   createMagicLinkSignInState,
@@ -17,6 +18,7 @@ import {
   type ResolvedMagicLinkSignInState,
 } from "./auth/magicLinkStateStore";
 import { createSignInCodeHtml } from "./email/signInEmail";
+import { runAsV1 } from "./runtime/runAs";
 
 // Brevo transactional email API endpoint
 const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
@@ -571,11 +573,14 @@ https://tkaflowarts.com`;
   }
 }
 
+// Bound to this function only; Secret Manager supplies it at run time.
+const brevoApiKeySecret = defineSecret("BREVO_API_KEY");
+
 /**
  * Callable endpoint for issuing a link and resolving its short-lived state.
  * The deployed name stays `sendMagicLink` so existing clients keep working.
  */
-export const sendMagicLink = functions.https.onCall(
+export const sendMagicLink = runAsV1({ secrets: [brevoApiKeySecret] }).https.onCall(
   async (
     data: MagicLinkCallableRequest,
     context
@@ -599,7 +604,7 @@ export const sendMagicLink = functions.https.onCall(
     }
 
     return handleSendMagicLink(data, {
-      brevoApiKey: process.env.BREVO_API_KEY,
+      brevoApiKey: brevoApiKeySecret.value(),
       senderEmail: process.env.BREVO_SENDER_EMAIL || DEFAULT_SENDER_EMAIL,
       senderName: process.env.BREVO_SENDER_NAME || DEFAULT_SENDER_NAME,
       appCheckStatus: context.app ? "verified" : "missing",

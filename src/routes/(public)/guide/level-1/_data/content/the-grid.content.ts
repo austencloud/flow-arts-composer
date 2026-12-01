@@ -72,7 +72,7 @@ export const theGridContent: GuideBlock[] = [
   },
   {
     kind: "prose",
-    html: "We’ll use diamond mode to learn each concept.",
+    html: "Each concept is taught in diamond mode.",
     flowArea: "grid-closing",
   },
 ];

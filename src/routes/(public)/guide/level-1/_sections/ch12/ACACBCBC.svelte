@@ -6,7 +6,7 @@
 <GuideSection id="acac-bcbc" title="ACAC / BCBC">
   <p>
     When combining a hybrid like C with a non-hybrid like A or B, a prop-reversal is necessary.
-    Let's look at the word ACAC. In this variation, the left hand does a reversal on every step.
+    Take the word ACAC. In this variation, the left hand does a reversal on every step.
     Give it a try.
   </p>
   <GuideDiagram
@@ -17,8 +17,7 @@
 
   <p>
     It would be impossible to execute ACAC without using a prop-reversal. The previous example shows
-    the hands moving in a continuous path. Let's change that in the next example by including a
-    full-reversal in the middle. In this example, the reversals alternate between left (R) and right
+    the hands moving in a continuous path. The next example breaks it with a full-reversal in the middle. In this example, the reversals alternate between left (R) and right
     (R). This example uses every type of reversal: hand, prop, and full. Challenge yourself to
     identify where each one occurs.
   </p>

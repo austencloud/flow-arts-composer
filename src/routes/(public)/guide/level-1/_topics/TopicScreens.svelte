@@ -76,7 +76,7 @@
 
 <style>
   .topic-screens {
-    font-family: Inter, system-ui, sans-serif;
+    font-family: var(--guide-display, "Cormorant Garamond", Georgia, serif);
     color: var(--ink, #1a1a1a);
   }
   /* The guide's global .guide-content type rules (centered title, fixed

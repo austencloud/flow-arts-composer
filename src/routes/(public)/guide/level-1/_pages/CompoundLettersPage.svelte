@@ -324,7 +324,7 @@
       y: 91,
       fs: 15.5,
       lh: 18.6,
-      html: "Now let’s look at the letters that move from β→α or α→β.",
+      html: "Next come the letters that move from β→α or α→β.",
     },
     {
       x: 0,

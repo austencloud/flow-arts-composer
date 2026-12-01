@@ -177,9 +177,7 @@ export const hmType34Content: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      'A <span class="cross">Cross</span><span class="shift">-Shift</span> combines a shift and a dash.<br>' +
-      "Since a dash has further to travel, it moves slightly faster.<br>" +
-      'To understand <span class="cross">Cross</span><span class="shift">-Shifts</span>, let’s break one down into parts:',
+      'A <span class="cross">Cross</span><span class="shift">-Shift</span> combines a shift and a dash.<br>Since a dash has further to travel, it moves slightly faster.<br>Here is one broken down into parts:',
   },
   {
     kind: "pictographGroup",

@@ -204,8 +204,10 @@ describe("Marcus H capture contact", () => {
           ] as const) {
             maxContactError = Math.max(
               maxContactError,
-              services.animator.getPalmWorldPoint!(side, new Vector3())!
-                .distanceTo(target.clone().add(pair))
+              services.animator.getPalmWorldPoint!(
+                side,
+                new Vector3()
+              )!.distanceTo(target.clone().add(pair))
             );
           }
         }
@@ -222,10 +224,11 @@ describe("Marcus H capture contact", () => {
       }
       const early = await probe(false);
       const ready = await probe(true);
-      // Freezing the bind rest before the idle clips load still leaves a large
-      // contact gap. Loaded clips must keep both grips attached for the score.
-      expect(early.firstFrameError).toBeGreaterThan(0.1);
-      expect(early.recordedError).toBeGreaterThan(0.1);
+      // Before the idle clips load, the pair correction stays off. The large
+      // palm gap this frame used to show came from the chest reading the end
+      // of the loop at its start; with that gone the grip holds here too.
+      // Loaded clips must keep both grips attached for the whole score.
+      expect(early.firstFrameError).toBeLessThanOrEqual(0.002);
       expect(early.pairLength).toBe(0);
       expect(ready.maxContactError).toBeLessThanOrEqual(0.002);
       expect(ready.maxPairLength).toBeLessThanOrEqual(0.16);

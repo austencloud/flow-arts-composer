@@ -5,6 +5,7 @@ import {
   SHAPE_MATRIX_REVEAL,
   SHAPE_MATRIX_REVEAL_CHOSEN_CLASS,
   SHAPE_MATRIX_REVEAL_HOLD_MS,
+  runShapeMatrixChosenBeat,
   runShapeMatrixDetailReveal,
   runShapeMatrixGridReveal,
   type RevealAnimator,
@@ -45,9 +46,11 @@ function gridHost(): HTMLElement {
 function fakeAnimator(reduced = false) {
   const calls: Call[] = [];
   const timers: Array<{ fn: () => void; ms: number }> = [];
+  const cancelled: Element[] = [];
   const animator: RevealAnimator = {
     animate: (element, _keyframes, options) => {
       calls.push({ element, delay: Number(options.delay ?? 0) });
+      return { cancel: () => void cancelled.push(element) };
     },
     reducedMotion: () => reduced,
     setTimeout: (fn, ms) => {
@@ -55,8 +58,13 @@ function fakeAnimator(reduced = false) {
       return timers.length;
     },
   };
-  return { animator, calls, timers };
+  return { animator, calls, timers, cancelled };
 }
+
+const lit = (host: HTMLElement) =>
+  [...host.querySelectorAll(`.${SHAPE_MATRIX_REVEAL_CHOSEN_CLASS}`)].map(
+    (element) => element.id
+  );
 
 describe("shape matrix surprise reveal", () => {
   it("explains the roll in order: rows, then columns, then crossings, then the chosen one", () => {
@@ -106,23 +114,23 @@ describe("shape matrix surprise reveal", () => {
     highlight?.fn();
     for (const id of ["#chosen", "#r1", "#c1"]) {
       expect(
-        host.querySelector(id)?.classList.contains(
-          SHAPE_MATRIX_REVEAL_CHOSEN_CLASS
-        )
+        host
+          .querySelector(id)
+          ?.classList.contains(SHAPE_MATRIX_REVEAL_CHOSEN_CLASS)
       ).toBe(true);
     }
     expect(
-      host.querySelector("#r0")?.classList.contains(
-        SHAPE_MATRIX_REVEAL_CHOSEN_CLASS
-      )
+      host
+        .querySelector("#r0")
+        ?.classList.contains(SHAPE_MATRIX_REVEAL_CHOSEN_CLASS)
     ).toBe(false);
     const release = timers[1];
     expect(release?.ms).toBe(SHAPE_MATRIX_REVEAL_HOLD_MS);
     release?.fn();
     expect(
-      host.querySelector("#chosen")?.classList.contains(
-        SHAPE_MATRIX_REVEAL_CHOSEN_CLASS
-      )
+      host
+        .querySelector("#chosen")
+        ?.classList.contains(SHAPE_MATRIX_REVEAL_CHOSEN_CLASS)
     ).toBe(false);
   });
 
@@ -145,11 +153,69 @@ describe("shape matrix surprise reveal", () => {
     expect(compact.calls.map((call) => call.element.id)).toEqual(["chip"]);
   });
 
+  it("names the chosen crossing alone, whenever the grid says it is drawn", () => {
+    const host = gridHost();
+    const { animator, calls, timers } = fakeAnimator();
+    runShapeMatrixChosenBeat(host, animator, 1234);
+    expect(calls.map((call) => [call.element.id, call.delay])).toEqual([
+      ["chosen", 1234],
+    ]);
+    expect(timers.map((timer) => timer.ms)).toEqual([1234]);
+    timers[0]!.fn();
+    expect(lit(host)).toEqual(["c1", "r1", "chosen"]);
+    expect(timers[1]!.ms).toBe(SHAPE_MATRIX_REVEAL_HOLD_MS);
+    timers[1]!.fn();
+    expect(lit(host)).toEqual([]);
+  });
+
+  it("leaves no old tile lit or pulsing once a second roll cancels it", () => {
+    // Caught before it lights: it never does.
+    const early = gridHost();
+    const waiting = fakeAnimator();
+    runShapeMatrixChosenBeat(early, waiting.animator, 0)();
+    waiting.timers[0]!.fn();
+    expect(lit(early)).toEqual([]);
+    expect(waiting.timers).toHaveLength(1);
+    expect(waiting.cancelled.map((element) => element.id)).toEqual(["chosen"]);
+
+    // Caught while lit: it settles at once, and its own release does nothing.
+    const host = gridHost();
+    const showing = fakeAnimator();
+    const cancel = runShapeMatrixChosenBeat(host, showing.animator, 0);
+    showing.timers[0]!.fn();
+    expect(lit(host)).toHaveLength(3);
+    cancel();
+    expect(lit(host)).toEqual([]);
+    // The next roll lights the same tile; the old release must not put it out.
+    const next = fakeAnimator();
+    runShapeMatrixChosenBeat(host, next.animator, 0);
+    next.timers[0]!.fn();
+    showing.timers[1]!.fn();
+    cancel();
+    expect(lit(host)).toHaveLength(3);
+  });
+
+  it("moves the result half along with a grid that draws, and can drop it", () => {
+    const host = domDocument.createElement("div");
+    host.innerHTML = `
+      <button class="relationship-choice" aria-pressed="true" id="chip"></button>
+      <div class="hero-frame" id="hero"></div>`;
+    const { animator, calls, cancelled } = fakeAnimator();
+    const cancel = runShapeMatrixDetailReveal(host, { shift: 500 }, animator);
+    expect(calls.map((call) => [call.element.id, call.delay])).toEqual([
+      ["chip", SHAPE_MATRIX_REVEAL.relationship.at + 500],
+      ["hero", SHAPE_MATRIX_REVEAL.hero.at + 500],
+    ]);
+    cancel();
+    expect(cancelled.map((element) => element.id)).toEqual(["chip", "hero"]);
+  });
+
   it("shows the final state at once under reduced motion", () => {
     const host = gridHost();
     const { animator, calls, timers } = fakeAnimator(true);
     runShapeMatrixGridReveal(host, animator);
-    runShapeMatrixDetailReveal(host, {}, animator);
+    runShapeMatrixChosenBeat(host, animator)();
+    runShapeMatrixDetailReveal(host, {}, animator)();
     expect(calls).toEqual([]);
     expect(timers).toEqual([]);
   });

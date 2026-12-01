@@ -124,3 +124,107 @@ describe("MandalaOverlayCanvas guide line width", () => {
     expect(paint.mock.calls[3]?.[1].handOffsets).toBeUndefined();
   });
 });
+
+// Fuse's redraw hands the guide each hand's visible span. The overlay paints
+// it in place, once per new value, and a path swap under a redraw must not
+// start the whole-canvas crossfade.
+describe("MandalaOverlayCanvas hand reveal", () => {
+  let stubbedCreateElement: typeof document.createElement;
+  const context = {
+    scale: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    setTransform: vi.fn(),
+    clearRect: vi.fn(),
+    drawImage: vi.fn(),
+    globalAlpha: 1,
+    globalCompositeOperation: "source-over",
+  };
+
+  beforeEach(() => {
+    stubbedCreateElement = document.createElement;
+    document.createElement = realCreateElement.bind(document);
+    paint.mockClear();
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width = 0,
+          public height = 0
+        ) {}
+        getContext() {
+          return context;
+        }
+      }
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      context as never
+    );
+  });
+
+  afterEach(() => {
+    document.createElement = stubbedCreateElement;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const frame = (
+    preparedPaths: unknown,
+    handReveal: { left?: { from: number; to: number } } | null = null
+  ) => ({
+    preparedPaths: preparedPaths as never,
+    progress: 1,
+    config: { ...DEFAULT_MANDALA_OVERLAY_CONFIG, enabled: true },
+    deltaTime: 16,
+    currentTime: 0,
+    canvasSize: 200,
+    currentStep: 0,
+    handReveal,
+  });
+
+  function overlay() {
+    const instance = new MandalaOverlayCanvas();
+    instance.initialize(document.createElement("div"), 200, 200);
+    const fades = (
+      instance as unknown as {
+        guideFadeManager: { startFadeTransition(): void };
+      }
+    ).guideFadeManager;
+    const crossfade = vi.spyOn(fades, "startFadeTransition");
+    return { guide: instance, crossfade };
+  }
+
+  it("repaints when the span changes, and only then", () => {
+    const { guide } = overlay();
+    const paths = { paths: [], scale: 1 };
+    guide.renderFrame(frame(paths, { left: { from: 0.2, to: 1 } }));
+    guide.renderFrame(frame(paths, { left: { from: 0.2, to: 1 } }));
+    expect(paint).toHaveBeenCalledTimes(1);
+    expect(paint.mock.calls[0]?.[1].handReveal).toEqual({
+      left: { from: 0.2, to: 1 },
+    });
+
+    guide.renderFrame(frame(paths, { left: { from: 0.5, to: 1 } }));
+    expect(paint).toHaveBeenCalledTimes(2);
+
+    // The redraw ends: one repaint with every path whole.
+    guide.renderFrame(frame(paths));
+    guide.renderFrame(frame(paths));
+    expect(paint).toHaveBeenCalledTimes(3);
+    expect(paint.mock.calls[2]?.[1].handReveal).toBeNull();
+  });
+
+  it("swaps paths in place under a redraw instead of crossfading", () => {
+    const { guide, crossfade } = overlay();
+    guide.renderFrame(frame({ paths: [], scale: 1 }));
+    guide.renderFrame(
+      frame({ paths: [], scale: 1 }, { left: { from: 1, to: 1 } })
+    );
+    expect(crossfade).not.toHaveBeenCalled();
+
+    // Without a redraw the same change crossfades, as before.
+    guide.renderFrame(frame({ paths: [], scale: 1 }));
+    guide.renderFrame(frame({ paths: [], scale: 1 }));
+    expect(crossfade).toHaveBeenCalledTimes(1);
+  });
+});

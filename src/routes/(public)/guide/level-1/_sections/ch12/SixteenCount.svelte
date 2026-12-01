@@ -4,7 +4,7 @@
 </script>
 
 <GuideSection id="sixteen-count" title="16-Count Sequences">
-  <p>These 4-letter words repeat 4 times, giving us 16-count sequences.</p>
+  <p>These 4-letter words repeat 4 times, making 16-count sequences.</p>
 
   <p>
     G&#x3B8;OZ: Here, each repetition of the word ends in a &#x393; that is 90° from its start.

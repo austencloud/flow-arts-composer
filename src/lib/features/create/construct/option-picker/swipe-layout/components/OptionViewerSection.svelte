@@ -486,6 +486,8 @@ Renders a section with:
           style:--border-secondary={borderColors.secondary}
           style:--pictograph-size="{optimalLayout().pictographSize}px"
           data-testid="option-item"
+          data-option-key={pictograph.id}
+          data-marked={mark ? "" : undefined}
           data-letter={pictograph.letter}
           data-option-index={index}
           data-ghost="safe"

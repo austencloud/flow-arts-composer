@@ -7,8 +7,12 @@
 
 import type { Letter } from "#lib/shared/foundation/domain/models/letter.js";
 import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
-import type { GridPlacement, GridPlacementGroup } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
+import type {
+  GridPlacement,
+  GridPlacementGroup,
+} from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
 import type { LOOPType } from "#lib/shared/foundation/domain/models/generation/circular-models.js";
+import type { LOOPSpec } from "@tka/sequence-engine/loop";
 import type { ConstraintPresetId } from "#lib/shared/sequence-engine/constraints/index.js";
 
 /**
@@ -24,6 +28,8 @@ export interface LOOPOption {
   description: string;
   /** Icon class (FontAwesome) */
   icon: string;
+  /** What applying it will run. Absent when the placements are unknown. */
+  spec?: LOOPSpec;
 }
 
 /**

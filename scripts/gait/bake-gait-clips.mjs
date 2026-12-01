@@ -33,6 +33,9 @@ const STEPS = [
   // Recorded with a torch and a rifle in hand, so their arms are others'. Upright arms alone hang into the raised thighs.
   { name: "crouchWalk", file: "Crouch_Torch_Walk_Forward.fbx", samples: 64, cycle: [0.95, 1.2], arms: { from: "sneak", toward: "walk", by: 0.3 } },
   { name: "crouchRun", file: "Crouched_Run.fbx", samples: 48, cycle: [0.65, 0.9], arms: { from: "sneak", toward: "run", by: 0.4 } },
+  // One hand crosses in front of the body and the other does not: evened. Two treads a cycle, and as far up as forward.
+  { name: "stairsUp", file: "Ascending_Stairs.fbx", samples: 64, cycle: [1.25, 1.4], even: true },
+  { name: "stairsUpRun", file: "Running_Up_Stairs.fbx", samples: 48, cycle: [0.5, 0.65], even: true },
 ];
 const IDLES = [
   // The breathing and sway at a fifth of their size: blended toward the clip's own calmest frame.
@@ -191,15 +194,19 @@ function closeCycle(frames, { a, L }) {
       feet: src.feet.map(place),
     });
   }
-  return { frames: out, distance: Math.hypot(travel.x, travel.z), seconds: L / FPS };
+  // A flat step's own small drift is no climb.
+  const rise = Math.abs(travel.y) > 0.1 ? travel.y : 0;
+  return { frames: out, distance: Math.hypot(travel.x, travel.z), rise, seconds: L / FPS };
 }
 
 const wrap01 = (x) => ((x % 1) + 1) % 1;
 
-/** Which stretch of the cycle each foot holds the floor: low, and moving back with the ground. */
+/** Which stretch of the cycle each foot holds the floor: low, and moving back with the ground; on stairs, back and down with it. */
 function contacts(cycle, rest) {
   const n = cycle.frames.length;
-  const v = cycle.distance / cycle.seconds;
+  const back = cycle.distance / cycle.seconds;
+  const sinks = cycle.rise / cycle.seconds;
+  const v = Math.hypot(back, sinks);
   const sides = {};
   for (const [side, ankle, toe] of [
     ["left", 0, 1],
@@ -211,9 +218,9 @@ function contacts(cycle, rest) {
       const slip = (k) => {
         const p = cycle.frames[(i + 1) % n].feet[k];
         const m = cycle.frames[(i + n - 1) % n].feet[k];
-        return Math.hypot(((p.x - m.x) * FPS) / 2, ((p.z - m.z) * FPS) / 2 + v, ((p.y - m.y) * FPS) / 2);
+        return Math.hypot(((p.x - m.x) * FPS) / 2, ((p.z - m.z) * FPS) / 2 + back, ((p.y - m.y) * FPS) / 2 + sinks);
       };
-      const low = (k, spare) => cycle.frames[i].feet[k].y < rest[k] + spare;
+      const low = (k, spare) => cycle.rise !== 0 || cycle.frames[i].feet[k].y < rest[k] + spare;
       const heelOn = low(ankle, 0.035) && slip(ankle) < 0.45 * v;
       const ballOn = low(toe, 0.025) && slip(toe) < 0.4 * v;
       grip.push(heelOn || ballOn);
@@ -499,7 +506,19 @@ function withRestArms(frames, { middle, toward, free, by }, skeleton) {
 function evened(frames, skeleton) {
   const n = frames.length;
   const mirrors = frames.map((f) => mirrored(f.q, skeleton));
-  return frames.map((f, i) => ({ ...f, q: f.q.map((q, x) => q.clone().slerp(mirrors[(i + n / 2) % n][x], 0.5)) }));
+  return frames.map((f, i) => {
+    const other = (i + n / 2) % n;
+    const p = frames[other].p.clone().setX(-frames[other].p.x);
+    return { ...f, q: f.q.map((q, x) => q.clone().slerp(mirrors[other][x], 0.5)), p: f.p.clone().lerp(p, 0.5) };
+  });
+}
+
+/** Both feet's stretches on the floor, as one half a cycle on from the other. */
+function evenedSides({ left, right }) {
+  const even = (k) => [0, 1].map((e) => +((left[k][e] + right[k][e] - 0.5) / 2).toFixed(4));
+  const later = (span) => span.map((x) => +(x + 0.5).toFixed(4));
+  const side = { grip: even("grip"), ball: even("ball") };
+  return { left: side, right: { grip: later(side.grip), ball: later(side.ball) } };
 }
 
 /** A turn: the pose stands on a root that faces and goes where the body does, and the root's way is kept beside it. */
@@ -625,7 +644,7 @@ for (const spec of STEPS) {
   const found = findCycle(result.skeleton.bones, frames, Math.round(spec.cycle[0] * FPS), Math.round(spec.cycle[1] * FPS));
   const cycle = closeCycle(frames, found);
   const r = resample(cycle, contacts(cycle, rest), spec.samples);
-  if (spec.even) r.frames = evened(r.frames, result.skeleton);
+  if (spec.even) Object.assign(r, evenedSides(r), { frames: evened(r.frames, result.skeleton) });
   if (spec.arms) r.frames.forEach((f, i) => (f.q = withStepArms(f.q, i / spec.samples, spec.arms, result.skeleton)));
   baked[spec.name] = r.frames;
   if (spec.armsOnly) continue;
@@ -633,6 +652,7 @@ for (const spec of STEPS) {
     samples: spec.samples,
     seconds: +cycle.seconds.toFixed(4),
     distance: +cycle.distance.toFixed(4),
+    ...(cycle.rise ? { rise: +cycle.rise.toFixed(4) } : {}),
     loop: true,
     left: r.left,
     right: r.right,
@@ -642,7 +662,7 @@ for (const spec of STEPS) {
   console.log(
     spec.name,
     `${frames.length} frames, cycle ${cycle.seconds.toFixed(3)} s from ${found.a}, seam ${found.u.toFixed(2)} rad,`,
-    `${cycle.distance.toFixed(3)} m, ${(cycle.distance / cycle.seconds).toFixed(2)} m/s, right at ${r.half.toFixed(3)}`,
+    `${cycle.distance.toFixed(3)} m${cycle.rise ? ` and ${cycle.rise.toFixed(3)} up` : ""}, ${(cycle.distance / cycle.seconds).toFixed(2)} m/s, right at ${r.half.toFixed(3)}`,
     `left ${JSON.stringify(r.left)} right ${JSON.stringify(r.right)}`,
   );
 }

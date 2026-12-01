@@ -98,7 +98,7 @@
       y: 760.9,
       w: 379.0,
       h: 19,
-      t: "We’ll use diamond mode to learn each concept.",
+      t: "Each concept is taught in diamond mode.",
     },
   ]);
 

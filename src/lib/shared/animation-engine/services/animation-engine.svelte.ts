@@ -30,6 +30,8 @@ import {
 } from "../state/animation-visibility-state.svelte";
 import type { EffortId } from "#lib/shared/effort/domain/effort-types.js";
 import type { TipEffortMap } from "../domain/types/tip-effect-types";
+import type { MandalaHandRevealMap } from "#lib/shared/mandala/domain/mandala-overlay-types.js";
+import type { PoseGlideHands } from "./pose-glide";
 
 // Services
 import { DEFAULT_CANVAS_SIZE } from "./canvas-defaults";
@@ -105,6 +107,14 @@ export interface AnimationEngineProps {
    * absent snaps, as does any change of key.
    */
   transitionKey?: string | null;
+  /**
+   * Per-hand glide for the next sequence change (Fuse's redraw): only the
+   * hands named glide, each on its own timing, and the other hand's trail
+   * carries through. An empty object glides nothing and keeps both trails.
+   * Null or absent: `transitionKey` decides, as before. Not used on a first
+   * load.
+   */
+  transitionHands?: PoseGlideHands | null;
   currentStep?: number;
   isPlaying?: boolean;
   externalTrailSettings?: TrailSettings;
@@ -123,6 +133,8 @@ export interface AnimationEngineProps {
   isSeamlesslyLoopable?: boolean;
   /** Virtual time for this frame (in ms). Used during video export. */
   virtualTime?: number;
+  /** CSS pixels of this canvas per pixel of the look the LED glow was judged at; keeps the glow the same at any size. Unset leaves it as the app draws it. */
+  ledLookScale?: number;
   /** When false, hides nonradial (layer2/intercardinal) grid points. Default true. */
   showNonRadialPoints?: boolean;
   /** Per-canvas override for the engine-aligned mandala guide. Split views use
@@ -130,6 +142,8 @@ export interface AnimationEngineProps {
   mandalaVisibleOverride?: boolean;
   /** Per-canvas line width for the mandala guide (canvas pixels). */
   mandalaStrokeWidthOverride?: number;
+  /** Each hand's visible guide span while the host redraws a path. */
+  mandalaHandReveal?: MandalaHandRevealMap | null;
   /** A new value wipes the trail; see AnimatorCanvas. */
   trailResetKey?: number;
   /** Tunnel per-prop rainbow spectrum. When true (default) each overlaid layer

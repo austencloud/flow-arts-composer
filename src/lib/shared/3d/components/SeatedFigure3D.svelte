@@ -5,7 +5,7 @@
    * Pulls a pre-baked scene clone + remapped AnimationClip from
    * SeatedAudienceLoader's cache. After SeatedAudience3D.preloadAll
    * has completed, prepareFigure resolves in a microtask and the
-   * mixer spins up without any GLB parse, FBX parse, or track remap
+   * mixer spins up without any GLB parse, clip parse, or track remap
    * happening on the main thread during playback.
    */
 
@@ -18,7 +18,7 @@
     type Mesh,
     type Object3D,
   } from "three";
-  import { seatedAudienceLoader } from "@austencloud/scene-3d";
+  import { seatedAudienceLoader } from "../performers/seated-audience-loader";
 
   interface Props {
     modelUrl: string;

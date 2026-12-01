@@ -1,5 +1,9 @@
 import type { LOOPOption } from "#lib/features/create/shared/services/loop-validator.js";
-import { LOOPType } from "#lib/shared/foundation/domain/models/generation/circular-models.js";
+import {
+  LOOPType,
+  Period,
+} from "#lib/shared/foundation/domain/models/generation/circular-models.js";
+import { extensionLoopSpec } from "#lib/shared/create/services/loop-name.js";
 
 // These match LOOPValidator's production labels and descriptions. Keeping the
 // review routes on one fixture set prevents a compact drawer from being judged
@@ -9,7 +13,13 @@ function option(
   name: string,
   description: string
 ): LOOPOption {
-  return { loopType, name, description, icon: "" };
+  return {
+    loopType,
+    name,
+    description,
+    icon: "",
+    spec: extensionLoopSpec(loopType, Period.HALVED),
+  };
 }
 
 export const LOOP_REVIEW_OPTIONS = {

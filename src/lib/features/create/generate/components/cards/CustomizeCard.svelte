@@ -313,7 +313,12 @@ to three rows. Click opens the expanded overlay.
     display: flex;
     align-items: center;
     justify-content: center;
-    white-space: nowrap;
+    /* A two-word value ("По умолчанию") wraps at the space instead of running
+       past the card; a single long word still never leaves it. */
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    min-width: 0;
     width: 100%;
     margin: clamp(2px, 0.5cqh, 4px) 0;
     position: relative;

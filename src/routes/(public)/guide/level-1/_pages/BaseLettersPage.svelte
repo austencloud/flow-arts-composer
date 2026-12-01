@@ -199,16 +199,14 @@
       fs: 16,
       lh: 19.2,
       html:
-        "Just like positions, each motion pictograph can be rotated, reflected, or color swapped.<br>" +
-        "Letters are organized on the page by end position, Alpha, Beta, then Gamma.<br>" +
-        "Let’s look at each type individually.",
+        "Just like positions, each motion pictograph can be rotated, reflected, or color swapped.<br>Letters are organized on the page by end position, Alpha, Beta, then Gamma.<br>Here is each type on its own.",
     },
     {
       x: 0,
       y: 181.8,
       fs: 16,
       lh: 19.2,
-      html: "First we’ll look at A, B, and C. Their handpath is <em>Split-Same</em> and they move from α→α:",
+      html: "First come A, B, and C. Their handpath is <em>Split-Same</em> and they move from α→α:",
     },
     {
       x: 0,
@@ -234,7 +232,7 @@
       y: 502.9,
       fs: 16,
       lh: 19.2,
-      html: "Next let’s look at G, H, and I. Their handpaths are <em>Tog-Same</em> and they move from β→β:",
+      html: "Next come G, H, and I. Their handpaths are <em>Tog-Same</em> and they move from β→β:",
     },
     {
       x: 0,

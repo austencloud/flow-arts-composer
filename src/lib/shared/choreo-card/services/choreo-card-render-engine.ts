@@ -31,6 +31,10 @@ import {
   type PreviewCellRenderOptions,
 } from "#lib/shared/sequence-viewer/services/preview-cell-renderer.js";
 import { compositeStepNumberOnBlob } from "#lib/shared/sequence-viewer/services/step-number-compositor.js";
+import {
+  cardRedrawBand,
+  type CardRedrawWave,
+} from "#lib/shared/sequence-viewer/services/card-redraw-wave.js";
 
 export interface ChoreoCardCell {
   index: number;
@@ -48,6 +52,8 @@ export interface ChoreoCardCell {
     /** Identity the live pictograph glides from; null redraws in place. */
     transitionKey: string | null;
     epoch: number;
+    /** Set when the card changed sequence: the cell redraws on the wave. */
+    wave?: CardRedrawWave;
     onSettled: (failed: boolean) => void;
   };
 }
@@ -373,9 +379,22 @@ export function createChoreoCardRenderEngine(
         const generation = ++liveGeneration;
         // Live cells draw the sequence's join too, so a re-join slides.
         const cells = cardCells(deps);
+        // A card already drawing live is being handed new content: each cell
+        // whose drawing changes redraws on one wave from the top-left cell
+        // (card-redraw-wave.ts). The first paint has nothing to replace.
+        const waveStartedAt = model.cells.some((cell) => cell.live)
+          ? performance.now()
+          : null;
         model.cells = buildPlaceholders(deps, columns).map((cell) => ({
           ...cell,
           live: {
+            wave:
+              waveStartedAt === null
+                ? undefined
+                : {
+                    startedAt: waveStartedAt,
+                    band: cardRedrawBand(cell.gridRow, cell.gridColumn),
+                  },
             data: cell.index === -1 ? cells.start! : cells.steps[cell.index]!,
             options: {
               ...deps.renderOptions,

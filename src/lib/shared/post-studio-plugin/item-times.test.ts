@@ -59,6 +59,35 @@ describe("shiftTkaItemTimes: animation split", () => {
     expect(next).not.toHaveProperty("split");
   });
 
+  it("carries its performers' hands with it", () => {
+    const tree = {
+      ...split,
+      openAt: 1,
+      by: "performer",
+      hands: [
+        { performer: 0, openAt: 2, openSeconds: 0.7, closeAt: 3 },
+        { performer: 1, openAt: 5, openSeconds: 0.7 },
+      ],
+    };
+    expect(field(shiftTkaItemTimes(animation(tree), 1.5), "split")).toEqual({
+      ...tree,
+      openAt: -0.5,
+      closeAt: 5.5,
+      hands: [
+        { performer: 0, openAt: 0.5, openSeconds: 0.7, closeAt: 1.5 },
+        { performer: 1, openAt: 3.5, openSeconds: 0.7 },
+      ],
+    });
+  });
+
+  it("drops a performer's hands that were back together before the new start", () => {
+    const hands = { performer: 0, openAt: 2, openSeconds: 0.5, closeAt: 3 };
+    const tree = { ...split, by: "performer", hands: [hands] };
+    const next = field(shiftTkaItemTimes(animation(tree), 3.6), "split");
+    expect(next).not.toHaveProperty("hands");
+    expect(next).toHaveProperty("by", "performer");
+  });
+
   it("keeps an open-ended split open", () => {
     const open = { openAt: 1, openSeconds: 0.7 };
     expect(field(shiftTkaItemTimes(animation(open), 6), "split")).toEqual({

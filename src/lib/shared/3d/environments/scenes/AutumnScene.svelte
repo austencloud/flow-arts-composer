@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Thin Threlte lifecycle adapter around the shared production Autumn world. */
+  /** Thin Threlte lifecycle adapter around the shared Autumn clearing world. */
   import { useTask, useThrelte } from "@threlte/core";
   import { userProportionsState } from "@austencloud/scene-3d";
   import { untrack } from "svelte";
@@ -110,16 +110,11 @@
       retryRequest: retry,
       signal: controller.signal,
       onAssetStatus: reportAsset,
-      onNonfatalAssetError(asset, error) {
-        console.warn(`[AutumnScene] ${asset} failed to load`, error);
-      },
     })
       .then((loaded) => {
         if (controller.signal.aborted || request !== generation) {
           restoreAutumnGeometryTier(loaded.environment);
           disposeSceneGraph(loaded.environment);
-          loaded.groundDetailMap?.dispose();
-          loaded.moonTexture?.dispose();
           return;
         }
         assets = loaded;
@@ -151,6 +146,7 @@
         performerPositions: untrack(() => performerPositions),
         motionScale: untrack(() => motionScale),
         active: untrack(() => active),
+        renderer,
       },
       loadedAssets
     );
@@ -166,14 +162,14 @@
       const loaded = loadedAssets.environment;
       restoreAutumnGeometryTier(loaded);
       disposeSceneGraph(loaded);
-      loadedAssets.groundDetailMap?.dispose();
-      loadedAssets.moonTexture?.dispose();
     };
   });
 
   $effect(() => world?.setActive(active));
   $effect(() => world?.setConfig(sceneConfig));
   $effect(() => world?.setGroundY(groundY));
+  // The boarded floor grows with the performers' stage.
+  $effect(() => world?.setStage(stageWidth, stageDepth, stageZOffset));
   // Cues are built once; a recording hides them without a rebuild.
   $effect(() => {
     if (world) setStageDirectionCueVisibility(world.root, showDirectionCues);

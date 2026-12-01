@@ -8,13 +8,13 @@
  * orphaned files would accumulate without this.
  */
 
-import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
+import { runAsV1 } from "./runtime/runAs";
 
 const STAGING_PREFIXES = ["feedback-staging/", "message-image-staging/"];
 const MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes
 
-export const cleanupStagedUploads = functions.pubsub
+export const cleanupStagedUploads = runAsV1().pubsub
   .schedule("every 30 minutes")
   .onRun(async () => {
     const bucket = admin.storage().bucket();

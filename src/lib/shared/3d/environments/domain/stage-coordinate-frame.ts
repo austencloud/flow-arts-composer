@@ -28,9 +28,12 @@ export function getNativeStageSurfaceY(
     // it. Declaring the terrain, or an older platform height, offsets the whole
     // scene by the difference and leaves the performer's feet in the planks.
     case BackgroundType.FOREST:
-    case BackgroundType.AUTUMN:
     case BackgroundType.BLOSSOM:
       return STAGE.STAGE_DECK_HEIGHT;
+    case BackgroundType.AUTUMN:
+      // The clearing's weathered floor, set flush into the ground
+      // (AUTUMN_FLOOR_TOP in worlds/autumn/autumn-floor.ts).
+      return 0.035;
     case BackgroundType.COSMIC:
       // The Moon outpost's landing pad top (its flattened apron, authored just
       // under the regolith's zero). The old 0.4 platform left the performer

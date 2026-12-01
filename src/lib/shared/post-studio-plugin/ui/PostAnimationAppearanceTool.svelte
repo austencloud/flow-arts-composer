@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { Popover } from "bits-ui";
+  import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { flyFade } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
   import DisplayPanel from "#lib/shared/animation-engine/components/settings-panels/DisplayPanel.svelte";
@@ -16,6 +17,7 @@
   } from "#lib/shared/pictograph/prop/domain/prop-type-display-registry.js";
   import BentoPropGrid from "#lib/shared/settings/components/tabs/prop-type/BentoPropGrid.svelte";
   import IconRailNav from "#lib/shared/animation-panel/pill-nav/IconRailNav.svelte";
+  import SegmentedControl from "#lib/shared/ui/components/SegmentedControl.svelte";
   import ValueSlider from "#lib/shared/ui/components/ValueSlider.svelte";
   import LightsToggleButton from "#lib/shared/ui/components/LightsToggleButton.svelte";
   import { RAIL_CATEGORY_ACCENTS } from "#lib/shared/animation-panel/pill-nav/rail-category-accents.js";
@@ -580,16 +582,43 @@
           {/snippet}
         </PostAppearanceChooser>
       {:else}
-        <div class="canvas-theme">
-          <span>Canvas theme</span>
-          <LightsToggleButton
-            lightsOn={!darkMode}
-            onToggle={() => {
-              visibility.setDarkMode(!darkMode);
-              darkMode = visibility.isDarkMode();
-            }}
-            showLabel
-          />
+        <div class="canvas-rows">
+          <div class="canvas-theme">
+            <span>Canvas theme</span>
+            <LightsToggleButton
+              lightsOn={!darkMode}
+              onToggle={() => {
+                visibility.setDarkMode(!darkMode);
+                darkMode = visibility.isDarkMode();
+              }}
+              showLabel
+            />
+          </div>
+          {#if item?.kind === "animation"}
+            {@const animation = item}
+            <div class="canvas-theme">
+              <span>{t("post_editor_ground")}</span>
+              <SegmentedControl
+                color="accent"
+                density="compact"
+                options={[
+                  { value: "panel", label: t("post_editor_ground_panel") },
+                  { value: "clear", label: t("post_editor_ground_clear") },
+                ]}
+                value={animation.ground ?? "panel"}
+                onchange={(value) =>
+                  editor.editSetting(`${animation.id}:ground`, (project, ctx) =>
+                    updateItem(
+                      project,
+                      animation.id,
+                      { ground: value === "clear" ? "clear" : null },
+                      ctx
+                    )
+                  )}
+                ariaLabel={t("post_editor_ground")}
+              />
+            </div>
+          {/if}
         </div>
         <DisplayPanel
           compact
@@ -811,12 +840,21 @@
     flex: 1;
     min-height: 0;
   }
+  .canvas-rows {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 0.5rem 1.5rem;
+  }
   .canvas-theme {
     display: flex;
     flex: none;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+  }
+  .canvas-theme > span {
+    flex: none;
   }
   .section-navigation {
     flex: none;

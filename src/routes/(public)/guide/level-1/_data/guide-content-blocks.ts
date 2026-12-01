@@ -35,6 +35,10 @@ export type PictographRender = {
   /** The app's own step label in each cell's top-left ("Start", 1, 2, ...), from
    *  each item's stepNumber. Default false. */
   showStepNumbers?: boolean;
+  /** The hand's colour key ("R") under a start position. Default: the
+   *  pictograph's own rule (shown on a start). Off where the hand does not
+   *  matter to the point (Staff Motions, 2026-11-26). */
+  showHandKey?: boolean;
 };
 
 /**
@@ -171,10 +175,14 @@ type GuideBlockContent =
        * (Start and step 1, the pictograph's own labels) directly under it,
        * one frame, sized by the screen; the words sit beside it on a wide
        * window and over it on a small one. Consecutive figure cards share
-       * one screen side by side, each under its `figureTitle`. Opt-in: a
-       * page that leaves it off draws exactly as before.
+       * one screen side by side, each under its `figureTitle`. Since
+       * 2026-11-26 every flow card draws as one (flowRenderItems).
        */
       figureCard?: boolean;
+      /** Set by flowRenderItems on a card whose page did not ask for the
+          figure card: its words were wrapped by hand for the print sheet,
+          so the screen sets its own line breaks. */
+      sheetWords?: boolean;
       /** A figure card's own small heading, when it shares a screen with
           another figure card (the opener's "Prospin" and "Antispin"). */
       figureTitle?: string;

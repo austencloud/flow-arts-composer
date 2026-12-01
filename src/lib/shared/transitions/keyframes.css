@@ -317,6 +317,25 @@
   }
 }
 
+/**
+ * Step wave out - the leaving half of a card's redraw wave
+ * (card-redraw-wave.ts). As the front reaches a cell, its old drawing slips
+ * on along the wave's down-right axis and fades, then the new one enters
+ * with stepCascade from the up-left, so both halves ride one vector.
+ * Usage: animation: stepWaveOut var(--duration-fast) var(--ease-standard-in)
+ *   both; with animation-delay set from the cell's band.
+ */
+@keyframes stepWaveOut {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(7px, 7px, 0) scale(0.94);
+  }
+}
+
 /* ============================================================================
    REDUCED MOTION SUPPORT (WCAG AAA)
    ============================================================================

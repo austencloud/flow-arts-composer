@@ -100,6 +100,13 @@ const REFERENCE_STEP_S = 1 / 60;
  */
 const MOTION_VISIBILITY_SETTLE_MS = 400;
 
+/**
+ * Canvas size of the 720p download, the look every LED export has been judged
+ * at. The app's own canvas is about 682. A bigger download scales the glow's
+ * light and softness by its size over this, so it reads the same.
+ */
+const LED_DOWNLOAD_LOOK_PX = 650;
+
 export class OffscreenExportRenderer {
   private handle: OffscreenContextHandle | null = null;
   private init!: OffscreenExportInit;
@@ -387,6 +394,7 @@ export class OffscreenExportRenderer {
     // keeps the per-frame render in sync with the pre-loaded layer texture hues).
     props.tunnelSpectrum = this.init.tunnelSpectrum ?? true;
     props.tunnelPropColors = this.init.tunnelPropColors ?? null;
+    props.ledLookScale = this.init.outputCanvasSize / LED_DOWNLOAD_LOOK_PX;
 
     // Feed the capturer at the same cadence the WebGL2 overlay captures its own
     // ring, so the canvas2D fallback path (if ever active) stays consistent.

@@ -126,6 +126,18 @@
     apply(paths);
     return { update: apply };
   }
+
+  // A section whose heading only repeats the page title shows no heading.
+  function echo(node: HTMLElement, title: string) {
+    const apply = (name: string) => {
+      const h = node.querySelector(":scope > .guide-section > h2");
+      const same =
+        !!h && h.textContent?.trim().toLowerCase() === name.trim().toLowerCase();
+      h?.classList.toggle("echo", same);
+    };
+    apply(title);
+    return { update: apply };
+  }
 </script>
 
 <GuideCompanionHost
@@ -154,8 +166,7 @@
             title: localizedLevel2Topic(next, "h1"),
           }
         : null}
-      hubHref={localHref(`/guide/level-2/${meta.chapter}`)}
-      hubLabel={t("guide_l2_chapter_overview")}
+      hubHref={localHref("/guide")}
     >
       {#snippet screen(n)}
         {@const sc = screens?.[n]}
@@ -167,7 +178,11 @@
           </div>
         {/if}
         {#if Section}
-          <div class="l2-screen" use:only={sc?.paths ?? null}>
+          <div
+            class="l2-screen"
+            use:only={sc?.paths ?? null}
+            use:echo={localizedLevel2Topic(meta, "h1")}
+          >
             <Section />
           </div>
         {/if}
@@ -230,9 +245,90 @@
   .l2-screen :global(.guide-section > h2) {
     margin-top: 0;
   }
+  /* The same faces as Level 1's flow pages: headings and prose in
+     Cormorant Garamond, set explicitly because the dark guide shell's
+     Inter rules beat inheritance. */
+  .l2-screen :global(.guide-section > h2),
+  .l2-screen :global(.guide-section > h3),
+  .l2-screen :global(.section-body > h3:not([class*=" "])) {
+    font-family: "Cormorant Garamond", Georgia, serif;
+    color: var(--ink);
+    font-weight: 650;
+    letter-spacing: 0;
+    text-wrap: balance;
+  }
+  .l2-screen :global(.guide-section > h2) {
+    font-size: var(--font-size-3xl);
+    font-weight: 700;
+  }
+  .l2-screen :global(.guide-section > h3),
+  .l2-screen :global(.section-body > h3:not([class*=" "])) {
+    font-size: var(--font-size-xl);
+  }
+  /* Plain paragraphs only: a paragraph with a class of its own (the codex
+     pages print-style labels) keeps its face. */
+  .l2-screen :global(.guide-section > p),
+  .l2-screen :global(.section-body > p:not([class*=" "])),
+  .l2-screen :global(.guide-section > ul > li),
+  .l2-screen :global(.section-body > ul > li),
+  .l2-screen :global(.guide-section > ol > li) {
+    font-family: "Cormorant Garamond", Georgia, serif;
+    color: var(--ink);
+    font-size: 1.2rem;
+    font-weight: 500;
+    line-height: 1.7;
+    text-wrap: balance;
+  }
+  /* A section heading that only repeats the page's own title. */
+  .l2-screen :global(.guide-section > h2.echo) {
+    display: none;
+  }
   .l2-screen :global(.guide-section > .showcase-wrap) {
     max-width: 76rem;
     margin-block: calc(1.25rem * min(var(--fit, 1), 1));
+  }
+  /* Words beside the player on a wide window, as on Level 1's flow pages
+     (2026-11-26 pass): a screen with prose and one player sets the words
+     in a left column and the player with its strip in a right one, so a
+     long introduction no longer squeezes the player into a thumbnail. The
+     two 1fr rows (an empty ::before in the first) centre the words against
+     the player; the player spans every row. */
+  @media (min-width: 1024px) {
+    .l2-screen
+      :global(
+        .guide-section:has(> .showcase-wrap:not([hidden])):has(
+            > :is(p, .section-body):not([hidden])
+          ):not(
+            :has(> .showcase-wrap:not([hidden]) ~ .showcase-wrap:not([hidden]))
+          )
+      ) {
+      display: grid;
+      grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
+      grid-template-rows: 1fr repeat(12, auto) 1fr;
+      column-gap: clamp(2rem, 4vw, 4rem);
+      row-gap: 0;
+      align-items: center;
+    }
+    .l2-screen
+      :global(
+        .guide-section:has(> .showcase-wrap:not([hidden])):has(
+            > :is(p, .section-body):not([hidden])
+          )::before
+      ) {
+      content: "";
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .l2-screen :global(.guide-section:has(> .showcase-wrap:not([hidden])) > *) {
+      grid-column: 1;
+    }
+    .l2-screen
+      :global(.guide-section:has(> :is(p, .section-body):not([hidden])) > .showcase-wrap) {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      width: 100%;
+      margin-block: 0;
+    }
   }
   .census {
     display: none;

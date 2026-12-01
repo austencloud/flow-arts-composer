@@ -162,6 +162,19 @@ export interface LedFrameInput {
    * Absent at a healthy frame rate and during export.
    */
   priorSamples?: readonly (readonly LedSample[])[];
+  /**
+   * CSS pixels of this canvas per pixel of the look it was judged at. The
+   * renderer scales the light budget, the pixel softness and the glare chain
+   * by it so the glow holds at any canvas size. Absent, every number is the
+   * app's own, unchanged.
+   */
+  lookScale?: number;
+  /**
+   * True on a frame where a paused scrub or step moved the props somewhere
+   * else. The renderer treats it as a discontinuity so no streak is laid
+   * across the jump.
+   */
+  pathBreak?: boolean;
 }
 
 

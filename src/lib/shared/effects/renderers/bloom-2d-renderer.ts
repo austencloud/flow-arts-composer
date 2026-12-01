@@ -197,8 +197,14 @@ export class Bloom2DRenderer {
     params: Bloom2DParams,
     tips: BloomTipInput[],
     dt = 1 / 60,
-    scale = 1
+    scale = 1,
+    pathBreak = false
   ): void {
+    if (pathBreak) {
+      // A paused scrub moved every tip somewhere else; light already painted
+      // keeps fading elsewhere, but no path may join the old place to the new.
+      this.paths.clear();
+    }
     const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     this.clock += step;
     if (tips.length === 0 && this.paths.size === 0) return;

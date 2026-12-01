@@ -184,3 +184,22 @@ describe("TrailOverlayCanvas Tunnel formation suppression", () => {
     expect(layerLeftRingOf(overlay)).toHaveLength(1);
   });
 });
+
+describe("TrailOverlayCanvas path break", () => {
+  it("drops the source ring on a paused jump like a non-seamless loop seam", () => {
+    const run = (extra: Partial<TrailOverlayRenderParams>) => {
+      const overlay = makeOverlay();
+      overlay.renderFrame(baseParams({ leftProp: propAt(0), currentTime: 0 }));
+      overlay.renderFrame(baseParams({ leftProp: propAt(0.05), currentTime: 16 }));
+      expect(ringsOf(overlay).left).toHaveLength(2);
+      overlay.renderFrame(
+        baseParams({ leftProp: propAt(1.5), currentTime: 32, ...extra })
+      );
+      return ringsOf(overlay).left.length;
+    };
+    const afterSeam = run({ loopDetected: true, isSeamlesslyLoopable: false });
+    expect(afterSeam).toBe(1);
+    expect(run({ pathBreak: true })).toBe(afterSeam);
+    expect(run({})).toBe(3);
+  });
+});

@@ -8,6 +8,7 @@
 
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
+import { runAsV1 } from "./runtime/runAs";
 
 const OPENAI_WHISPER_URL = "https://api.openai.com/v1/audio/transcriptions";
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -55,7 +56,7 @@ async function checkRateLimit(uid: string): Promise<boolean> {
   });
 }
 
-export const transcribeAudio = functions.https.onCall(
+export const transcribeAudio = runAsV1().https.onCall(
   async (
     data: TranscribeRequest,
     context

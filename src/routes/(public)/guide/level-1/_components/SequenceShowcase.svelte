@@ -24,7 +24,7 @@
   import { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
   import { describePictograph } from "#lib/shared/pictograph/shared/domain/utils/pictograph-description.js";
   import { stripToSequence } from "../_data/guide-sequence-adapter";
-  import { wordStackBeats } from "../_data/word-stack";
+  import { beatsWithoutStart, wordStackBeats } from "../_data/word-stack";
   import {
     AnimationVisibilityStateManager,
     getAnimationVisibilityManager,
@@ -223,25 +223,19 @@
   // keeps the band it had.
   // A short phone shows the same word as a card; its row drops the Start tile
   // the same way, so four beats get the width five did.
-  const cardBeats = $derived(
-    variant === "card" && !turns && !cues && !strip
-      ? (wordStackBeats(items) ?? items)
-      : items
-  );
   const stackBeats = $derived(
     variant === "compact" && !strip && !(pool && pool.length > 1)
       ? wordStackBeats(items)
       : null
   );
-  // The word's timing and direction, as the pictograph system draws it (the
-  // element glyph, bottom right, the same size as the letter bottom left),
-  // replaces the small caption. The visitor's other display settings carry
-  // over. Made once, up front: a manager cannot be built while rendering.
-  const sharedVisibility = variant === "compact" ? getAnimationVisibilityManager() : null;
-  const stackVisibility = (() => {
-    if (!sharedVisibility) return undefined;
+  // A Guide player draws only the figure: no timing and direction badge in
+  // the corner (the strip under it already carries the steps). The visitor's
+  // other display settings carry over. Made once, up front: a manager cannot
+  // be built while rendering.
+  const sharedVisibility = getAnimationVisibilityManager();
+  const guideVisibility = (() => {
     const m = new AnimationVisibilityStateManager({ ephemeral: true });
-    m.replaceAll({ ...sharedVisibility.snapshot(), elementalGlyph: true });
+    m.replaceAll({ ...sharedVisibility.snapshot(), elementalGlyph: false });
     m.setMotionPolicySource(sharedVisibility);
     return m;
   })();
@@ -257,13 +251,18 @@
   // A `strip` override disables the pool (see the prop doc above).
   let exampleIndex = $state(0);
   const effectivePool = $derived(
-    strip || variant === "pair" || variant === "card" ? undefined : pool
+    strip || variant === "pair" ? undefined : pool
   );
   const hasPool = $derived(!!effectivePool && effectivePool.length > 1);
   const total = $derived(effectivePool?.length ?? 1);
   const entry = $derived(effectivePool?.[exampleIndex]);
   // Current strip: the pool entry's items, or the plain `items` prop.
   const curItems = $derived(entry ? entry.items : items);
+  const cardBeats = $derived(
+    variant === "card" && !turns && !strip
+      ? beatsWithoutStart(curItems)
+      : curItems
+  );
   // Current playable sequence: entry 0 reuses the SSR'd `sequence` prop
   // (byte-identical); entries 1+ build lazily via the same path FlowFrame uses.
   // $derived memoises, so this only rebuilds when the index changes (on cycle),
@@ -360,6 +359,9 @@
   // waiting its turn (or resting after) shows no "playing" ring.
   let cardPlaying = $state(false);
   const cardBeat = $derived(turns && !cardPlaying ? null : activeBeat);
+  // A word longer than four beats keeps its cells readable: up to eight a
+  // row, under a card as wide as the row needs, the player centred over it.
+  const cardCols = $derived(Math.min(8, Math.max(1, cardBeats.length)));
 
   onMount(() => {
     if (typeof window !== "undefined" && "matchMedia" in window) {
@@ -426,7 +428,8 @@
         turns?.row.playingChange(turns.index, playing);
       }}
       hideTkaGlyph={!canvasLetter}
-      visibilityManagerOverride={visibility ?? (stackBeats ? stackVisibility : undefined)}
+      hideStepNumbers
+      visibilityManagerOverride={visibility ?? guideVisibility}
       onStepChange={handleStepChange}
     />
   {/if}
@@ -456,11 +459,8 @@
           ? t("guide_show_another_loop_example", { loop: entry.loopLabel })
           : t("guide_show_another_example")}
       >
-        {t("guide_show_another_example")}
+        {t("guide_topic_another_example")}
       </button>
-      <span class="cycle-count" aria-hidden="true"
-        >{exampleIndex + 1} / {total}</span
-      >
     </div>
   {/if}
 {/snippet}
@@ -507,10 +507,17 @@
     <!-- Text first in the DOM (prose before the figure for readers); beside,
          the card sits visually left. -->
     <div class="card-band" class:beside={cardBeside}>
-      {#if text}
-        <div class="card-words">{@render text()}</div>
+      {#if text || hasPool}
+        <div class="card-words">{@render text?.()}{@render poolControls()}</div>
       {/if}
-      <div class="figure-card" class:in-view={inView} class:dimmed>
+      <div
+        class="figure-card"
+        class:in-view={inView}
+        class:dimmed
+        class:long={cardCols > 4}
+        style:--cols={cardCols}
+        style:--rows={Math.ceil(cardBeats.length / cardCols)}
+      >
         <div class="canvas-box">
           {@render player()}
           {#if cues?.controls}
@@ -527,6 +534,7 @@
           {picTheme}
           activeBeat={cardBeat}
           fill
+          fillCols={cardCols}
         />
       </div>
     </div>
@@ -740,42 +748,35 @@
     gap: 0.7rem;
     margin-top: 0.7rem;
   }
+  /* The Guide's own ink button, the Back and Next pills' look. */
   .cycle-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: var(--min-touch-target, 44px);
-    padding: 0.35rem 1.05rem;
-    border-radius: 10px;
-    border: 1.5px solid
-      color-mix(in oklab, var(--ink, #1a1a1a) 30%, transparent);
-    background: color-mix(in oklab, var(--ink, #1a1a1a) 5%, transparent);
+    gap: 0.5em;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 0.15em 1.1em;
+    border: 1px solid color-mix(in oklab, var(--ink, #1a1a1a) 25%, transparent);
+    border-radius: 999px;
+    background: transparent;
     color: var(--ink, #1a1a1a);
-    font-family: "Cormorant Garamond", Georgia, serif;
-    font-size: 1.05rem;
-    font-weight: 600;
+    font-family: Inter, system-ui, sans-serif;
+    font-size: 0.95rem;
+    font-weight: 650;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition:
-      background var(--duration-fast) var(--ease-standard),
-      border-color var(--duration-fast) var(--ease-standard);
+    transition: background var(--duration-fast) var(--ease-standard);
   }
   @media (hover: hover) and (pointer: fine) {
     .cycle-btn:hover {
-      background: color-mix(in oklab, var(--ink, #1a1a1a) 12%, transparent);
-      border-color: color-mix(in oklab, var(--ink, #1a1a1a) 55%, transparent);
+      background: color-mix(in oklab, var(--ink, #1a1a1a) 8%, transparent);
     }
   }
   .cycle-btn:focus-visible {
     outline: 2px solid
       color-mix(in srgb, var(--semantic-warning, #d4a017) 70%, transparent);
     outline-offset: 2px;
-  }
-  .cycle-count {
-    font-family: "Cormorant Garamond", Georgia, serif;
-    font-size: 1rem;
-    color: var(--ink-dim, #555);
-    font-variant-numeric: tabular-nums;
   }
   @container (max-width: 600px) {
     .example-prose > .ex-ghost,
@@ -854,19 +855,27 @@
      fills the host and the strip column grows beside the canvas. fit-content
      sizing is impossible here - the strip is itself an inline-size container
      with zero intrinsic width, so hugging it collapses the whole band. */
+  /* The animation on top and its breakdown under it, the same shape as a
+     Level 1 figure card (2026-11-26, Austen: "animation on top and
+     choreography on the bottom"). The canvas holds one size on every screen
+     of a window (a share of the screen's height); only a screen whose words
+     leave less room draws it smaller. */
   .compact.has-strip .compact-band {
     width: 100%;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(0.5rem, 1.6vh, 1rem);
   }
   .compact.has-strip .canvas-box {
-    flex: 0 0
-      clamp(
-        calc(220px * min(var(--fit, 1), 1)),
-        26cqw,
-        calc(320px * var(--fit, 1))
-      );
+    flex: none;
+    width: min(
+      calc(var(--fit-area-h, 100vh) * 0.5),
+      calc(320px * var(--fit, 1)),
+      100%
+    );
   }
   .compact.has-strip .compact-right {
-    flex: 1 1 0;
+    width: 100%;
     min-width: 0;
   }
   .compact-right {
@@ -1035,6 +1044,48 @@
         calc(100cqw - var(--card-gap) - var(--card-words-min))
       )
     );
+  }
+  /* A long word: up to eight cells a row, each a share of the screen's
+     height, the card as wide as the row, and the player centred over the
+     rows, as tall as the card's height share leaves after them. */
+  .figure-card.long {
+    --card-h: calc(var(--fit-area-h, 100vh) * 0.64);
+    --cell: min(
+      calc(6rem * var(--fit, 1)),
+      calc(var(--fit-area-h, 100vh) * 0.13),
+      calc(100cqw / var(--cols))
+    );
+    width: calc(var(--cols) * var(--cell));
+  }
+  .card-band.beside .figure-card.long {
+    --card-h: calc(var(--fit-area-h, 100vh) * 0.93);
+    --cell: min(
+      calc(6rem * var(--fit, 1)),
+      calc(var(--fit-area-h, 100vh) * 0.15),
+      calc((100cqw - var(--card-gap) - var(--card-words-min)) / var(--cols))
+    );
+    width: calc(var(--cols) * var(--cell));
+  }
+  .figure-card.long .canvas-box {
+    align-self: center;
+    width: max(
+      2 * var(--cell),
+      min(
+        calc(var(--cols) * var(--cell)),
+        calc(var(--card-h) - var(--rows) * var(--cell) - 4px)
+      )
+    );
+    border-block-end: none;
+  }
+  /* The tint sits under the rows only, so the narrower player reads as part
+     of the page, not a box inside a box. */
+  .figure-card.long {
+    background: none;
+  }
+  .figure-card.long :global(.guide-step-strip) {
+    background: color-mix(in oklab, var(--ink, #1a1a1a) 6%, transparent);
+    border-block-start: 1px solid
+      color-mix(in oklab, var(--ink, #1a1a1a) 16%, transparent);
   }
   .figure-card.in-view {
     border-color: color-mix(in srgb, var(--semantic-warning) 42%, transparent);

@@ -71,7 +71,7 @@ export const LEVEL2_TOPIC_PAGES: Level2TopicPage[] = [
     h1: "1-Turns: Shifts",
     title: "1-Turns: Shifts · Level 2 · Flow Arts Notation Guide",
     description:
-      "A turn is a 180° rotation that occurs during a motion. Let's add a single turn to a shift.",
+      "A turn is a 180° rotation that occurs during a motion. Here is a single turn added to a shift.",
     anchorIds: ["turn-shifts"],
   },
   {
@@ -151,7 +151,7 @@ export const LEVEL2_TOPIC_PAGES: Level2TopicPage[] = [
     h1: "2-Turns: Dashes",
     title: "2-Turns: Dashes · Level 2 · Flow Arts Notation Guide",
     description:
-      "Now let's add a double turn to a dash. It's relatively complex, so we'll break it down into four parts.",
+      "A double turn on a dash is relatively complex, so it is broken down into four parts.",
     anchorIds: ["double-turn-dashes"],
   },
   {

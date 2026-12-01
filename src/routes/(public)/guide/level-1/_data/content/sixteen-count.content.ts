@@ -164,7 +164,7 @@ const RENDER = { propType: PropType.STAFF, showReversals: true } as const;
 
 export const sixteenCountContent: GuideBlock[] = [
   { kind: "heading", level: 1, text: "16-Count Sequences" },
-  { kind: "prose", html: "These 4-letter words repeat 4 times, giving us 16-count sequences." },
+  { kind: "prose", html: "These 4-letter words repeat 4 times, making 16-count sequences." },
   { kind: "pictographGroup", items: seqStrip(SEQS[0]!), flowCols: 4, card: true, render: RENDER, caption: SEQS[0]!.word },
   {
     kind: "prose",

@@ -141,8 +141,28 @@ describe("Fuse sequence actions contract", () => {
     expect(preview).toContain("@container fuse-preview (max-width: 620px)");
     expect(preview).toContain('"viewer viewer viewer"');
     expect(preview).toContain('"tempo save share"');
-    expect(preview).toContain(`label={t("fuse_preview_open_viewer")}`);
+    // Open viewer is secondary: the accent belongs to Regenerate (layout B).
+    expect(preview).toContain('t("fuse_preview_open_viewer")');
+    expect(preview).not.toContain("<ActionButton");
     expect(preview).toContain('variant="secondary"');
+  });
+
+  it("gives the accent to Regenerate and keeps the result's insets in the stage", () => {
+    const card = read("src/lib/features/fuse/components/FuseSourceCard.svelte");
+    const layout = read("src/lib/features/fuse/components/FuseLayout.svelte");
+    const preview = read(
+      "src/lib/features/fuse/components/FuseAnimationPreview.svelte"
+    );
+
+    expect(layout).toContain("--fuse-accent-fill");
+    expect(card).toContain("var(--fuse-accent-fill");
+    // The follower row has no Regenerate: it shows who it follows instead.
+    expect(card).toContain("{#if isSymmetryFollower}");
+    expect(card).toContain("follows-note");
+    // Both solo canvases stay mounted as insets, so Regenerate's redraw plays
+    // in the hero and in each inset.
+    expect(preview).toContain("--inset");
+    expect(preview).not.toContain("onToggleDecomposed");
   });
 
   // A fixed tip-effect map on the preview wins over the person's effects

@@ -386,8 +386,8 @@
       fs: 15,
       lh: 18,
       html:
-        "So far we’ve learned how to move between α↔β and between γ↔γ.<br>" +
-        `In order to travel between these two modes, we can use a Type 2 Motion called a <strong style="color:${T2_PURPLE}">Shift</strong>.`,
+        "So far you’ve learned how to move between α↔β and between γ↔γ.<br>" +
+        `To travel between these two modes, use a Type 2 Motion called a <strong style="color:${T2_PURPLE}">Shift</strong>.`,
     },
     {
       x: 0,
@@ -404,7 +404,7 @@
       y: 449.9,
       fs: 16,
       lh: 19.2,
-      html: "When we arrange them in continuous motions, we get the words WΣYΘ and XΔZΩ.",
+      html: "Arranged in continuous motions, they make the words WΣYΘ and XΔZΩ.",
     },
     {
       x: 0,
@@ -413,7 +413,7 @@
       lh: 19.2,
       html:
         "Though simple at this stage, these motions become more complex<br>" +
-        "as we dive deeper into the Alphabet and add rotations to static motions.",
+        "further into the Alphabet, once static motions gain rotations.",
     },
   ]);
 

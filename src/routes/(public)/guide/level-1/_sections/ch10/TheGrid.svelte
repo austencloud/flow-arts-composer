@@ -32,7 +32,7 @@
 
   <p>
     Together, diamond and box form an 8-point grid.
-    We'll use diamond mode to learn each concept.
+    Each concept is taught in diamond mode.
   </p>
 
   <div class="grid-merged">

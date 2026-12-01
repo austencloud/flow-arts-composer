@@ -121,7 +121,7 @@ export function renderCell(
  * A cell's mandala drawing itself into `canvas`: renderCell's progressive
  * twin, with the same paths, fit and options, so a finished reveal is the
  * tile's picture. The Create front door's Shape preview draws its chosen
- * tile with it.
+ * tile with it. `redraws` draws only that hand's line; the other shows whole.
  */
 export function createCellRevealFrame(
   canvas: HTMLCanvasElement,
@@ -129,13 +129,15 @@ export function createCellRevealFrame(
   right: MandalaPaths,
   sizePx: number,
   tipDx: number,
-  options: ShapeMatrixPaintOptions = {}
+  options: ShapeMatrixPaintOptions = {},
+  redraws?: "left" | "right"
 ): MandalaGuideRevealFrame | null {
   return createMandalaGuideRevealFrame(
     canvas,
     mergeCellPaths(left, right),
     shapeMatrixGuideOptions("both", sizePx, tipDx, "extent", options),
-    options.deps
+    options.deps,
+    redraws
   );
 }
 

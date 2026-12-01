@@ -162,7 +162,7 @@ export const examplesCcccContent: GuideBlock[] = [
   { kind: "heading", level: 1, text: "Hybrid Reversals: CCCC" },
   {
     kind: "prose",
-    html: "Let’s add reversals after the second B.",
+    html: "Now the reversals go after the second B.",
   },
   {
     kind: "pictographGroup",
@@ -175,10 +175,7 @@ export const examplesCcccContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "Take note - step 5 has the right hand coming down on the left side of the grid, so it’s " +
-      "impossible to follow through to step 6 while remaining square with the audience in wall " +
-      "plane. We must <em>body turn</em> on step 5. If turning left, we can bring the left staff into the " +
-      "plane behind us as it comes up, moving our relative position into wheel plane.",
+      "Take note - step 5 has the right hand coming down on the left side of the grid, so it’s impossible to follow through to step 6 while remaining square with the audience in wall plane. You must <em>body turn</em> on step 5. If turning left, bring the left staff into the plane behind you as it comes up, moving your relative position into wheel plane.",
   },
   {
     kind: "prose",
@@ -189,8 +186,7 @@ export const examplesCcccContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "Now let’s observe how reversals affect pro/anti hybrid words like CCCC.<br>" +
-      "They present more variations than non-hybrids:",
+      "Next, how reversals affect pro/anti hybrid words like CCCC.<br>They present more variations than non-hybrids:",
   },
   { kind: "heading", level: 2, text: "Hand-reversal" },
   {

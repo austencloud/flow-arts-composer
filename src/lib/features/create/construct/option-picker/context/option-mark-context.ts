@@ -16,6 +16,12 @@ export interface OptionMarkLook {
 export interface OptionMarkContext {
   /** The mark in use, or null when no step is special just now. */
   readonly mark: OptionMarkLook | null;
+  /** The steps that carry the mark stand together on one page, over the list. */
+  readonly onlyMarked: boolean;
+  /** Stands over that page's steps. Null where the tab itself says it. */
+  title(count: number): string | null;
+  /** The way back from that page to the whole list. */
+  readonly showAll: { readonly label: string; press(): void };
   isMarked(option: PictographData): boolean;
   /** Told each time the list has finished loading its steps. */
   onListed(options: readonly PictographData[]): void;

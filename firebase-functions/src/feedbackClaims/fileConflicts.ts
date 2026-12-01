@@ -7,6 +7,7 @@
 
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
+import { runAsV1 } from "../runtime/runAs";
 
 const db = admin.firestore();
 
@@ -62,7 +63,7 @@ async function addJournalEntry(
  *
  * Returns conflict information if another agent is editing the same file.
  */
-export const touchFile = functions.https.onCall(async (data, context) => {
+export const touchFile = runAsV1().https.onCall(async (data, context) => {
   const userId = getAuthenticatedUserId(context);
   if (!userId) {
     throw new functions.https.HttpsError(
@@ -179,7 +180,7 @@ export const touchFile = functions.https.onCall(async (data, context) => {
  *
  * Useful for checking a set of files before starting work.
  */
-export const checkFileConflicts = functions.https.onCall(
+export const checkFileConflicts = runAsV1().https.onCall(
   async (data, context) => {
     const userId = getAuthenticatedUserId(context);
     if (!userId) {
@@ -242,7 +243,7 @@ export const checkFileConflicts = functions.https.onCall(
 /**
  * Get all active file edits for a feedback item
  */
-export const getActiveFileEdits = functions.https.onCall(
+export const getActiveFileEdits = runAsV1().https.onCall(
   async (data, context) => {
     const userId = getAuthenticatedUserId(context);
     if (!userId) {
@@ -289,7 +290,7 @@ export const getActiveFileEdits = functions.https.onCall(
  *
  * Called when an agent finishes editing a file.
  */
-export const releaseFileEdit = functions.https.onCall(async (data, context) => {
+export const releaseFileEdit = runAsV1().https.onCall(async (data, context) => {
   const userId = getAuthenticatedUserId(context);
   if (!userId) {
     throw new functions.https.HttpsError(

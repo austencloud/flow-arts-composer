@@ -10,6 +10,7 @@ import {
   isRenderable3DEnvironment,
 } from "#lib/shared/3d/environments/domain/stage-coordinate-frame.js";
 import { MOON_APRON_HEIGHT } from "#lib/shared/3d/environments/worlds/cosmic/moon-outpost-layout.js";
+import { AUTUMN_FLOOR_TOP } from "#lib/shared/3d/environments/worlds/autumn/autumn-floor.js";
 import { createBlossomStageTransform } from "#lib/shared/3d/environments/scenes/cherry-blossom/blossom-runtime.js";
 
 const BACKGROUNDS = [
@@ -58,13 +59,19 @@ describe("stage coordinate frame", () => {
     }
   });
 
-  it("aligns Autumn's authored deck top with the canonical performer anchor", () => {
+  it("puts Autumn's flush boarded floor under the performers' soles", () => {
+    // The clearing's floor is set flush into the ground, so its top sits just
+    // above the terrain's zero. The old raised deck height would float the
+    // cast half a metre above the boards, the way the Moon's pad once did.
+    for (const stageEnabled of [false, true]) {
+      expect(getNativeStageSurfaceY(BackgroundType.AUTUMN, stageEnabled)).toBe(
+        AUTUMN_FLOOR_TOP
+      );
+    }
     const frame = getStageCoordinateFrame(BackgroundType.AUTUMN, true);
-
-    expect(getNativeStageSurfaceY(BackgroundType.AUTUMN, true)).toBe(
+    expect(frame.nativeSurfaceY + frame.environmentYOffset).toBeCloseTo(
       CANONICAL_PERFORMER_ANCHOR_Y
     );
-    expect(frame.environmentYOffset).toBe(0);
   });
 
   describe("scenes building the canonical stage deck", () => {
@@ -74,9 +81,10 @@ describe("stage coordinate frame", () => {
     // performers' feet end up inside the deck. Blossom shipped 0.35 here and
     // sank feet by 0.20 m.
     //
-    // The 2026-09-04 worker-renderer refactors moved Autumn's and Blossom's
-    // deck out of their Svelte scenes into imperative `worlds/*-stage.ts`
-    // builders, so both kinds of owner are enumerated. Discovery stays broad —
+    // The 2026-09-04 worker-renderer refactors moved Blossom's deck out of its
+    // Svelte scene into an imperative `worlds/*-stage.ts` builder, so both
+    // kinds of owner are enumerated. Autumn's 2026-11-25 clearing has its own
+    // flush floor and declares that surface instead. Discovery stays broad —
     // any file under `environments/` that mounts <Stage3D> or so much as names
     // the canonical deck height — so that a new file has to be classified here
     // before this suite goes green. `domain/` is excluded because it defines
@@ -85,7 +93,6 @@ describe("stage coordinate frame", () => {
     const DECK_OWNER_BACKGROUNDS: Record<string, BackgroundType> = {
       "scenes/forest/ForestConfigurableScene.svelte": BackgroundType.FOREST,
       "scenes/forest/ForestProductionScene.svelte": BackgroundType.FOREST,
-      "worlds/autumn/autumn-stage.ts": BackgroundType.AUTUMN,
       "worlds/blossom/blossom-stage.ts": BackgroundType.BLOSSOM,
     };
     // Files that read the canonical anchor to sit *on* the deck rather than to

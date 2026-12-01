@@ -253,6 +253,7 @@ export class FrameParameterBuilder {
     fp.primaryPropColors =
       props.tunnelPropColors ?? props.primaryPropColors ?? null;
     fp.virtualTime = props.virtualTime;
+    fp.ledLookScale = props.ledLookScale;
     fp.trailSettings = this.getEffectiveTrailSettings(
       state,
       trailsSuppressedUntilTextureLoad,

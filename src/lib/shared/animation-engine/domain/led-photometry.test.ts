@@ -21,6 +21,8 @@ import {
   EYE_TIME_CONSTANT_S,
   advanceBoxShutter,
   SHUTTER_GAIN_REFERENCE_S,
+  pixelSigmaAtScale,
+  propFluxAtScale,
   type LedShutter,
 } from "./led-photometry";
 
@@ -408,4 +410,48 @@ describe("LED photometry", () => {
       );
     });
   });
+});
+
+describe("look scale", () => {
+  const PATH = 120;
+
+  it("leaves today's numbers alone at k of 1 and below", () => {
+    expect(propFluxAtScale(1)).toBe(PROP_REFERENCE_FLUX);
+    expect(pixelSigmaAtScale(1)).toBe(PIXEL_SIGMA_PX);
+    expect(pixelSigmaAtScale(0.6)).toBe(PIXEL_SIGMA_PX);
+    for (const count of [2, 32, 200]) {
+      expect(emitterSigmaPx(STAFF_LENGTH_PX, count, PIXEL_SIGMA_PX)).toBe(
+        emitterSigmaPx(STAFF_LENGTH_PX, count)
+      );
+    }
+    expect(effectiveSigmaPx(1.3, PIXEL_SIGMA_PX)).toBe(effectiveSigmaPx(1.3));
+  });
+
+  it.each([1.5, 2, 3, 4.4])(
+    "a strip drawn %s times larger keeps its peak and band brightness",
+    (k) => {
+      for (const count of [2, 32, 200]) {
+        const at = (scale: number) => {
+          const sigma = pixelSigmaAtScale(scale);
+          const eff = effectiveSigmaPx(
+            emitterSigmaPx(STAFF_LENGTH_PX * scale, count, sigma),
+            sigma
+          );
+          const flux = perLedFlux(propFluxAtScale(scale), count);
+          return {
+            peak: splatAmplitude(flux, eff),
+            band: stripSurfaceBrightness(
+              propFluxAtScale(scale),
+              PATH * scale,
+              STAFF_LENGTH_PX * scale
+            ),
+          };
+        };
+        const base = at(1);
+        const big = at(k);
+        expect(big.peak / base.peak).toBeCloseTo(1, 6);
+        expect(big.band / base.band).toBeCloseTo(1, 6);
+      }
+    }
+  );
 });

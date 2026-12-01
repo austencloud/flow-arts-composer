@@ -22,6 +22,7 @@ Uses organizer and sizer services for section grouping and sizing.
   import Option456Row from "./Option456Row.svelte";
   import OptionGrid from "./OptionGrid.svelte";
   import OptionCard from "./OptionCard.svelte";
+  import OptionMarkedPage from "./OptionMarkedPage.svelte";
   import OptionViewerSwipeLayout from "../swipe-layout/components/OptionViewerSwipeLayout.svelte";
   import OptionViewerSection from "../swipe-layout/components/OptionViewerSection.svelte";
   import HorizontalSwipeContainer from "#lib/shared/foundation/ui/HorizontalSwipeContainer.svelte";
@@ -58,6 +59,7 @@ Uses organizer and sizer services for section grouping and sizing.
     isConstructTypeRailTier,
   } from "../../services/construct-phone-split";
   import { tryGetOptionControlsHostContext } from "../context/option-controls-host-context";
+  import { tryGetOptionMarkContext } from "../context/option-mark-context";
   import { tryGetTypeNavigationHostContext } from "../context/type-navigation-host-context";
   import {
     isAncestorResizing,
@@ -331,6 +333,19 @@ Uses organizer and sizer services for section grouping and sizing.
 
     return { sections: reorderedSections, continuationMap };
   });
+
+  // The tab around the list can stand its marked steps together on a page of
+  // their own, over the list. Construct marks none, so it never has the page.
+  const optionMarks = tryGetOptionMarkContext();
+  let listElement = $state<HTMLDivElement | null>(null);
+  let markedCover = $state<"none" | "over" | "returning">("none");
+  const markedOptions = $derived(
+    optionMarks?.mark
+      ? continuationState().sections.flatMap((section) =>
+          section.pictographs.filter((option) => optionMarks.isMarked(option))
+        )
+      : []
+  );
 
   // Helper to get continuation index for a section
   function getContinuationIndex(sectionTitle: string): number | null {
@@ -784,7 +799,13 @@ Uses organizer and sizer services for section grouping and sizing.
 >
   {#if sizingStable}
     <!-- Content stays mounted so pictographs transition in place instead of remounting -->
-    <div class="animated-content">
+    <div
+      class="animated-content"
+      class:receded={markedCover === "over"}
+      class:lent={markedCover !== "none"}
+      inert={markedCover === "over"}
+      bind:this={listElement}
+    >
       <!-- One pinned header serves every inline width. Container queries inside
            the owner recompose it without swapping visual systems or remounting
            the controls when the option grid crosses its own breakpoint. -->
@@ -923,6 +944,18 @@ Uses organizer and sizer services for section grouping and sizing.
         </div>
       {/if}
     </div>
+
+    {#if optionMarks}
+      <OptionMarkedPage
+        marks={optionMarks}
+        marked={markedOptions}
+        list={listElement}
+        bind:cover={markedCover}
+        compact={isPhoneTier || isTypeRailTier}
+        {currentSequence}
+        {onSelect}
+      />
+    {/if}
   {/if}
 
   {#if showInteractionHint && isAutomaticHintAllowed && interactionHintState.isVisible && interactionHintState.presentation === "anchored" && isBeforeFirstStep && options.length > 0}
@@ -976,6 +1009,35 @@ Uses organizer and sizer services for section grouping and sizing.
     display: flex;
     flex-direction: column;
     align-items: center;
+  }
+
+  /* The marked steps' page lies over the list. On the way back the list comes
+     up again as the marked tiles reach their places in it, and takes presses
+     once it is in sight: the second press of a double tap adds nothing. */
+  .animated-content {
+    outline: none;
+    transition:
+      opacity var(--duration-normal) var(--ease-standard) var(--duration-fast),
+      pointer-events 0s linear
+        calc(var(--duration-fast) + var(--duration-normal));
+    transition-behavior: normal, allow-discrete;
+  }
+
+  .animated-content.receded {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+
+  .animated-content.lent :global([data-marked]) {
+    visibility: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animated-content,
+    .animated-content.receded {
+      transition: none;
+    }
   }
 
   /* Pinned header: stays at the top of the picker while the grid scrolls below. */

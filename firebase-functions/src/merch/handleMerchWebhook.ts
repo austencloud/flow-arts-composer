@@ -1,11 +1,11 @@
-import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import Stripe from "stripe";
-import { defineString } from "firebase-functions/params";
+import { defineSecret } from "firebase-functions/params";
 import { mapStripeProductToDoc } from "./productSync";
+import { runAsV1 } from "../runtime/runAs";
 
-const stripeSecretKey = defineString("STRIPE_SECRET_KEY");
-const stripeWebhookSecret = defineString("STRIPE_WEBHOOK_SECRET");
+const stripeSecretKey = defineSecret("STRIPE_SECRET_KEY");
+const stripeWebhookSecret = defineSecret("STRIPE_WEBHOOK_SECRET");
 
 export async function processMerchWebhookEvent(
   event: Stripe.Event,
@@ -119,7 +119,7 @@ export async function processMerchWebhookEvent(
   }
 }
 
-export const handleMerchWebhook = functions.https.onRequest(
+export const handleMerchWebhook = runAsV1({ secrets: [stripeSecretKey, stripeWebhookSecret] }).https.onRequest(
   async (req, res) => {
     if (req.method !== "POST") {
       res.status(405).send("Method Not Allowed");

@@ -67,6 +67,22 @@ export const RESERVED_ORIENTATION_PRIMITIVES = new Set<LOOPComponent>([
 export type ComponentMode = "expand" | "overlay";
 
 /**
+ * How Rewound joins the other changes of a spec. Only the REWOUND component
+ * carries it, and only when the spec has other components.
+ *
+ * - `with` ("Rewound + X"): the seed, then the seed played backwards with X.
+ *   Two passes; X must leave the start and the end where they are.
+ * - `first` ("Rewound, then X"): the seed and its rewind, then all of that
+ *   again with X. Four passes; X must leave the start where it is.
+ * - `last` ("X, then Rewound"): the whole X LOOP, then all of it backwards.
+ *
+ * Absent: Rewound stands alone, as it always has.
+ */
+export type RewoundOrder = "with" | "first" | "last";
+
+export const REWOUND_ORDERS: readonly RewoundOrder[] = ["with", "first", "last"];
+
+/**
  * A single component active on a prop, paired with its operating domain
  * and the period (number of passes) at which this component cycles.
  *
@@ -77,6 +93,8 @@ export interface ComponentSpec {
   readonly domain?: LOOPDomain;
   readonly mode?: ComponentMode;
   readonly reflectionAxis?: ReflectionAxis;
+  /** REWOUND only: how it joins the other components. */
+  readonly order?: RewoundOrder;
 }
 
 /**
@@ -112,6 +130,7 @@ export interface ComponentSpecWire {
   domain?: LOOPDomain;
   mode?: ComponentMode;
   reflectionAxis?: ReflectionAxis;
+  order?: RewoundOrder;
 }
 
 /**
@@ -145,6 +164,9 @@ function propSpecToWire(spec: PropLOOPSpec): PropLOOPSpecWire {
     if (value.reflectionAxis !== undefined) {
       entry.reflectionAxis = value.reflectionAxis;
     }
+    if (value.order !== undefined) {
+      entry.order = value.order;
+    }
     wire[key] = entry;
   }
   return wire;
@@ -160,6 +182,7 @@ function propSpecFromWire(wire: PropLOOPSpecWire): PropLOOPSpec {
       ...(value.reflectionAxis !== undefined
         ? { reflectionAxis: value.reflectionAxis }
         : {}),
+      ...(value.order !== undefined ? { order: value.order } : {}),
     };
     components.set(key as LOOPComponent, spec);
   }
@@ -315,8 +338,23 @@ export function specsAreEqual(
     if (aSpec.domain !== bSpec.domain) return false;
     if (aSpec.mode !== bSpec.mode) return false;
     if (aSpec.reflectionAxis !== bSpec.reflectionAxis) return false;
+    if (aSpec.order !== bSpec.order) return false;
   }
   return true;
+}
+
+/** How Rewound joins the other components of this prop spec, if it does. */
+export function rewoundOrderOf(
+  spec: PropLOOPSpec | undefined
+): RewoundOrder | undefined {
+  return spec?.components.get(LOOPComponent.REWOUND)?.order;
+}
+
+/** The prop spec without its REWOUND component: the move Rewound mixes with. */
+export function withoutRewound(spec: PropLOOPSpec): PropLOOPSpec {
+  const components = new Map(spec.components);
+  components.delete(LOOPComponent.REWOUND);
+  return { components };
 }
 
 /**
@@ -458,7 +496,13 @@ export interface LOOPSpecValidationError {
  *
  * Checks:
  * - minimum_period: every active component must have a period >= 2
- * - rewound_exclusivity: REWOUND cannot be combined with other components
+ * - rewound_exclusivity: REWOUND without an order cannot be combined with
+ *   other components
+ * - rewound_order_component / rewound_order_value / rewound_order_alone /
+ *   rewound_order_period: an order sits only on a two-pass REWOUND that has
+ *   other components to join
+ * - rewound_order_move: "with" and "first" mix only with one two-pass move
+ *   (Inverted, Swapped, Reflected on one line, half Rotated with Swapped)
  * - swapped_symmetry: SWAPPED must be active on both props or neither,
  *   and when active on both, both must have the same period
  *
@@ -514,15 +558,7 @@ export function validateLOOPSpec(spec: LOOPSpec): LOOPSpecValidationError[] {
       }
     }
 
-    if (
-      propSpec.components.has(LOOPComponent.REWOUND) &&
-      propSpec.components.size > 1
-    ) {
-      errors.push({
-        rule: "rewound_exclusivity",
-        message: `${propName}: REWOUND cannot compose with other components`,
-      });
-    }
+    errors.push(...rewoundOrderErrors(propName, propSpec));
   }
 
   const leftHasSwap = spec.left?.components.has(LOOPComponent.SWAPPED) ?? false;
@@ -544,5 +580,93 @@ export function validateLOOPSpec(spec: LOOPSpec): LOOPSpecValidationError[] {
     }
   }
 
+  return errors;
+}
+
+/**
+ * The rules for how REWOUND joins other components. "X, then Rewound" runs
+ * any X the engine runs today, so X is checked by the ordinary rules alone.
+ * "Rewound + X" and "Rewound, then X" replay a block with X applied in place,
+ * so X must be one change that undone twice is nothing: no quarter turn, no
+ * overlay, and a half turn only with Swapped (on its own it moves every
+ * placement). A half turn with a reflection is a reflection across the other
+ * line, which Reflected already names, so it is refused rather than given a
+ * second name.
+ */
+function rewoundOrderErrors(
+  propName: string,
+  propSpec: PropLOOPSpec
+): LOOPSpecValidationError[] {
+  const errors: LOOPSpecValidationError[] = [];
+  for (const [comp, compSpec] of propSpec.components) {
+    if (compSpec.order === undefined) continue;
+    if (comp !== LOOPComponent.REWOUND) {
+      errors.push({
+        rule: "rewound_order_component",
+        message: `${propName}.${comp}: order is only valid for REWOUND`,
+      });
+    } else if (!REWOUND_ORDERS.includes(compSpec.order)) {
+      errors.push({
+        rule: "rewound_order_value",
+        message: `${propName}.rewound: unknown order "${String(compSpec.order)}"`,
+      });
+    }
+  }
+
+  const rewound = propSpec.components.get(LOOPComponent.REWOUND);
+  if (!rewound) return errors;
+  const others = withoutRewound(propSpec).components;
+  if (rewound.order === undefined) {
+    if (others.size > 0) {
+      errors.push({
+        rule: "rewound_exclusivity",
+        message: `${propName}: REWOUND cannot compose with other components unless it says how it joins them (order)`,
+      });
+    }
+    return errors;
+  }
+  if (others.size === 0) {
+    errors.push({
+      rule: "rewound_order_alone",
+      message: `${propName}.rewound: order needs another component to join`,
+    });
+    return errors;
+  }
+  if (rewound.period !== 2) {
+    errors.push({
+      rule: "rewound_order_period",
+      message: `${propName}.rewound: a REWOUND with an order is a two-pass cycle, got period ${rewound.period}`,
+    });
+  }
+  if (rewound.order === "last") return errors;
+
+  const reflections = [LOOPComponent.MIRRORED, LOOPComponent.FLIPPED].filter(
+    (comp) => others.has(comp)
+  ).length;
+  const refuse = (why: string) =>
+    errors.push({
+      rule: "rewound_order_move",
+      message: `${propName}: Rewound ${rewound.order === "with" ? "+" : ", then"} X needs X to be one two-pass move; ${why}`,
+    });
+  for (const [comp, compSpec] of others) {
+    if (
+      comp !== LOOPComponent.ROTATED &&
+      comp !== LOOPComponent.MIRRORED &&
+      comp !== LOOPComponent.FLIPPED &&
+      comp !== LOOPComponent.SWAPPED &&
+      comp !== LOOPComponent.INVERTED
+    ) {
+      refuse(`${comp} is not a move`);
+    }
+    if (compSpec.period !== 2) refuse(`${comp} has period ${compSpec.period}`);
+    if (compSpec.mode === "overlay") refuse(`${comp} is laid over the result`);
+  }
+  if (reflections > 1) refuse("it reflects across one line only");
+  if (others.has(LOOPComponent.ROTATED)) {
+    if (!others.has(LOOPComponent.SWAPPED))
+      refuse("a half turn moves every placement unless the hands also swap");
+    if (reflections > 0)
+      refuse("a half turn with a reflection is a reflection across the other line");
+  }
   return errors;
 }

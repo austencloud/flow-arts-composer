@@ -98,15 +98,15 @@ export const GUIDE_PAGE_SEO: Record<string, GuidePageSeo> = {
   },
   "lt1-abc-ghi": {
     h1: "Alpha and Beta Words",
-    tagline: "The first words we will learn correspond to VTG’s 1:1 motions.",
+    tagline: "The first words correspond to VTG’s 1:1 motions.",
     title: "Alpha and Beta Words · Flow Arts Notation Guide",
-    description: "The first words we will learn correspond to VTG’s 1:1 motions.",
+    description: "The first words correspond to VTG’s 1:1 motions.",
   },
   "lt1-dj-ek-fl": {
     h1: "Compound Letters",
-    tagline: "Now let’s look at the letters that move from β→α or α→β.",
+    tagline: "Next come the letters that move from β→α or α→β.",
     title: "Compound Letters · Flow Arts Notation Guide",
-    description: "Now let’s look at the letters that move from β→α or α→β.",
+    description: "Next come the letters that move from β→α or α→β.",
   },
   "lt1-mp-nq-or-stuv": {
     h1: "Gamma Letters",
@@ -122,9 +122,9 @@ export const GUIDE_PAGE_SEO: Record<string, GuidePageSeo> = {
   },
   "lt2-wxyz": {
     h1: "Type 2 Shift Letters",
-    tagline: "So far we’ve learned how to move between α↔β and between γ↔γ.",
+    tagline: "So far you’ve learned how to move between α↔β and between γ↔γ.",
     title: "Type 2 Shift Letters · Flow Arts Notation Guide",
-    description: "So far we’ve learned how to move between α↔β and between γ↔γ.",
+    description: "So far you’ve learned how to move between α↔β and between γ↔γ.",
   },
   "lt3-dash-letters": {
     h1: "Type 3 Cross-Shift Letters",
@@ -142,9 +142,9 @@ export const GUIDE_PAGE_SEO: Record<string, GuidePageSeo> = {
   },
   words: {
     h1: "Words",
-    tagline: "Let’s create more complex words using pictographs!",
+    tagline: "Pictographs build more complex words.",
     title: "Words · Flow Arts Notation Guide",
-    description: "Let’s create more complex words using pictographs!",
+    description: "Pictographs build more complex words.",
   },
   permutations: {
     h1: "LOOPs",
@@ -160,15 +160,15 @@ export const GUIDE_PAGE_SEO: Record<string, GuidePageSeo> = {
   },
   "examples-abc": {
     h1: "Examples",
-    tagline: "Let’s practice reversals and permutations.",
+    tagline: "Practice reversals and permutations.",
     title: "Examples · Flow Arts Notation Guide",
-    description: "Let’s practice reversals and permutations.",
+    description: "Practice reversals and permutations.",
   },
   "examples-cccc": {
     h1: "Hybrid Reversals: CCCC",
-    tagline: "Let’s add reversals after the second B.",
+    tagline: "Now the reversals go after the second B.",
     title: "Hybrid Reversals: CCCC · Flow Arts Notation Guide",
-    description: "Let’s add reversals after the second B.",
+    description: "Now the reversals go after the second B.",
   },
   "examples-acac": {
     h1: "Mixed Words: ACAC and BCBC",
@@ -198,9 +198,9 @@ export const GUIDE_PAGE_SEO: Record<string, GuidePageSeo> = {
   },
   "sixteen-count": {
     h1: "16-Count Sequences",
-    tagline: "These 4-letter words repeat 4 times, giving us 16-count sequences.",
+    tagline: "These 4-letter words repeat 4 times, making 16-count sequences.",
     title: "16-Count Sequences · Flow Arts Notation Guide",
-    description: "These 4-letter words repeat 4 times, giving us 16-count sequences.",
+    description: "These 4-letter words repeat 4 times, making 16-count sequences.",
   },
   "eight-letter-words": {
     h1: "8-Letter Words",

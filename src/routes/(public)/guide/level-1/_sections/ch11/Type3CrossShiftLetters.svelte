@@ -44,7 +44,7 @@
   </p>
 
   <p>
-    Just like we did with hands, let's break down some Cross-Shifts step-by-step:
+    As with hands, here are some Cross-Shifts broken down step-by-step:
   </p>
 
   <div class="breakdown-row">

@@ -172,6 +172,8 @@ declare module "@austencloud/video-editor/core" {
     panelLift?: PostAnimationItem["panelLift"] | null;
     /** An animation's one-time bar fill; null puts the bar back on the pass. */
     barFill?: PostAnimationItem["barFill"] | null;
+    /** An animation's see-through ground; null puts its panel back. */
+    ground?: PostAnimationItem["ground"] | null;
     /** A card's scan link; null removes it. A link that breaks the rule is passed over. */
     qrUrl?: string | null;
     /** A mandala clip's ordered sequences, and how it shifts and looks. */
@@ -403,9 +405,10 @@ export const PostAnimationItemSchema = z
     stage3d: PostStage3DSchema.optional(),
     /**
      * Partway through, the one canvas parts into two, the left hand's on the
-     * left and the right hand's on the right, and may rejoin. Its times are
-     * content time, like the keyframes'. See `post-animation-split.ts`.
-     * Ignored while `part.hand` is set.
+     * left and the right hand's on the right, and may rejoin. With followers
+     * it may part into its performers instead, and each into their hands. Its
+     * times are content time, like the keyframes'. See
+     * `post-animation-split.ts`. Ignored while `part.hand` is set.
      */
     split: PostAnimationSplitSchema.optional(),
     /**
@@ -421,6 +424,12 @@ export const PostAnimationItemSchema = z
      * keeps the pass. See `post-bar-fill.ts`.
      */
     barFill: PostBarFillSchema.optional(),
+    /**
+     * "clear" draws nothing behind the animation, so the clips under it show
+     * around its grid and props and clips may overlap. Absent keeps the
+     * panel. The 3D stage has a scene of its own and ignores it.
+     */
+    ground: z.enum(["clear"]).optional(),
   })
   .strict();
 

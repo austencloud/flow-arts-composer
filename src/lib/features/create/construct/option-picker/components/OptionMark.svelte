@@ -1,6 +1,7 @@
 <!-- OptionMark - points out a step that does what the tab around the list is
      asking for: a ring round the tile and a round badge in its corner, small
-     enough to leave the arrows alone. It takes no taps. -->
+     enough to leave the arrows alone. Both keep their share of the tile, so a
+     tile that grows takes them along. It takes no taps. -->
 <script lang="ts">
   import { opaqueFade } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
@@ -26,24 +27,30 @@
     position: absolute;
     inset: 0;
     z-index: 2;
-    box-sizing: border-box;
-    border: 1.5px solid var(--mark-color);
     border-radius: inherit;
     container-type: inline-size;
     pointer-events: none;
   }
 
+  .option-mark::before {
+    position: absolute;
+    inset: 0;
+    border: max(1px, 1.25cqw) solid var(--mark-color);
+    border-radius: inherit;
+    content: "";
+  }
+
   .badge {
     position: absolute;
-    top: clamp(0px, 2cqw, 3px);
-    inset-inline-end: clamp(0px, 2cqw, 3px);
+    top: 2.5cqw;
+    inset-inline-end: 2.5cqw;
     display: grid;
-    width: clamp(12px, 22cqw, 24px);
+    width: max(12px, 21cqw);
     aspect-ratio: 1;
     place-items: center;
     border-radius: 50%;
     background: var(--mark-color);
     color: var(--mark-on);
-    font-size: min(12cqw, var(--font-size-compact, 12px));
+    font-size: min(12cqw, var(--font-size-3xl, 30px));
   }
 </style>

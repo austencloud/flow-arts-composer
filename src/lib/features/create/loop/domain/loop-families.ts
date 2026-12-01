@@ -1,27 +1,13 @@
 /**
- * The five ways a run of steps can repeat itself, as the LOOP tab offers them.
- *
- * One family can be reached in more than one form: a Rotated LOOP turns by a
- * quarter or by a half, a Reflected LOOP mirrors across one line or the other.
- * The person picks the family; where their steps end decides the form.
+ * How each change a LOOP can make looks in the LOOP tab: its colour and its
+ * mark. A mix wears the look of the change it is named by first.
  */
 
-import {
-  LOOPType,
-  Period,
-} from "#lib/shared/foundation/domain/models/generation/circular-models.js";
+import type { LoopChange, LoopForm, LoopRecipe } from "./loop-recipe";
+import { leadChange } from "./loop-recipe";
 
-export type LoopFamily =
-  | "rotated"
-  | "reflected"
-  | "swapped"
-  | "inverted"
-  | "rewound";
-
-export interface LoopVariant {
-  loopType: LOOPType;
-  period: Period;
-}
+/** One of the five changes, by the name the tab has always used for it. */
+export type LoopFamily = LoopChange;
 
 export interface LoopFamilyInfo {
   id: LoopFamily;
@@ -33,13 +19,7 @@ export interface LoopFamilyInfo {
   on: string;
   /** Font Awesome icon class. */
   icon: string;
-  variants: readonly LoopVariant[];
 }
-
-const halved = (loopType: LOOPType): LoopVariant => ({
-  loopType,
-  period: Period.HALVED,
-});
 
 export const LOOP_FAMILIES: readonly LoopFamilyInfo[] = [
   {
@@ -48,10 +28,6 @@ export const LOOP_FAMILIES: readonly LoopFamilyInfo[] = [
     ink: "#36c3ff",
     on: "#0b0f17",
     icon: "fa-rotate",
-    variants: [
-      { loopType: LOOPType.ROTATED, period: Period.QUARTERED },
-      halved(LOOPType.ROTATED),
-    ],
   },
   {
     id: "reflected",
@@ -59,7 +35,6 @@ export const LOOP_FAMILIES: readonly LoopFamilyInfo[] = [
     ink: "#a274d6",
     on: "#ffffff",
     icon: "fa-arrows-left-right",
-    variants: [halved(LOOPType.MIRRORED), halved(LOOPType.FLIPPED)],
   },
   {
     id: "swapped",
@@ -67,7 +42,6 @@ export const LOOP_FAMILIES: readonly LoopFamilyInfo[] = [
     ink: "#2ecc71",
     on: "#0b0f17",
     icon: "fa-shuffle",
-    variants: [halved(LOOPType.SWAPPED)],
   },
   {
     id: "inverted",
@@ -75,7 +49,6 @@ export const LOOP_FAMILIES: readonly LoopFamilyInfo[] = [
     ink: "#eb7d00",
     on: "#0b0f17",
     icon: "fa-circle-half-stroke",
-    variants: [halved(LOOPType.INVERTED)],
   },
   {
     id: "rewound",
@@ -83,7 +56,6 @@ export const LOOP_FAMILIES: readonly LoopFamilyInfo[] = [
     ink: "#00bcd4",
     on: "#0b0f17",
     icon: "fa-backward",
-    variants: [halved(LOOPType.STRICT_REWOUND)],
   },
 ];
 
@@ -93,43 +65,34 @@ export function loopFamily(id: LoopFamily): LoopFamilyInfo {
   return BY_ID.get(id)!;
 }
 
-/** A quarter LOOP wears its own icon, so it never looks like a half one. */
-export function loopFamilyIcon(
-  id: LoopFamily,
-  variant: LoopVariant | null
-): string {
-  return id === "rotated" && variant?.period === Period.QUARTERED
-    ? "fa-arrows-spin"
-    : loopFamily(id).icon;
+/**
+ * The look of a recipe, and of the exact LOOP once the steps settle it. A
+ * LOOP that turns by quarters wears its own icon, so it never looks like a
+ * half one.
+ */
+export function recipeLook(
+  chosen: LoopRecipe,
+  form: LoopForm | null
+): LoopFamilyInfo {
+  const info = loopFamily(leadChange(chosen));
+  return info.id === "rotated" && form?.turn === 4
+    ? { ...info, icon: "fa-arrows-spin" }
+    : info;
 }
 
-/** Whether steps that start and end at these placements can repeat this way. */
-export type LoopSeedCheck = (
-  loopType: LOOPType,
-  placementPair: string,
-  period: Period
-) => boolean;
-
-/** The form this family takes for steps ending here, or null if it can't yet. */
-export function variantFor(
-  id: LoopFamily,
-  startPlacement: string,
-  endPlacement: string,
-  isSeedValid: LoopSeedCheck
-): LoopVariant | null {
-  return (
-    loopFamily(id).variants.find((variant) =>
-      isSeedValid(
-        variant.loopType,
-        `${startPlacement},${endPlacement}`,
-        variant.period
-      )
-    ) ?? null
-  );
-}
-
-/** How one row of the finished card differs from the row above it. */
-export type RowChange = "r90" | "r180" | "r270" | "mx" | "my" | "same";
+/**
+ * How one row of the finished card differs from the row above it: a turn, a
+ * mirror across one of the four lines, or nothing the eye sees move.
+ */
+export type RowChange =
+  | "r90"
+  | "r180"
+  | "r270"
+  | "mx"
+  | "my"
+  | "mnw"
+  | "mne"
+  | "same";
 
 /** Where both hands of one step begin and end. */
 export interface StepLocations {
@@ -151,40 +114,109 @@ const ANGLES: Readonly<Record<string, number>> = {
   ne: 315,
 };
 
-const MOVES: readonly { id: RowChange; map: (angle: number) => number }[] = [
+const TURNS: readonly { id: RowChange; map: (angle: number) => number }[] = [
   { id: "r90", map: (a) => a + 90 },
   { id: "r180", map: (a) => a + 180 },
   { id: "r270", map: (a) => a + 270 },
+];
+
+const MIRRORS: readonly { id: RowChange; map: (angle: number) => number }[] = [
   { id: "mx", map: (a) => 180 - a },
   { id: "my", map: (a) => 360 - a },
+  // Across the line from top left to bottom right: east lands on south.
+  { id: "mnw", map: (a) => 90 - a },
+  // Across the line from top right to bottom left: east lands on north.
+  { id: "mne", map: (a) => 270 - a },
 ];
 
 const normal = (angle: number) => ((angle % 360) + 360) % 360;
 
 /**
  * The move that carries the first step of a row onto the first step of the
- * next one, so the copies can fly the way the LOOP really works. Swapped,
- * Inverted and Rewound rows keep their shape on the page, so they say "same"
- * and redraw in place.
+ * next one, so the copies can fly the way the LOOP really works. Only the
+ * moves the LOOP makes are tried: a turn for a LOOP that turns, a mirror for
+ * one that reflects, and either for one that does both, since a turn and a
+ * mirror together are another mirror. When the hands trade, each hand's
+ * path is matched to the other's. Swapped, Inverted and Rewound alone keep
+ * the steps' shape on the page, so they say "same" and redraw in place.
  */
 export function rowChange(
-  family: LoopFamily,
+  chosen: LoopRecipe,
   from: StepLocations | null,
   to: StepLocations | null
 ): RowChange {
-  if (family !== "rotated" && family !== "reflected") return "same";
   if (!from || !to) return "same";
+  const turns = chosen.changes.includes("rotated");
+  const mirrors = chosen.changes.includes("reflected");
+  if (!turns && !mirrors) return "same";
+  const candidates = [...(turns ? TURNS : []), ...(mirrors ? MIRRORS : [])];
   const before = [from.leftStart, from.leftEnd, from.rightStart, from.rightEnd];
-  const after = [to.leftStart, to.leftEnd, to.rightStart, to.rightEnd];
-  for (const move of MOVES) {
-    const fits = before.every((location, index) => {
-      const a = ANGLES[location];
-      const b = ANGLES[after[index]!];
-      return a !== undefined && b !== undefined && normal(move.map(a)) === b;
-    });
-    if (fits) return move.id;
+  const direct = [to.leftStart, to.leftEnd, to.rightStart, to.rightEnd];
+  const traded = [to.rightStart, to.rightEnd, to.leftStart, to.leftEnd];
+  const matchings = chosen.changes.includes("swapped")
+    ? [direct, traded]
+    : [direct];
+  for (const after of matchings) {
+    for (const move of candidates) {
+      const fits = before.every((location, index) => {
+        const a = ANGLES[location];
+        const b = ANGLES[after[index]!];
+        return a !== undefined && b !== undefined && normal(move.map(a)) === b;
+      });
+      if (fits) return move.id;
+    }
   }
   return "same";
+}
+
+/** One step played backwards: each hand starts where it ended. */
+export function playedBackwards(
+  step: StepLocations | null
+): StepLocations | null {
+  return step
+    ? {
+        leftStart: step.leftEnd,
+        leftEnd: step.leftStart,
+        rightStart: step.rightEnd,
+        rightEnd: step.rightStart,
+      }
+    : null;
+}
+
+/**
+ * Which rows of the card are the row above them played backwards. Rewound
+ * alone and "Rewound + X" play every repeat backwards, and "Rewound, then X"
+ * does too, since X also repeats the backwards pair. "X, then Rewound"
+ * plays X's rows as they are, then the second half starts with the last row
+ * backwards; the rest of that half keeps the order of the row above it.
+ */
+export function rowsBackwards(chosen: LoopRecipe, rows: number): boolean[] {
+  const copies = Math.max(0, rows - 1);
+  const rewound = chosen.changes.includes("rewound");
+  return Array.from({ length: copies }, (_, copy) =>
+    !rewound ? false : chosen.rewound !== "last" || copy + 1 === rows / 2
+  );
+}
+
+/**
+ * How each row below the first differs from the row above it, given where
+ * the hands go in every step of every row. A backwards row starts where the
+ * row above ended, so it is matched against that row's last step played
+ * backwards, not its first.
+ */
+export function rowMoves(
+  chosen: LoopRecipe,
+  rows: readonly (readonly (StepLocations | null)[])[]
+): { changes: RowChange[]; backwards: boolean[] } {
+  const backwards = rowsBackwards(chosen, rows.length);
+  const changes = backwards.map((back, copy) => {
+    const above = rows[copy]!;
+    const from = back
+      ? playedBackwards(above.at(-1) ?? null)
+      : (above[0] ?? null);
+    return rowChange(chosen, from, rows[copy + 1]![0] ?? null);
+  });
+  return { changes, backwards };
 }
 
 /**
@@ -218,7 +250,25 @@ export function rowChangeTransform(change: RowChange): string {
       return "scaleX(-1)";
     case "my":
       return "scaleY(-1)";
+    case "mnw":
+      return `${DIAGONAL.mnw} scaleY(-1) ${DIAGONAL_BACK.mnw}`;
+    case "mne":
+      return `${DIAGONAL.mne} scaleY(-1) ${DIAGONAL_BACK.mne}`;
     default:
       return "none";
   }
+}
+
+// A mirror across a diagonal is a flip across a line laid at 45 degrees.
+const DIAGONAL = { mnw: "rotate(45deg)", mne: "rotate(-45deg)" } as const;
+const DIAGONAL_BACK = { mnw: "rotate(-45deg)", mne: "rotate(45deg)" } as const;
+
+/**
+ * Where a copy's turn starts. A diagonal mirror starts as the same flip at
+ * full height, so the copy folds across its line instead of tumbling.
+ */
+export function rowChangeStart(change: RowChange): string {
+  return change === "mnw" || change === "mne"
+    ? `${DIAGONAL[change]} scaleY(1) ${DIAGONAL_BACK[change]}`
+    : "none";
 }

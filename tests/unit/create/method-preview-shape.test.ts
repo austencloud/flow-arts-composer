@@ -1,10 +1,11 @@
 /**
  * The Create front door's Shape preview shows the corner of the page the
- * Shape Matrix opens on, then grows the chosen tile into its stage. Its
- * beats sit on the Matrix's own Surprise reveal and must fit in one turn.
+ * Shape Matrix opens on, then grows the chosen tile into its stage. Each
+ * turn redraws the corner on the Matrix grid's draw-in clock, and the beats
+ * around it must fit in Shape's turn.
  */
 import { describe, expect, it } from "vitest";
-import { METHOD_PREVIEW_TIMING } from "#lib/features/create/shared/state/method-preview-turns.svelte.js";
+import { methodPreviewTurnMs } from "#lib/features/create/shared/state/method-preview-turns.svelte.js";
 import {
   shapeCellRect,
   shapeLayout,
@@ -20,7 +21,7 @@ import {
   shapeCorner,
   type ShapePage,
 } from "#lib/features/create/shared/components/method-previews/method-preview-shape.js";
-import { SHAPE_MATRIX_REVEAL } from "@tka/shape-engine/app/services/shape-matrix-reveal.js";
+import { shapeMatrixRollDrawnAt } from "@tka/shape-engine/services/shape-matrix-draw-in.js";
 import {
   buildShapeMatrixAxis,
   flowerKey,
@@ -211,20 +212,32 @@ describe("Shape preview stage cover", () => {
 });
 
 describe("Shape preview beats", () => {
-  it("lands the tap as the Matrix lights the chosen crossing", () => {
-    const earliestTap =
-      SHAPE_PREVIEW_TIMING.fingerLeavesMs +
-      MIN_GLIDE_MS +
-      SCENE_TAP.considerMs +
-      SCENE_TAP.pressMs;
-    expect(earliestTap).toBe(SHAPE_MATRIX_REVEAL.chosen.at);
+  it("sets the finger off so its quickest tap lands as the crossing is drawn", () => {
+    expect(SHAPE_PREVIEW_TIMING.tapLeadMs).toBe(
+      MIN_GLIDE_MS + SCENE_TAP.considerMs + SCENE_TAP.pressMs
+    );
   });
 
-  it("finishes drawing with half a second of the turn to spare", () => {
-    const end =
-      SHAPE_MATRIX_REVEAL.chosen.at +
-      SHAPE_PREVIEW_TIMING.growDelayMs +
-      SHAPE_PREVIEW_TIMING.drawMs;
-    expect(end).toBeLessThanOrEqual(METHOD_PREVIEW_TIMING.turnMs - 500);
+  it("finishes drawing with half a second of the turn to spare, wherever the roll lands", () => {
+    const turnMs = methodPreviewTurnMs("shape-engine");
+    for (const [shape, width, height] of [
+      ["strip", 146, 48],
+      ["roomy", 308, 96],
+      ["roomy", 153, 96],
+      ["square", 144, 144],
+      ["square", 200, 200],
+    ] as const) {
+      const layout = shapeLayout(shape, width, height)!;
+      for (let row = 0; row < layout.rows; row++) {
+        for (let column = 0; column < layout.columns; column++) {
+          const end =
+            shapeMatrixRollDrawnAt(row, column) +
+            SHAPE_PREVIEW_TIMING.growDelayMs +
+            SHAPE_PREVIEW_TIMING.drawMs;
+          expect(end, `${shape} ${width}x${height} (${row}, ${column})`)
+            .toBeLessThanOrEqual(turnMs - 500);
+        }
+      }
+    }
   });
 });

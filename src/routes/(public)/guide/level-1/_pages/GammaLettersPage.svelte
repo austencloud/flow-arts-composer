@@ -301,8 +301,7 @@
       fs: 15,
       lh: 18,
       html:
-        "γ→γ motions can combine with any other γ→γ motion to create lots of words!<br>" +
-        "First let’s look at the compound letters (<em>Quarter-Opp</em>).",
+        "γ→γ motions can combine with any other γ→γ motion to create lots of words!<br>First come the compound letters (<em>Quarter-Opp</em>).",
     },
     {
       x: 0,

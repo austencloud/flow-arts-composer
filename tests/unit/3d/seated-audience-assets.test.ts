@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   SEATED_AUDIENCE_ANIMATION_URLS,
@@ -37,10 +39,16 @@ describe("seated audience assets", () => {
     }
   });
 
-  it("loads the verified seated animation from an immutable CDN path", () => {
+  it("loads the converted sitting clip from the app, never the raw Mixamo FBX", () => {
+    // Raw Mixamo files stopped being published on 2026-11-22. The clip is
+    // converted to glTF and shipped with the app's static files.
     expect(SEATED_AUDIENCE_ANIMATION_URLS).toEqual([
-      "https://assets.tkaflowarts.com/animations/v2026-07-23-r1/sitting-idle-b.fbx.bin",
+      "/animations/sitting-idle-b.glb",
     ]);
+    for (const url of SEATED_AUDIENCE_ANIMATION_URLS) {
+      expect(url).not.toMatch(/\.fbx/i);
+      expect(fs.existsSync(path.join("static", url))).toBe(true);
+    }
   });
 
   it("does not infer deployment from URL shape or hide registered characters", () => {

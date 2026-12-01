@@ -40,20 +40,21 @@ describe("Autumn legacy and worker adapter parity", () => {
     expect(assets).toContain("startAutumnEnvironmentRequest");
     expect(assets).toContain("loader.setMeshoptDecoder(MeshoptDecoder)");
     expect(assets).toContain("loader.setKTX2Loader(ktx2)");
-    expect(assets).toContain("/models/autumn/autumn-environment.glb");
-    expect(assets).toContain(
-      "/textures/autumn-floor/ground-detail-modulation.ktx2"
-    );
+    // One Blender-built clearing; nothing else is fetched beside it.
+    expect(assets).toContain("AUTUMN_CLEARING_URL");
+    expect(assets).not.toContain(".ktx2");
+    expect(assets).not.toContain("moon");
   });
 
   it("assembles every production Autumn subsystem in the shared world", () => {
     for (const owner of [
+      "createAutumnSun",
       "createAutumnSky",
-      "createAutumnStarfield",
-      "createAutumnStage",
-      "createAutumnLightingRig",
-      "createAutumnMaterialRuntime",
-      "createAutumnParticleLayers",
+      "createAutumnLightRig",
+      "createAutumnClearingMaterials",
+      "createAutumnFloor",
+      "createAutumnLanterns",
+      "createAutumnLife",
       "createAutumnWisps",
       "createAutumnMagicHabitats",
       "createAutumnPond",
@@ -63,5 +64,11 @@ describe("Autumn legacy and worker adapter parity", () => {
     }
     expect(worker).toContain("useViewerBaseLighting: false");
     expect(worker).toContain('environment: "autumn"');
+    // Both renderers grow the floor with the stage.
+    expect(svelte).toContain("world?.setStage(stageWidth, stageDepth, stageZOffset)");
+    expect(worker).toContain("world.setStage(");
+    // The worker lifts the clearing by the same frame offset the main
+    // renderer applies, so the floor meets the performers' soles.
+    expect(worker).toContain("getStageCoordinateFrame(");
   });
 });

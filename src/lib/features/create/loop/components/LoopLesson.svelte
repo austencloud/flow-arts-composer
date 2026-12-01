@@ -85,7 +85,7 @@
         partLength: part,
         steps,
         changes: loop.changes,
-        backwards: false,
+        backwards: loop.backwards,
         arriving: null,
       });
       if (!lesson.alive()) return;

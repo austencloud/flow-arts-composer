@@ -15,13 +15,13 @@
  * static/data/snapshots/ that ships with the site.
  */
 
-import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import { defineSecret } from "firebase-functions/params";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { gzip } from "zlib";
 import { promisify } from "util";
 import { getR2Client } from "./r2/r2-client";
+import { runAsV1 } from "./runtime/runAs";
 
 const gzipAsync = promisify(gzip);
 
@@ -97,12 +97,11 @@ async function buildSkinnySnapshot(): Promise<SkinnyRecord[]> {
   return records;
 }
 
-export const snapshotShortCodes = functions
-  .runWith({
-    timeoutSeconds: 540,
-    memory: "1GB",
-    secrets: [r2AccountId, r2AccessKeyId, r2SecretAccessKey, r2BucketName],
-  })
+export const snapshotShortCodes = runAsV1({
+  timeoutSeconds: 540,
+  memory: "1GB",
+  secrets: [r2AccountId, r2AccessKeyId, r2SecretAccessKey, r2BucketName],
+})
   .region("us-central1")
   .pubsub.schedule("every day 03:00")
   .timeZone("UTC")

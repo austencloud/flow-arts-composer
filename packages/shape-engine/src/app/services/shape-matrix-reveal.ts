@@ -63,11 +63,12 @@ export const SHAPE_MATRIX_REVEAL_HOLD_MS = DURATION.scene * 2;
 export const SHAPE_MATRIX_REVEAL_CHOSEN_CLASS = "reveal-chosen";
 
 export interface RevealAnimator {
+  /** Returns the animation, where the host has one to stop. */
   animate: (
     element: Element,
     keyframes: Keyframe[],
     options: KeyframeAnimationOptions
-  ) => void;
+  ) => { cancel: () => void } | void;
   reducedMotion: () => boolean;
   setTimeout: (fn: () => void, ms: number) => unknown;
 }
@@ -76,7 +77,7 @@ function defaultAnimator(): RevealAnimator {
   return {
     animate: (element, keyframes, options) => {
       if (typeof (element as HTMLElement).animate !== "function") return;
-      (element as HTMLElement).animate(keyframes, options);
+      return (element as HTMLElement).animate(keyframes, options);
     },
     reducedMotion: () =>
       typeof window !== "undefined" &&
@@ -133,29 +134,53 @@ export function runShapeMatrixGridReveal(
     { opacity: 1 },
   ]);
 
+  runShapeMatrixChosenBeat(host, animator);
+}
+
+/**
+ * The beat that names the choice: the chosen crossing pulses, and it and its
+ * two headers light and settle back. A grid that draws its roll on runs it
+ * alone, as soon as that crossing is drawn. The returned cancel ends it
+ * early, so a second roll leaves no old tile lit or pulsing.
+ */
+export function runShapeMatrixChosenBeat(
+  host: ParentNode,
+  animator: RevealAnimator = defaultAnimator(),
+  startAt: number = SHAPE_MATRIX_REVEAL.chosen.at
+): () => void {
+  if (animator.reducedMotion()) return () => {};
+
   const chosen = host.querySelector(".cell.sel");
-  if (!chosen) return;
+  if (!chosen) return () => {};
   const row = chosen.closest("tr");
   const rowHead = row?.querySelector(".rowhead") ?? null;
   const columnIndex = row
     ? [...row.querySelectorAll(".cell")].indexOf(chosen)
     : -1;
-  const colHead = columnIndex >= 0 ? (colHeads[columnIndex] ?? null) : null;
+  const colHead =
+    columnIndex >= 0
+      ? (host.querySelectorAll(".colhead")[columnIndex] ?? null)
+      : null;
 
   const targets = [chosen, rowHead, colHead].filter(
     (element): element is Element => element !== null
   );
+  let over = false;
+  const settle = () => {
+    for (const element of targets) {
+      element.classList.remove(SHAPE_MATRIX_REVEAL_CHOSEN_CLASS);
+    }
+  };
   animator.setTimeout(() => {
+    if (over) return;
     for (const element of targets) {
       element.classList.add(SHAPE_MATRIX_REVEAL_CHOSEN_CLASS);
     }
     animator.setTimeout(() => {
-      for (const element of targets) {
-        element.classList.remove(SHAPE_MATRIX_REVEAL_CHOSEN_CLASS);
-      }
+      if (!over) settle();
     }, SHAPE_MATRIX_REVEAL_HOLD_MS);
-  }, SHAPE_MATRIX_REVEAL.chosen.at);
-  animator.animate(
+  }, startAt);
+  const pulse = animator.animate(
     chosen,
     [
       { transform: "scale(1)" },
@@ -163,58 +188,77 @@ export function runShapeMatrixGridReveal(
       { transform: "scale(1)" },
     ],
     {
-      delay: SHAPE_MATRIX_REVEAL.chosen.at,
+      delay: startAt,
       duration: motionDuration(SHAPE_MATRIX_REVEAL.chosen.duration),
       easing: EASE_STANDARD,
     }
   );
+  return () => {
+    if (over) return;
+    over = true;
+    settle();
+    pulse?.cancel();
+  };
 }
 
 /**
  * Run the result half: the chosen relationship chip lands, then the hero
  * stage breathes in behind it. A compact layout runs the tile-to-hero morph
- * instead, so the caller decides whether the hero beat applies.
+ * instead, so the caller decides whether the hero beat applies. `shift` moves
+ * both beats along with a grid that names its crossing later than the
+ * schedule's own chosen beat. The returned cancel ends both, so a second roll
+ * leaves no old chip waiting to pulse.
  */
 export function runShapeMatrixDetailReveal(
   host: ParentNode,
-  options: { hero?: boolean } = {},
+  options: { hero?: boolean; shift?: number } = {},
   animator: RevealAnimator = defaultAnimator()
-): void {
-  if (animator.reducedMotion()) return;
+): () => void {
+  if (animator.reducedMotion()) return () => {};
+  const shift = options.shift ?? 0;
+  const beats: Array<ReturnType<RevealAnimator["animate"]>> = [];
+  const cancel = () => {
+    for (const beat of beats) beat?.cancel();
+  };
 
   const chip = host.querySelector(
     'button.relationship-choice[aria-pressed="true"]'
   );
   if (chip) {
-    animator.animate(
-      chip,
-      [
-        { transform: "scale(1)" },
-        { transform: "scale(1.08)", offset: 0.4 },
-        { transform: "scale(1)" },
-      ],
-      {
-        delay: SHAPE_MATRIX_REVEAL.relationship.at,
-        duration: motionDuration(SHAPE_MATRIX_REVEAL.relationship.duration),
-        easing: EASE_STANDARD,
-      }
+    beats.push(
+      animator.animate(
+        chip,
+        [
+          { transform: "scale(1)" },
+          { transform: "scale(1.08)", offset: 0.4 },
+          { transform: "scale(1)" },
+        ],
+        {
+          delay: SHAPE_MATRIX_REVEAL.relationship.at + shift,
+          duration: motionDuration(SHAPE_MATRIX_REVEAL.relationship.duration),
+          easing: EASE_STANDARD,
+        }
+      )
     );
   }
 
-  if (options.hero === false) return;
+  if (options.hero === false) return cancel;
   const hero = host.querySelector(".hero-frame");
-  if (!hero) return;
-  animator.animate(
-    hero,
-    [
-      { opacity: 0.35, transform: "scale(0.965)" },
-      { opacity: 1, transform: "scale(1)" },
-    ],
-    {
-      delay: SHAPE_MATRIX_REVEAL.hero.at,
-      duration: motionDuration(SHAPE_MATRIX_REVEAL.hero.duration),
-      easing: EASE_STANDARD,
-      fill: "backwards",
-    }
+  if (!hero) return cancel;
+  beats.push(
+    animator.animate(
+      hero,
+      [
+        { opacity: 0.35, transform: "scale(0.965)" },
+        { opacity: 1, transform: "scale(1)" },
+      ],
+      {
+        delay: SHAPE_MATRIX_REVEAL.hero.at + shift,
+        duration: motionDuration(SHAPE_MATRIX_REVEAL.hero.duration),
+        easing: EASE_STANDARD,
+        fill: "backwards",
+      }
+    )
   );
+  return cancel;
 }

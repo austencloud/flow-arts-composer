@@ -217,6 +217,13 @@
            (SequenceShowcase "card"). -->
       {@const scard = item.card}
       {@const sseq = groupSequence(scard.sequenceItems ?? scard.items)}
+      {@const cardCaption =
+        !!scard.caption &&
+        !scard.figureTitle &&
+        (item.text.length === 0 || !!item.keepCaption)}
+      {@const cardPool = item.holdPool ? undefined : scard.pool?.entries}
+      {@const hasWords =
+        item.text.length > 0 || cardCaption || (cardPool?.length ?? 0) > 1}
       {#snippet cardWords()}
         {#each item.text as tb, m (m)}
           {#if tb.kind === "heading"}
@@ -233,16 +240,23 @@
                  wrapped by hand for the sheet: their line breaks are meant
                  (2026-11-11, the approved Prospin and Antispin wording). -->
             <p class="flow-p showcase-p">
-              {@html tb.html.replace(/\s{2,}/g, " ")}
+              {@html scard.sheetWords
+                ? flowProse(tb.html)
+                : tb.html.replace(/\s{2,}/g, " ")}
             </p>
           {:else if tb.kind === "glyphImage"}
             <img class="flow-glyph showcase-glyph" src={tb.src} alt={tb.alt} />
           {/if}
         {/each}
+        <!-- The card's own label ("DJ: Disco Jam"), when no words above
+             already carry it. -->
+        {#if cardCaption}
+          <p class="flow-caption showcase-caption">{scard.caption}</p>
+        {/if}
       {/snippet}
       <div
         class="flow-showcase figure"
-        class:stacked={!(room?.cardBeside && item.text.length)}
+        class:stacked={!(room?.cardBeside && hasWords)}
       >
         <SequenceShowcase
           sequence={sseq}
@@ -251,9 +265,10 @@
           loop={scard.loop}
           render={scard.render}
           variant="card"
-          cardBeside={!!room?.cardBeside && item.text.length > 0}
+          cardBeside={!!room?.cardBeside && hasWords}
+          pool={cardPool}
           {picTheme}
-          text={item.text.length ? cardWords : undefined}
+          text={item.text.length || cardCaption ? cardWords : undefined}
           cues={scard.cues ?? null}
           thumbRingOn={extra?.thumbRingOn}
           turns={extra?.turns ?? null}

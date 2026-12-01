@@ -1,5 +1,8 @@
 import { Scene } from "three";
-import { createLoadedRainbowEnvironmentWorld } from "../../environments/worlds/rainbow/rainbow-environment-world";
+import {
+  createLoadedRainbowEnvironmentWorld,
+  type PrideQualityTier,
+} from "../../environments/worlds/rainbow/rainbow-environment-world";
 import {
   getCanonicalPerformerStageBounds,
   getPerformerStageBounds,
@@ -12,12 +15,24 @@ import type {
   WorkerWorldContext,
 } from "./worker-environment-world";
 
+/**
+ * The worker's quality tier decides whether the renderer draws shadows at all;
+ * the lakeside follows it, so the low tier also swaps the real mirror for the
+ * mirrored copies.
+ */
+function tierFor(context: WorkerWorldContext): PrideQualityTier {
+  return context.renderer.shadowMap.enabled ? "high" : "low";
+}
+
 export async function createRainbowPrototypeWorld(
   context: WorkerWorldContext
 ): Promise<WorkerEnvironmentWorld> {
   const scene = new Scene();
+  let tier = tierFor(context);
   const environment = await createLoadedRainbowEnvironmentWorld({
     groundY: context.performers[0]?.groundY ?? -1.5,
+    qualityTier: tier,
+    reflectionResolution: tier === "high" ? 512 : 256,
     motionScale: context.reducedMotion ? 0 : 1,
     onProgress: (fraction) => context.reportProgress("assets", fraction),
   });
@@ -41,8 +56,15 @@ export async function createRainbowPrototypeWorld(
   return {
     environment: "rainbow",
     scene,
+    // The lakeside lights its performers with its own lamps.
+    useViewerBaseLighting: false,
     setPerformers,
     update(deltaSeconds, elapsedSeconds) {
+      const nextTier = tierFor(context);
+      if (nextTier !== tier) {
+        tier = nextTier;
+        environment.setQualityTier(tier);
+      }
       environment.update(deltaSeconds, elapsedSeconds, context.camera);
     },
     dispose() {

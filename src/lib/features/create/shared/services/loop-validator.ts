@@ -5,6 +5,7 @@
  * for a given placement pair based on placement symmetry rules.
  */
 
+import type { LOOPSpec } from "@tka/sequence-engine/loop";
 import type { GridPlacement } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
 import {
   LOOPType,
@@ -24,6 +25,10 @@ export interface LOOPOption {
   description: string;
   /** Icon class (FontAwesome) */
   icon: string;
+  /** What applying it will run. Absent when the placements are unknown. */
+  spec?: LOOPSpec;
+  /** Where the seed starts; part of the name for some LOOPs. */
+  startPlacement?: GridPlacement;
 }
 
 /**
@@ -37,9 +42,12 @@ export interface LOOPValidationResult {
 }
 import {
   isLegacyLOOPSeedValid,
-  LOOPType as EngineLOOPType,
   Period as EnginePeriod,
 } from "@tka/sequence-engine/loop";
+import {
+  extensionLoopSpec,
+  toEngineLOOPType,
+} from "#lib/shared/create/services/loop-name.js";
 
 /**
  * LOOP options with icons and descriptions for UI display.
@@ -163,7 +171,11 @@ export class LOOPValidator {
       };
 
       if (this.isLOOPValidForPlacementPair(loopType, placementPair, period)) {
-        available.push(option);
+        available.push({
+          ...option,
+          spec: extensionLoopSpec(loopType, period),
+          startPlacement,
+        });
       } else {
         unavailable.push(option);
       }
@@ -214,9 +226,3 @@ export class LOOPValidator {
 // DIRECT SINGLETON EXPORT
 // ============================================================================
 export const loopValidator = new LOOPValidator();
-
-function toEngineLOOPType(loopType: LOOPType): EngineLOOPType {
-  return loopType === LOOPType.STRICT_REWOUND
-    ? EngineLOOPType.REWOUND
-    : (loopType as unknown as EngineLOOPType);
-}

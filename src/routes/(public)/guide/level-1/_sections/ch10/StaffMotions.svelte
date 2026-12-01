@@ -10,7 +10,7 @@
 
   <h3>Prospin</h3>
   <p>
-    The prop rotates the same direction as the handpath. A 90 degree isolation is our base unit of a prospin.
+    The prop rotates the same direction as the handpath. A 90 degree isolation is the base unit of a prospin.
   </p>
   <p>
     In a base isolation, the thumb orientation remains the same for the entire motion.
@@ -18,7 +18,7 @@
 
   <h3>Antispin</h3>
   <p>
-    The prop rotates in the opposite direction of the handpath. A 90 degree antispin is our base unit of antispin.
+    The prop rotates in the opposite direction of the handpath. A 90 degree antispin is the base unit of antispin.
   </p>
   <p>
     In an antispin, the ends swap orientation. It moves from thumb in to thumb out.

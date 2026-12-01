@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { LOOPType } from "#lib/shared/foundation/domain/models/generation/circular-models.js";
+import {
+  LOOPType,
+  Period,
+} from "#lib/shared/foundation/domain/models/generation/circular-models.js";
 import {
   spellLoopNotAppliedText,
   spellRelaxedText,
@@ -20,9 +23,12 @@ describe("spell notices", () => {
     }
   });
 
-  it("names the picked LOOP in its card's own words", () => {
-    const text = spellLoopNotAppliedText(LOOPType.ROTATED);
-    expect(text).toContain("Rotated");
+  it("names the LOOP Extend tried to run", () => {
+    const text = spellLoopNotAppliedText(
+      LOOPType.ROTATED_SWAPPED,
+      Period.QUARTERED
+    );
+    expect(text).toMatch(/¼\sRotated \+ ¼\sSwapped/);
     expect(text).not.toContain("{name}");
   });
 });

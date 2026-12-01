@@ -971,6 +971,7 @@
           hideTkaGlyph={tunnelVisualActive || !!studioFrame?.labelsPainted}
           hideStepNumbers={tunnelVisualActive || !!studioFrame?.labelsPainted}
           hideElementalGlyph={!!studioFrame?.labelsPainted}
+          ledLookScale={studioFrame?.ledLookScale}
           hidePathLines={tunnelVisualActive}
           boldPathLines
           tapToToggle={side === "left" && !inStudio}

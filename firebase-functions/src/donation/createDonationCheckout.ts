@@ -1,8 +1,9 @@
 import * as functions from "firebase-functions";
 import Stripe from "stripe";
-import { defineString } from "firebase-functions/params";
+import { defineSecret, defineString } from "firebase-functions/params";
+import { runAsV1 } from "../runtime/runAs";
 
-const stripeSecretKey = defineString("STRIPE_SECRET_KEY");
+const stripeSecretKey = defineSecret("STRIPE_SECRET_KEY");
 const appBaseUrl = defineString("APP_BASE_URL", { default: "https://tkaflowarts.com" });
 
 interface DonationRequest {
@@ -40,7 +41,7 @@ const ALLOWED_RETURN_ORIGINS = new Set([
  * params) but builds the line item from a dynamic amount instead of a catalog
  * price, and returns to /support on success/cancel.
  */
-export const createDonationCheckout = functions.https.onCall(
+export const createDonationCheckout = runAsV1({ secrets: [stripeSecretKey] }).https.onCall(
   async (data: DonationRequest): Promise<DonationResponse> => {
     const amountCents = Math.round(Number(data?.amountCents));
 

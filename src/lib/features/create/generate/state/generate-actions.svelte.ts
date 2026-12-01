@@ -35,7 +35,7 @@ import * as spellServiceLoaderModule from "#lib/features/create/spell/services/s
 import type { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
 import { sequenceExtender } from "#lib/features/create/shared/services/sequence-extender.js";
 import { t } from "#lib/shared/i18n/i18n.svelte.js";
-import { loopTypeLabel } from "#lib/features/create/generate/components/loop-component-presentation.js";
+import { generateLoopName } from "#lib/shared/create/services/loop-name.js";
 import {
   LOOP_TYPE_LABELS,
   LOOPType,
@@ -113,14 +113,14 @@ export function spellRelaxedText(relaxed: SpellRelaxation): string {
   return t(SPELL_RELAXED_KEY[relaxed]);
 }
 
-/** One LOOP-not-applied notice, named after the LOOP the person picked. */
-export function spellLoopNotAppliedText(loopType: LOOPType): string {
+/** One LOOP-not-applied notice, named after the LOOP Extend tried to run. */
+export function spellLoopNotAppliedText(
+  loopType: LOOPType,
+  period: Period
+): string {
   return LOOP_TYPE_LABELS[loopType]
     ? t("generator_spell_loop_not_applied_named", {
-        // FLIPPED is the saved alias of Reflected on the horizontal line.
-        name: loopTypeLabel(
-          loopType === LOOPType.FLIPPED ? LOOPType.MIRRORED : loopType
-        ),
+        name: generateLoopName(loopType, period, undefined, true),
       })
     : t("generator_spell_loop_not_applied");
 }
@@ -567,7 +567,7 @@ export function createGenerationActionsState(
       if (relaxedNotice) {
         toast.info(relaxedNotice, SPELL_NOTICE_MS);
       } else if (isLoop && !loopApplied) {
-        toast.info(spellLoopNotAppliedText(loopType), SPELL_NOTICE_MS);
+        toast.info(spellLoopNotAppliedText(loopType, period), SPELL_NOTICE_MS);
       }
 
       // Attach spell metadata so the UI can highlight bridge letters and

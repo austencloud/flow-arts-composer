@@ -449,8 +449,7 @@
       fs: 16,
       lh: 19.2,
       html:
-        "Using these, we can derive six combinations, named below.<br>" +
-        "We’ll explore each one individually:",
+        "From these come six combinations, named below<br>and explored one at a time:",
     },
     // Combination descriptions (centred within their cells via x offset).
     {

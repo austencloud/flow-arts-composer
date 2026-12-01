@@ -29,7 +29,7 @@ describe("combinationScreens", () => {
       kind: "breakdown",
       label: "Break it down",
       intro:
-        'To understand <span class="cross">Cross</span><span class="shift">-Shifts</span>, let’s break one down into parts:',
+        "Here is one broken down into parts:",
       caption: "start → halfway → end = combined",
       after:
         "Note the halfway point. One hand is in the center point and one is on a diagonal hand point.<br>By pausing at this halfway point, it ensures that the dash moves at the correct speed.",

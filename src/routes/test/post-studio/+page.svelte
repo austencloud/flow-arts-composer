@@ -36,7 +36,7 @@
   import { textAlignmentFixture } from "./text-alignment-fixture";
   import { groupMoveFixture } from "./group-move-fixture";
   import { transitionsFixture } from "./transitions-fixture";
-  import { splitFixture } from "./split-fixture";
+  import { castSplitFixture, splitFixture } from "./split-fixture";
   import { liftFixture } from "./lift-fixture";
   import { namePairFixture } from "./name-pair-fixture";
   import { cardEndingFixture } from "./card-ending-fixture";
@@ -111,6 +111,8 @@
     const isolatedTransitions = fixture === "transitions";
     // An animation clip whose hands split apart at 2 s and rejoin at 6 s.
     const isolatedSplit = fixture === "split";
+    // A tunnel whose people, then their hands, come apart; `&people=4` for more.
+    const isolatedCastSplit = fixture === "cast-split";
     // An animation clip on a Reel's bottom half, lifted from 1 s to 8.3 s.
     const isolatedLift = fixture === "lift";
     // The woods takes with a titles name pair that parks and lights letters.
@@ -162,6 +164,7 @@
         isolatedGroupMove ||
         isolatedTransitions ||
         isolatedSplit ||
+        isolatedCastSplit ||
         isolatedLift ||
         isolatedAutoFrame ||
         namePair ||
@@ -194,7 +197,7 @@
                 ? "post-transitions-fixture"
                 : isolatedLift
                   ? "post-lift-fixture"
-                  : isolatedSplit
+                  : isolatedSplit || isolatedCastSplit
                     ? "post-split-fixture"
                     : namePair
                       ? "post-name-pair-fixture"
@@ -237,6 +240,11 @@
       if (isolatedTransitions)
         initialProject = transitionsFixture(editorSequenceId);
       if (isolatedSplit) initialProject = splitFixture(editorSequenceId);
+      if (isolatedCastSplit)
+        initialProject = castSplitFixture(
+          editorSequenceId,
+          Number(new URL(window.location.href).searchParams.get("people")) || 2
+        );
       if (isolatedLift) initialProject = liftFixture(editorSequenceId);
       if (mapping && !initialProject) initialProject = mappingFixture();
       if (namePair) initialProject = namePairFixture(editorSequenceId);

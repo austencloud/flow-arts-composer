@@ -8,6 +8,7 @@
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import { AGENT_SESSION_CONFIG } from "./types";
+import { runAsV1 } from "../runtime/runAs";
 
 const db = admin.firestore();
 
@@ -35,7 +36,7 @@ function getAuthenticatedUserId(context: functions.https.CallableContext): strin
  * Runs hourly to remove sessions that haven't had activity in the past hour.
  * Also releases any claims held by those sessions.
  */
-export const cleanupStaleAgentSessions = functions.pubsub
+export const cleanupStaleAgentSessions = runAsV1().pubsub
   .schedule("every 1 hours")
   .onRun(async () => {
     const cutoffTime = admin.firestore.Timestamp.fromMillis(
@@ -148,7 +149,7 @@ export const cleanupStaleAgentSessions = functions.pubsub
  * Callable function for agents to register their session on startup.
  * Returns the session ID to use for subsequent operations.
  */
-export const registerAgentSession = functions.https.onCall(
+export const registerAgentSession = runAsV1().https.onCall(
   async (data, context) => {
     const userId = getAuthenticatedUserId(context);
     if (!userId) {
@@ -218,7 +219,7 @@ export const registerAgentSession = functions.https.onCall(
  *
  * Called periodically by agents to keep their session alive.
  */
-export const heartbeatAgentSession = functions.https.onCall(
+export const heartbeatAgentSession = runAsV1().https.onCall(
   async (data, context) => {
     const userId = getAuthenticatedUserId(context);
     if (!userId) {

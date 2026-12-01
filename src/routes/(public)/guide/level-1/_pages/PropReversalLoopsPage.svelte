@@ -268,9 +268,7 @@
       fs: 15,
       lh: 18,
       html:
-        'In this example of BΔMX, the <strong class="cR">right</strong> hand stops on steps 2 and 4 before resuming its ' +
-        "motion around the center point. Even when there is a step with no motion in<br>" +
-        'between, we can still mark the reversal with an “<strong class="cR">R</strong>” to indicate the prop reversal.',
+        'In this example of BΔMX, the <strong class="cR">right</strong> hand stops on steps 2 and 4 before resuming its motion around the center point. Even when there is a step with no motion in<br>between, an “<strong class="cR">R</strong>” still marks the prop reversal.',
     },
   ]);
 

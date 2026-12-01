@@ -19,6 +19,7 @@ import {
   getGeneratorCardSpan,
   getGeneratorPanelCards,
 } from "#lib/shared/create/domain/card-registry.js";
+import { spellSettingsConstrain } from "#lib/features/create/generate/state/spell-constraint-relaxation.js";
 
 /**
  * Derive minimum sequence length for a LOOP configuration via the engine's
@@ -271,6 +272,7 @@ export function buildCardDescriptors(
         inversionMode: config.inversionMode,
         reflectionAxis: config.reflectionAxis,
         handRelationship: config.handRelationship,
+        closedByExtend: hasWord && !spellSettingsConstrain(config),
         onLOOPTypeChange: handlers.handleLOOPTypeChange,
         cardIndex: cardIndex++,
       },

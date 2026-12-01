@@ -38,6 +38,24 @@ export const DEFAULT_MANDALA_OVERLAY_CONFIG: MandalaOverlayConfig = {
  */
 export const MANDALA_GUIDE_FLOOR_OPACITY = 0.55;
 
+/**
+ * The visible stretch of one hand's guide, as fractions of each path's length:
+ * `{ from: 0, to: 1 }` is the whole path. A redraw unwinds a path by moving
+ * `from` up to `to`, and draws one in by moving `to` from 0 to 1. `emphasis`
+ * (0..1) thickens and brightens the line a little; 0 is the normal guide.
+ */
+export interface MandalaHandReveal {
+	from: number;
+	to: number;
+	emphasis?: number;
+}
+
+/** Per-hand guide spans. A hand left out is painted whole, as always. */
+export interface MandalaHandRevealMap {
+	left?: MandalaHandReveal;
+	right?: MandalaHandReveal;
+}
+
 /** Parameters passed to MandalaOverlayCanvas.renderFrame() each frame */
 export interface MandalaOverlayRenderParams {
 	/** Pre-computed Path2D objects with lengths and colors */
@@ -58,4 +76,10 @@ export interface MandalaOverlayRenderParams {
 	 * grid, between two layouts while one slides. Absent or null for one grid.
 	 */
 	handOffsets?: MandalaHandOffsets | null;
+	/**
+	 * Guide mode only: each hand's visible span while a host redraws a path.
+	 * While supplied, a path change repaints in place instead of crossfading
+	 * the whole canvas. Absent or null paints every path whole.
+	 */
+	handReveal?: MandalaHandRevealMap | null;
 }

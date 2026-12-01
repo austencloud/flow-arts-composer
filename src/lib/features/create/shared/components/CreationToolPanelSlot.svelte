@@ -353,11 +353,8 @@
 </script>
 
 <!-- Construct's start and step pickers. The LOOP tab shows the same ones under
-     its LOOP bar and can narrow the steps to the ones that close a LOOP. -->
-{#snippet constructTools(
-  filterPredicate?: (option: PictographData) => boolean,
-  suppressStartHeading = false
-)}
+     its LOOP bar, which says what the start heading would. -->
+{#snippet constructTools(suppressStartHeading = false)}
   {#if isPickerStateLoading}
     <div class="picker-loading">
       <ProgressRing percent={-1} size={32} strokeWidth={3} />
@@ -383,7 +380,6 @@
       onToggleContinuous={(value) =>
         constructTabState.setContinuousOnly(value)}
       onStartPlacementSubmitted={handleStartPlacementSubmitted}
-      {filterPredicate}
       {suppressStartHeading}
     />
   {/if}

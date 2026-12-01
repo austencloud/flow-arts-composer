@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import type { UserRecord } from "firebase-admin/auth";
+import { runAsV1 } from "./runtime/runAs";
 
 const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -27,7 +28,7 @@ export function isStaleAnonymousAccount(
  * Daily sweep: delete anonymous accounts idle > 30 days with no linked
  * credential, cascading their /users/{uid} subtree. Logged, not silent.
  */
-export const cleanupStaleAnonymousAccounts = functions.pubsub
+export const cleanupStaleAnonymousAccounts = runAsV1().pubsub
   .schedule("every 24 hours")
   .timeZone("UTC")
   .onRun(async () => {

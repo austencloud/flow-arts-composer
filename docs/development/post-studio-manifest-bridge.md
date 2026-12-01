@@ -36,6 +36,30 @@ node scripts/post-project.mjs item --item ITEM_ID --patch '{"split":null}'
 
 Times are seconds on the clip's own clock, from its first frame. `openSeconds` is how long the opening move takes. `closeAt` is optional (without it the hands stay apart to the end), and `closeSeconds` defaults to `openSeconds`. `style` is `glide`, `spring`, `peel` or `echo` (the default). `spread` (0 to 0.5, how far each canvas moves out, as a share of the frame width), `scale` (0.2 to 1.5, each canvas's size at rest) and `flash` (0 to 3, the brightness on the hit; glide has none) are optional. A `closeAt` before `openAt` is moved up to it. Only animation clips take a split, and a clip that shows one hand (`part.hand`) ignores it. The Split hands panel on the clip sets the same fields. To see one, open the harness at `/test/post-studio?fixture=split`.
 
+### Split by performer
+
+A tunnel clip, one with `followers`, can part into its people instead of its hands, and each person into their own two hands. Add `by` to the split:
+
+```powershell
+node scripts/post-project.mjs item --item ITEM_ID --patch '{"split":{"openAt":10.16,"openSeconds":0.94,"closeAt":31.9,"by":"performer","three":true,"hands":[{"performer":0,"openAt":17.7,"openSeconds":0.94,"closeAt":30},{"performer":1,"openAt":17.7,"openSeconds":0.94,"closeAt":30}]}}'
+```
+
+The outer times, `style`, `flash` and `three` are the people's own move, with the same meaning as above. With `three` the tunnel stays in the middle, the people come out either side of it, and their hands come out in one row under them; the row moves up when the first hands come out and down when the last go home. Without `three` the tunnel gives way to its people, and each person to their hands.
+
+`hands` lists the performers whose canvas parts, each with its own times: `performer` 0 is the front one, 1 the first follower. Give everyone the same times, as the panel does when a second person's hands are turned on: one person's hands out beside another still whole looks lopsided (Austen, 2026-11-25). A performer's hands never part before the people do. `closeAt` is optional: without it, or when it would land later than the people do, they land with the people. `handLook` is how everyone's hands are laid out, every field optional: `stay` (whether the person stays while their hands are out; by default they stay when the tunnel does), `scale`, `spread`, and `drop` (0 to 1, how far under the people the hands sit, as a share of the frame width). Sizes and places that are not set are fitted to the clip's box so that no two rings touch, smaller where the box is short.
+
+A split by performer is refused on a clip with one performer or one that draws a single performer (`part.performer`), and so is a `hands` entry for somebody who is not in the clip. The harness shows one at `/test/post-studio?fixture=cast-split`; add `&people=4` for a bigger cast. Each canvas on screen is an animator of its own, seven for two people with all hands out.
+
+### See-through ground
+
+`ground` is `"clear"` on an animation clip to draw nothing behind it, so the clips under it show around its grid and props and animation clips can overlap. `null` puts the panel back:
+
+```powershell
+node scripts/post-project.mjs item --item ITEM_ID --patch '{"ground":"clear"}'
+```
+
+The clip's Appearance panel sets it under Display. A clip on the 3D stage ignores it.
+
 ### Lifted panel
 
 An animation clip can lift its panel: the canvas rises and shrinks inside the clip's box, the step number moves to the box's top-left corner and the progress strip to its top edge. Set `panelLift` with an `item` patch; `null` removes it:

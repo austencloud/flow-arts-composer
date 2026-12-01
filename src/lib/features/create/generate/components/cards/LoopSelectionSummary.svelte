@@ -5,7 +5,11 @@
   import LoopBlockTimeline from "#lib/shared/components/LoopBlockTimeline.svelte";
   import type { RhythmGate } from "#lib/shared/create/services/loop-rhythm-gating.js";
   import { blockSignatures } from "#lib/shared/create/services/loop-block-signatures.js";
-  import { flyFade, motionDuration } from "#lib/shared/transitions/motion.js";
+  import {
+    flyFade,
+    growFade,
+    motionDuration,
+  } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
 
   interface Props {
@@ -16,6 +20,8 @@
     selectionCount: number;
     rhythmGate: RhythmGate | null;
     buttonText: string;
+    /** Never shown; keeps room on the button for the longest name. */
+    longestButtonText: string;
     onConfirm: () => void;
   }
 
@@ -64,7 +70,14 @@
   {/if}
 
   <div class="explanation-section">
-    <p class="explanation-text">{props.explanationText}</p>
+    {#if props.explanationText}
+      <p
+        class="explanation-text"
+        transition:growFade={{ duration: DURATION.normal }}
+      >
+        {props.explanationText}
+      </p>
+    {/if}
     {#if !props.isImplemented && props.selectionCount > 0}
       <div class="coming-soon-badge">
         {t("create_deep_loop_no_match_hint")}
@@ -99,7 +112,9 @@
     onclick={props.onConfirm}
     disabled={applyDisabled}
   >
-    {props.buttonText}
+    <span class="apply-sizer" aria-hidden="true">{props.longestButtonText}</span
+    >
+    <span class="apply-text">{props.buttonText}</span>
   </button>
 </div>
 
@@ -116,6 +131,10 @@
     flex-shrink: 0;
     flex-direction: column;
     gap: 8px;
+  }
+
+  .explanation-section:empty {
+    display: none;
   }
 
   .explanation-text {
@@ -181,6 +200,8 @@
   }
 
   .apply-button {
+    display: grid;
+    align-items: center;
     width: 100%;
     min-height: var(--min-touch-target);
     flex-shrink: 0;
@@ -193,11 +214,27 @@
     font-size: var(--font-size-base, 16px);
     font-weight: 700;
     letter-spacing: 0.5px;
+    line-height: 1.25;
     text-transform: uppercase;
+    text-wrap: balance;
     transition:
       background var(--duration-normal) var(--ease-standard),
       transform var(--duration-normal) var(--ease-standard),
       opacity var(--duration-normal) var(--ease-standard);
+  }
+
+  .apply-button:lang(ar) {
+    letter-spacing: 0;
+  }
+
+  .apply-sizer,
+  .apply-text {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .apply-sizer {
+    visibility: hidden;
   }
 
   .apply-button:hover:not(:disabled) {
@@ -209,6 +246,15 @@
   .apply-button.disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  /* A four-part name takes two lines here, so the type steps down. */
+  @media (max-width: 600px) {
+    .apply-button {
+      padding: 8px 10px;
+      font-size: var(--font-size-sm);
+      letter-spacing: 0;
+    }
   }
 
   @media (max-width: 768px) {

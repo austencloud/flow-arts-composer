@@ -54,6 +54,7 @@ import type {
 } from "../domain/types/tip-effect-types";
 import type { EffectRendererLike } from "./effects/effect-renderer";
 import type { MandalaOverlayCanvas } from "#lib/shared/mandala/services/mandala-overlay-canvas.js";
+import type { MandalaHandRevealMap } from "#lib/shared/mandala/domain/mandala-overlay-types.js";
 import type { TunnelPropColorPair } from "#lib/shared/sequence-viewer/tunnel/tunnel-prop-colors.js";
 import type { RenderActivityGate } from "#lib/shared/render-gating/render-activity-gate.js";
 import type {
@@ -201,6 +202,8 @@ export interface RenderFrameParams {
    * deterministic trail capture and effect timing regardless of real-time
    * rendering performance. When provided, replaces performance.now(). */
   virtualTime?: number;
+  /** CSS pixels of this canvas per pixel of the look the LED glow was judged at. Unset leaves the glow as the app draws it. */
+  ledLookScale?: number;
   /**
    * True while a prop-type hot-swap's texture reload is still in flight
    * (PropTypeManager.trailsSuppressedUntilTextureLoad). Combined with the
@@ -236,6 +239,13 @@ export interface RenderFrameParams {
    */
   poseGlide?: boolean;
   /**
+   * Which hands that glide holds this frame. A both-hands glide (a transform)
+   * names both; a per-hand glide (a Fuse redraw) names only the hands it
+   * moves, so the other hand's trail keeps capturing. Absent: `poseGlide`
+   * stands for both hands.
+   */
+  poseGlideHands?: { left: boolean; right: boolean };
+  /**
    * Pure pose source for the sequence being played, with this frame's grid
    * join applied. The render loop fills slow frames with poses sampled from
    * it. Absent when the engine's orchestrator has no sequence.
@@ -254,6 +264,8 @@ export interface RenderFrameParams {
   mandalaSteps?: readonly StepLike[] | null;
   /** Path-shape policy shared with live trail interpolation. */
   mandalaPathOptions?: MandalaPathOptions;
+  /** Each hand's visible guide span while a host redraws a path. */
+  mandalaHandReveal?: MandalaHandRevealMap | null;
   /** Hand identity shared by props and guides; independent of effect styling. */
   primaryPropColors?: { left: string; right: string } | null;
 }

@@ -49,6 +49,8 @@ WHAT THE PARENT (AnimatorCanvas) OWNS:
   import type { TipEffectMap } from "../domain/types/tip-effect-types";
   import type { AnimationVisibilityStateManager } from "../state/animation-visibility-state.svelte";
   import CanvasSurface from "./CanvasSurface.svelte";
+  import type { PoseGlideHands } from "../services/pose-glide";
+  import type { MandalaHandRevealMap } from "#lib/shared/mandala/domain/mandala-overlay-types.js";
   import type { ViewerCustomColorPair } from "#lib/shared/sequence-viewer/domain/viewer-custom-colors.js";
   import { untrack } from "svelte";
   import type { FanAppearance } from "#lib/shared/pictograph/prop/domain/fan-appearance.js";
@@ -63,6 +65,8 @@ WHAT THE PARENT (AnimatorCanvas) OWNS:
     letter = null,
     stepData = null,
     sequenceData = null,
+    transitionHands = null,
+    mandalaHandReveal = null,
     currentStep = 0,
     isPlaying = false,
     fireConfig = undefined,
@@ -99,6 +103,11 @@ WHAT THE PARENT (AnimatorCanvas) OWNS:
     letter?: Letter | null;
     stepData?: StartPlacementData | StepData | null;
     sequenceData?: SequenceData | null;
+    /** Per-hand glide for the next sequence change; each solo moves its own
+     *  hand. See AnimationEngineProps.transitionHands. */
+    transitionHands?: PoseGlideHands | null;
+    /** Each hand's visible guide span while the host redraws a path. */
+    mandalaHandReveal?: MandalaHandRevealMap | null;
     currentStep?: number;
     isPlaying?: boolean;
     fireConfig?: Partial<FireOverlayConfig>;
@@ -187,6 +196,8 @@ WHAT THE PARENT (AnimatorCanvas) OWNS:
       {letter}
       {stepData}
       {sequenceData}
+      {transitionHands}
+      {mandalaHandReveal}
       {currentStep}
       {isPlaying}
       {fireConfig}
@@ -217,6 +228,8 @@ WHAT THE PARENT (AnimatorCanvas) OWNS:
       {letter}
       {stepData}
       {sequenceData}
+      {transitionHands}
+      {mandalaHandReveal}
       {currentStep}
       {isPlaying}
       {fireConfig}

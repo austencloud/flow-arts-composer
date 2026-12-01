@@ -58,13 +58,12 @@ vi.mock(
   })
 );
 
-// Like the real loader, report both tracked assets as pending before the first
-// await. Those reports run synchronously inside the scene's load effect.
+// Like the real loader, report the tracked asset as pending before the first
+// await. That report runs synchronously inside the scene's load effect.
 function startLoad(
   options: LoadAutumnEnvironmentAssetsOptions
 ): Promise<AutumnEnvironmentAssets> {
   options.onAssetStatus?.("environment", "pending");
-  options.onAssetStatus?.("groundDetail", "pending");
   let resolve!: (assets: AutumnEnvironmentAssets) => void;
   const settled = new Promise<AutumnEnvironmentAssets>((done) => {
     resolve = done;
@@ -87,6 +86,7 @@ function fakeWorld() {
     setGroundY: vi.fn(),
     setMotionScale: vi.fn(),
     setPerformers: vi.fn(),
+    setStage: vi.fn(),
     setTier: vi.fn(),
     dispose: vi.fn(),
   };
@@ -97,7 +97,7 @@ function fakeWorld() {
 // If a report reads the ledger, the effect subscribes to the object it just
 // replaced and reruns forever: every rerun aborts the load and starts another,
 // until Svelte throws effect_update_depth_exceeded. In the browser each rerun
-// also fetched the moon texture again, thousands of times per page load.
+// also fetched its textures again, thousands of times per page load.
 describe("AutumnScene load effect", () => {
   let features: SceneFeatureState;
   let mounted: ReturnType<typeof mount> | null = null;
@@ -134,12 +134,9 @@ describe("AutumnScene load effect", () => {
     const [load] = stubs.loads;
     if (!load) throw new Error("the scene never started a load");
 
-    load.options.onAssetStatus?.("groundDetail", "ready");
     load.options.onAssetStatus?.("environment", "ready");
     load.resolve({
       environment: new Group(),
-      groundDetailMap: null,
-      moonTexture: null,
     });
     await load.settled;
     flushSync();
@@ -165,8 +162,6 @@ describe("AutumnScene load effect", () => {
     if (!load) throw new Error("the scene never started a load");
     load.resolve({
       environment: new Group(),
-      groundDetailMap: null,
-      moonTexture: null,
     });
     await load.settled;
     flushSync();

@@ -30,7 +30,7 @@ describe("Autumn environment request", () => {
     await flushPromises();
 
     expect(load).toHaveBeenCalledWith(
-      "/models/autumn/autumn-environment.glb?retry=3",
+      "/models/autumn/autumn-clearing.glb?retry=3",
       expect.any(Function),
       expect.any(AbortSignal)
     );

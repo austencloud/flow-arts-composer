@@ -41,7 +41,6 @@
     isFilterPanelOpen = false,
     onToggleContinuous = () => {},
     onStartPlacementSubmitted = () => {},
-    filterPredicate,
     suppressStartHeading = false,
   } = $props<{
     shouldShowStartPlacementPicker: boolean;
@@ -64,8 +63,6 @@
       placement: PictographData,
       path: StartPlacementPath
     ) => void;
-    /** Narrows the options, as the LOOP tab does to show only closing steps. */
-    filterPredicate?: (option: PictographData) => boolean;
     /** The tab around the pickers already says to choose a start. */
     suppressStartHeading?: boolean;
   }>();
@@ -116,7 +113,6 @@
               {isSideBySideLayout}
               {isContinuousOnly}
               {onToggleContinuous}
-              {filterPredicate}
             />
           {/if}
         </Crossfade>

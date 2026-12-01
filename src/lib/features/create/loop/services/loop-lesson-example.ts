@@ -4,6 +4,7 @@ import type {
   LoopStepWorkshop,
   MadeLoop,
 } from "./loop-step-workshop";
+import { recipe } from "../domain/loop-recipe";
 
 /** One hand of one step: how it moves, and between which points. */
 type Hand =
@@ -56,5 +57,5 @@ export async function loadLessonExample(
     if (!option) return null;
     sequence = workshop.addStep(sequence, option.pictograph);
   }
-  return workshop.make(sequence, "rotated");
+  return workshop.make(sequence, recipe(["rotated"]));
 }

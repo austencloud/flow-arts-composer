@@ -13,7 +13,11 @@
   } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
   import type { CardCell, CardLayout } from "../domain/loop-card-layout";
-  import { rowChangeTransform, rowChangeUndo } from "../domain/loop-families";
+  import {
+    rowChangeStart,
+    rowChangeTransform,
+    rowChangeUndo,
+  } from "../domain/loop-families";
   import type {
     CellFlight,
     LoopCardPlayer,
@@ -85,7 +89,10 @@
     );
     const turn = node.querySelector<HTMLElement>(".flight-turn");
     turn?.animate(
-      [{ transform: "none" }, { transform: rowChangeTransform(flight.change) }],
+      [
+        { transform: rowChangeStart(flight.change) },
+        { transform: rowChangeTransform(flight.change) },
+      ],
       timing
     );
     // The copy fades in as it lifts off, so the step it leaves, letter and

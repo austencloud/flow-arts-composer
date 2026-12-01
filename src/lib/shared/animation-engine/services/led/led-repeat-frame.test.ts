@@ -53,6 +53,13 @@ describe("LedRepeatFrameGuard", () => {
 		expect(guard.classify(frame(1000 / 30), KEY, 800, 800)).toBe("repeat");
 	});
 
+	it("lays the same moment onto a new look scale as a reframe", () => {
+		const guard = new LedRepeatFrameGuard(8);
+		guard.record(frame(1000), KEY, 800, 800, true, 2);
+		expect(guard.classify(frame(1000), KEY, 800, 800, 2)).toBe("repeat");
+		expect(guard.classify(frame(1000), KEY, 800, 800, 3)).toBe("reframe");
+	});
+
 	it("draws the next export frame", () => {
 		const guard = guardAfter(frame(1000 / 30));
 		expect(guard.classify(frame(2000 / 30, [led({ x: 140 })]), KEY, 800, 800)).toBe("new");

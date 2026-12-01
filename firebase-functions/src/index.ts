@@ -5,7 +5,9 @@
  * custom email delivery via Brevo, and feedback claim management.
  */
 
-import * as functions from "firebase-functions";
+// Must stay the first import: it sets the run-as account for every v2
+// function, and each v2 function reads that setting when it is defined.
+import { runAsV1 } from "./runtime/runAs";
 import * as admin from "firebase-admin";
 
 admin.initializeApp();
@@ -132,7 +134,7 @@ type UserRole = (typeof ROLE_HIERARCHY)[number];
  * Updates the user's role to "premium" if subscription is active,
  * or reverts to "user" if canceled (unless they have a higher role).
  */
-export const syncSubscriptionRole = functions.firestore
+export const syncSubscriptionRole = runAsV1().firestore
   .document("customers/{userId}/subscriptions/{subscriptionId}")
   .onWrite(async (change, context) => {
     const { userId } = context.params;
@@ -190,7 +192,7 @@ export const syncSubscriptionRole = functions.firestore
 /**
  * Runs daily to remove checkout sessions older than 24 hours that were never completed.
  */
-export const cleanupExpiredCheckoutSessions = functions.pubsub
+export const cleanupExpiredCheckoutSessions = runAsV1().pubsub
   .schedule("every 24 hours")
   .onRun(async () => {
     const cutoffTime = admin.firestore.Timestamp.fromDate(

@@ -404,8 +404,7 @@
   </Crossfade>
   {#if !breakdown}
     <button type="button" class="another" onclick={another} aria-busy={drawing}>
-      <i class="fa-solid fa-dice" aria-hidden="true"></i>
-      <span>{t("guide_topic_another_example")}</span>
+      {t("guide_topic_another_example")}
     </button>
   {/if}
 </div>
@@ -417,26 +416,19 @@
      words beside it on a tall window, so the group stands centred instead. */
   .demo {
     --card-fit: min(var(--fit, 1), 2.4);
-    --seam: color-mix(in srgb, var(--tint) 45%, var(--ink, #1a1a1a) 10%);
+    --seam: color-mix(in oklab, var(--ink, #1a1a1a) 16%, transparent);
     display: grid;
     justify-items: center;
     gap: 0.85rem;
     box-sizing: border-box;
     width: min(100%, 68rem, max(17rem, calc(34rem * var(--card-fit))));
     margin: 0 auto;
-    padding: clamp(0.75rem, 2cqw, 1.1rem);
-    border-radius: 1rem;
-    border: 1px solid color-mix(in srgb, var(--tint) 50%, transparent);
-    background: color-mix(in srgb, var(--tint) 10%, transparent);
   }
   /* The breakdown, its four boxes across the capped card, reaches the
      same height with a larger square, so the card keeps its size when the
      screen changes. */
   .demo.broken {
     --card-fit: min(var(--fit, 1), 2.7);
-  }
-  .demo.dark {
-    background: color-mix(in srgb, var(--tint) 14%, transparent);
   }
   .demo > :global(.crossfade) {
     justify-self: stretch;
@@ -584,60 +576,32 @@
     filter: invert(0.9);
   }
 
-  /* The Composer's Generate button (GenerateButtonCard), at pill size: the
-     same green gradient, dice and slow pulse, so the control reads the
-     same here and in Create. */
+  /* The Guide's own ink button, the Back and Next pills' look. */
   .another {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5em;
+    box-sizing: border-box;
     min-height: 44px;
-    padding: 0.4em 1.2em;
-    border: none;
+    padding: 0.15em 1.1em;
+    border: 1px solid color-mix(in oklab, var(--ink, #1a1a1a) 25%, transparent);
     border-radius: 999px;
-    --go: var(--semantic-success, #22c55e);
-    background: linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--go) 85%, #065f46) 0%,
-      var(--go) 25%,
-      color-mix(in srgb, var(--go) 100%, #a7f3d0) 50%,
-      var(--go) 75%,
-      color-mix(in srgb, var(--go) 85%, #065f46) 100%
-    );
-    color: #fff;
+    background: transparent;
+    color: var(--ink, #1a1a1a);
     font-family: Inter, system-ui, sans-serif;
     font-size: 0.95rem;
-    font-weight: 700;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+    font-weight: 650;
     cursor: pointer;
-    animation: another-pulse 2s ease-in-out infinite;
-    transition:
-      filter var(--duration-fast) var(--ease-standard),
-      transform var(--duration-fast) var(--ease-standard);
+    -webkit-tap-highlight-color: transparent;
+    transition: background var(--duration-fast) var(--ease-standard);
   }
   .another:hover {
-    filter: brightness(1.12) saturate(1.1);
-  }
-  .another:active {
-    transform: scale(0.98);
+    background: color-mix(in oklab, var(--ink, #1a1a1a) 8%, transparent);
   }
   .another:focus-visible {
     outline: 2px solid var(--ink, #1a1a1a);
     outline-offset: 2px;
-  }
-  @keyframes another-pulse {
-    0%,
-    100% {
-      transform: scale(1);
-    }
-    50% {
-      transform: scale(1.015);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .another {
-      animation: none;
-    }
   }
   /* A short phone: the button takes the phone's 36 px height and the card
      closes up, so the example above it keeps its size. */

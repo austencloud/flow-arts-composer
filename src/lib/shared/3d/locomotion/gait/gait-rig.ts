@@ -12,6 +12,9 @@ const REACH = 0.9992;
 /** Samples a step is measured at. */
 const STEP_SAMPLES = 96;
 const STANDING_SHARE = 0.08;
+/** From the ankle back to the heel, and from the ball of the foot on to the toes' tip (m). */
+const HEEL_BACK = 0.05;
+const TOES_ON = 0.07;
 
 export interface Leg {
   side: GaitSide;
@@ -21,8 +24,13 @@ export interface Leg {
   toe: Object3D;
   /** The way the knee hinges, in the thigh's own frame: turning about it bends the knee. */
   hinge: Vector3;
-  /** How the foot is turned at rest, in the body's frame. */
+  /** How the foot is turned at rest, and where its middle is from the ankle, in the body's frame. */
   turnRest: Quaternion;
+  middle: Vector3;
+  /** How far its toes' tip is ahead of its middle (m). */
+  tip: number;
+  /** Under the heel, the ball and the toes' tip, each in the frame of the bone it is on. */
+  sole: Array<{ on: Object3D; at: Vector3 }>;
   ankleRest: number;
   toeRest: number;
   legLength: number;
@@ -33,9 +41,12 @@ export interface ClipFit {
   /** How far its soles are above the floor (m). */
   floor: number;
   tracks: [Track, Track];
-  /** A step clip: the ground one cycle covers (m), and when the feet pass each other. */
+  /** A step clip: the ground one cycle covers (m), how far up it goes (m), and when the feet pass each other. */
   stride: number;
+  rise: number;
   passing: Record<GaitSide, number>;
+  /** Where its middle of a stand, a foot's middle is ahead of the body and its sole above the floor (m). */
+  stance: { z: number; y: number };
 }
 
 interface Binding {
@@ -97,9 +108,10 @@ export class GaitRig {
     const srcPlace = (i: number) => new Vector3().fromArray(skeleton.restP, i * 3);
     const at = (name: string) => skeleton.bones.indexOf(name);
 
-    // Where a limb's rest direction differs (an A-pose body), turn it onto the clips' own.
+    // Where a limb's rest direction differs (an A-pose body), turn it onto the clips' own. A hand goes with its forearm.
     const next: Record<string, string> = { UpLeg: "Leg", Leg: "Foot", Arm: "ForeArm", ForeArm: "Hand" };
-    const align = (name: string): Quaternion => {
+    const align = (bone: string): Quaternion => {
+      const name = bone.replace(/^(Left|Right)Hand.*$/, "$1ForeArm");
       const limb = /^(Left|Right)(UpLeg|Leg|Arm|ForeArm)$/.exec(name);
       const child = limb && limb[1]! + next[limb[2]!];
       if (!child || !named.has(child) || at(child) < 0) return new Quaternion();
@@ -139,6 +151,12 @@ export class GaitRig {
     this.hipsRest.copy(part("Hips"));
     this.legs = (["left", "right"] as const).map((side): Leg => {
       const S = side === "left" ? "Left" : "Right";
+      const under = (bone: string, z: number) => {
+        const on = named.get(S + bone)!;
+        const p = part(S + bone);
+        return { on, at: on.worldToLocal(p.set(p.x, 0, p.z + z * this.scale).applyMatrix4(this.frame)) };
+      };
+      const middle = part(`${S}ToeBase`).sub(part(`${S}Foot`)).divideScalar(2);
       return {
         side,
         thigh: named.get(`${S}UpLeg`)!,
@@ -147,6 +165,9 @@ export class GaitRig {
         toe: named.get(`${S}ToeBase`)!,
         hinge: new Vector3(1, 0, 0).applyQuaternion(turnOf(named.get(`${S}UpLeg`)!).invert()),
         turnRest: turnOf(named.get(`${S}Foot`)!),
+        middle,
+        tip: middle.z + TOES_ON * this.scale,
+        sole: [under("Foot", -HEEL_BACK), under("ToeBase", 0), under("ToeBase", TOES_ON)],
         ankleRest: part(`${S}Foot`).y,
         toeRest: part(`${S}ToeBase`).y,
         legLength: length(part(`${S}UpLeg`), part(`${S}Leg`), part(`${S}Foot`)),
@@ -239,40 +260,30 @@ export class GaitRig {
     const N = steps ? STEP_SAMPLES : clip.samples;
     const seen = Array.from({ length: N }, (_, i) => this.look(clip, clip.loop ? i / N : i / (N - 1), toRoot, rootTurn));
 
-    // The lowest the soles get while they stand, a few stray samples aside.
-    const { down } = clip;
-    const standing = down
-      ? seen.flatMap((s, i) => this.legs.flatMap((leg, k) => (down[leg.side].some((span) => within(i / (N - 1), span)) ? [s[k]!.sole] : [])))
-      : seen.flatMap((s) => s.map((x) => x.sole));
-    standing.sort((a, b) => a - b);
-    const floor = floorGiven ?? standing[Math.floor(standing.length * STANDING_SHARE)] ?? 0;
-    const tracks = this.legs.map((_, k) => ({
-      samples: N,
-      loop: clip.loop,
-      ankle: Float32Array.from(seen.flatMap((s) => [s[k]!.ankle.x, s[k]!.ankle.y - floor, s[k]!.ankle.z])),
-      turn: Float32Array.from(seen.flatMap((s) => s[k]!.turn.toArray())),
-    })) as [Track, Track];
-
     let stride = clip.distance * this.scale;
+    let rise = 0;
     const passing = { left: 0.3, right: 0.8 };
     if (steps) {
-      // Back-travel per unit of phase over each stance, its ends left out: the foot rolls there.
+      // Back-travel per unit of phase over each stance, its ends left out: the foot rolls there. In a climb it goes down too.
       let back = 0;
+      let sunk = 0;
       let spans = 0;
       this.legs.forEach((leg, k) => {
         const [s, e] = clip[leg.side]!.ball;
         const a = s + (e - s) * 0.2;
         const b = s + (e - s) * 0.8;
-        const z = (phase: number) => {
+        const toe = (phase: number, axis: "y" | "z") => {
           const x = wrap01(phase) * N;
           const i = Math.floor(x) % N;
           const t = x - Math.floor(x);
-          return seen[i]![k]!.toe.z * (1 - t) + seen[(i + 1) % N]![k]!.toe.z * t;
+          return seen[i]![k]!.toe[axis] * (1 - t) + seen[(i + 1) % N]![k]!.toe[axis] * t;
         };
-        back += z(a) - z(b);
+        back += toe(a, "z") - toe(b, "z");
+        sunk += toe(a, "y") - toe(b, "y");
         spans += b - a;
       });
       if (spans > 0 && back > 0.05) stride = back / spans;
+      if (spans > 0 && clip.rise) rise = sunk / spans;
       // The feet pass where the two are side by side: one standing, one in the air.
       for (const side of ["left", "right"] as const) {
         const stand = side === "left" ? 0 : 1;
@@ -289,7 +300,25 @@ export class GaitRig {
         }
       }
     }
-    return { floor, tracks, stride, passing };
+
+    // The lowest the soles get while they stand, a few stray samples aside. In a climb, above the line it goes up.
+    const { down } = clip;
+    const middle = (s: Seen) => (s.toe.z + s.ankle.z) / 2;
+    const standing = down
+      ? seen.flatMap((s, i) => this.legs.flatMap((leg, k) => (down[leg.side].some((span) => within(i / (N - 1), span)) ? [s[k]!.sole] : [])))
+      : seen.flatMap((s) => s.map((x) => x.sole - (rise / stride || 0) * middle(x)));
+    standing.sort((a, b) => a - b);
+    const floor = floorGiven ?? standing[Math.floor(standing.length * STANDING_SHARE)] ?? 0;
+    const tracks = this.legs.map((_, k) => ({
+      samples: N,
+      loop: clip.loop,
+      ankle: Float32Array.from(seen.flatMap((s) => [s[k]!.ankle.x, s[k]!.ankle.y - floor, s[k]!.ankle.z])),
+      turn: Float32Array.from(seen.flatMap((s) => s[k]!.turn.toArray())),
+    })) as [Track, Track];
+    const stood = steps ? [seen[N / 4]![0]!, seen[(N * 3) / 4]![1]!] : seen.flat();
+    const average = (of: (s: Seen) => number) => stood.reduce((sum, s) => sum + of(s), 0) / stood.length;
+    const stance = { z: average(middle), y: average((s) => s.sole) - floor };
+    return { floor, tracks, stride, rise, passing, stance };
   }
 }
 

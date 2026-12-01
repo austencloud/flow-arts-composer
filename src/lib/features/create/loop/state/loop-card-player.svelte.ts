@@ -41,8 +41,11 @@ export interface CopyRun {
   partLength: number;
   steps: readonly StepData[];
   changes: readonly RowChange[];
-  /** A Rewound row plays its steps backwards, so each copy crosses over. */
-  backwards: boolean;
+  /**
+   * For each row below the first, whether it plays the row above backwards,
+   * so each copy crosses over.
+   */
+  backwards: readonly boolean[];
   /** The square that was added to reach the ending, which plays first. */
   arriving: number | null;
 }
@@ -138,7 +141,7 @@ export function createLoopCardPlayer() {
       const ms =
         rowIndex < UNHURRIED_ROWS ? COPY_FLIGHT_MS : COPY_FLIGHT_MS / 2;
       flights = Array.from({ length: partLength }, (_, column) => {
-        const source = backwards ? partLength - 1 - column : column;
+        const source = backwards[rowIndex] ? partLength - 1 - column : column;
         return {
           id: ++flightId,
           from: (row - 1) * partLength + source,

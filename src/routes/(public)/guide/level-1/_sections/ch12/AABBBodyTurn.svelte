@@ -5,11 +5,9 @@
 
 <GuideSection id="aabb-body-turn" title="AABB Body Turn / CCCC">
   <p>
-    Let's add reversals after the second B. Take note, step 5 has the right hand coming down on
+    Now the reversals go after the second B. Take note, step 5 has the right hand coming down on
     the left side of the grid, so it's impossible to follow through to step 6 while remaining square
-    with the audience in wall plane. We must body turn on step 5. If turning left, we can bring the
-    left staff into the plane behind us as it comes up, moving our relative position into wheel
-    plane. This sequence is a good example of how body turns can serve both as a method of motion
+    with the audience in wall plane. You must body turn on step 5. If turning left, bring the left staff into the plane behind you as it comes up, moving your relative position into wheel plane. This sequence is a good example of how body turns can serve both as a method of motion
     execution and a body movement that can add energy and contrast.
   </p>
   <GuideDiagram
@@ -19,7 +17,7 @@
   />
 
   <p>
-    Now let's observe how reversals affect pro/anti hybrid words like CCCC. They present more
+    Next, how reversals affect pro/anti hybrid words like CCCC. They present more
     variations than non-hybrids:
   </p>
 

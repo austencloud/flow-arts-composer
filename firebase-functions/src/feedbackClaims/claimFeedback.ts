@@ -22,6 +22,7 @@ import {
   isClaimError,
 } from "./shared";
 import { ADMIN_USER_ID } from "./shared/constants";
+import { runAsV1 } from "../runtime/runAs";
 
 /**
  * Check if the request is authenticated via either:
@@ -90,7 +91,7 @@ function getHttpsErrorCode(
  * 5. Updates in a transaction
  * 6. Logs to tamper-proof journal
  */
-export const claimFeedback = functions.https.onCall(async (data, context) => {
+export const claimFeedback = runAsV1().https.onCall(async (data, context) => {
   // Verify authentication (supports both Firebase Auth and Service Account IAM)
   const userId = getAuthenticatedUserId(context);
   if (!userId) {
@@ -146,7 +147,7 @@ export const claimFeedback = functions.https.onCall(async (data, context) => {
  *
  * Verifies the caller owns the claim before updating activity.
  */
-export const validateHeartbeat = functions.https.onCall(
+export const validateHeartbeat = runAsV1().https.onCall(
   async (data, context) => {
     const userId = getAuthenticatedUserId(context);
     if (!userId) {
@@ -190,7 +191,7 @@ export const validateHeartbeat = functions.https.onCall(
  *
  * Releases the claim and updates status appropriately.
  */
-export const unclaimFeedback = functions.https.onCall(async (data, context) => {
+export const unclaimFeedback = runAsV1().https.onCall(async (data, context) => {
   const userId = getAuthenticatedUserId(context);
   if (!userId) {
     throw new functions.https.HttpsError(
@@ -244,7 +245,7 @@ export const unclaimFeedback = functions.https.onCall(async (data, context) => {
 /**
  * Update feedback status with proper validation
  */
-export const updateFeedbackStatus = functions.https.onCall(
+export const updateFeedbackStatus = runAsV1().https.onCall(
   async (data, context) => {
     const userId = getAuthenticatedUserId(context);
     if (!userId) {

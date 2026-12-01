@@ -130,9 +130,11 @@
       drawIn={coldStart}
       onScreen={appState.surface === "theory"}
       {drawGeometry}
+      drawAxisEdits
       emphasizedAxis={emphasis}
       corner={cornerGuide}
       revealToken={appState.revealToken}
+      handoff={appState.mandalaHandoff}
       onselect={onselect ?? appState.selectTheoryPair}
       onsolo={onsolo ?? appState.selectTheorySolo}
       soloHand={appState.theorySoloHand}

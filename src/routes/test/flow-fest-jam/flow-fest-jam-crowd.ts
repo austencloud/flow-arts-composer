@@ -16,10 +16,9 @@
  * the thighs lie along the seat and the feet stand on the ground, and the
  * hands come to rest on the thighs (see `seatOnChair`).
  *
- * Both clips are renamed onto the model's bone prefix the way the scene
- * package's loaders do it, but against every bone in the model. The shared
- * seated-audience loader reads one mesh's skeleton, which in most of the cast
- * is the eyelashes, so it can only seat the museum's six.
+ * Both clips are renamed onto the model's bone prefix against every bone in
+ * the model, not one mesh's skeleton, which in most of the cast is the
+ * eyelashes. The sitting clip is the shared one (sitting-clip.ts).
  *
  * The character models come in five to seven pieces (body, shirt, trousers,
  * shoes, hair, eyelashes) over two materials. A figure draws one merged piece
@@ -46,10 +45,15 @@ import {
   type SkinnedMesh,
 } from "three";
 import { SkinnedMesh as SkinnedMeshClass } from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import {
+  boneNames,
+  bonePrefix,
+  loadSittingClip,
+  sittingClipFor,
+} from "#lib/shared/3d/performers/sitting-clip.js";
 
 export const JAM_STANDING_IDLE_URL = "/animations/locomotion-pack/idle.glb";
 
@@ -67,47 +71,12 @@ function loadGltf(url: string): Promise<GLTF> {
   return pending;
 }
 
-type Fbx = Object3D & { animations: AnimationClip[] };
-const fbxLoader = new FBXLoader();
-const fbxCache = new Map<string, Promise<Fbx>>();
-
-function loadFbx(url: string): Promise<Fbx> {
-  let pending = fbxCache.get(url);
-  if (!pending) {
-    pending = fbxLoader.loadAsync(url) as Promise<Fbx>;
-    fbxCache.set(url, pending);
-    void pending.catch(() => fbxCache.delete(url));
-  }
-  return pending;
-}
-
 function firstSkinnedMesh(root: Object3D): SkinnedMesh | null {
   let found: SkinnedMesh | null = null;
   root.traverse((child) => {
     if (!found && (child as SkinnedMesh).isSkinnedMesh) found = child as SkinnedMesh;
   });
   return found;
-}
-
-/**
- * Every bone name in a model. Not one mesh's skeleton: in several characters
- * the first skinned mesh is the eyelashes or the shoes, bound to a handful of
- * bones with no arms and sometimes no hips.
- */
-function boneNames(root: Object3D): Set<string> {
-  const names = new Set<string>();
-  root.traverse((child) => {
-    if ((child as Bone).isBone) names.add(child.name);
-  });
-  return names;
-}
-
-function bonePrefix(names: ReadonlySet<string>): string {
-  for (const name of names) {
-    const at = name.indexOf("Hips");
-    if (at !== -1) return name.slice(0, at);
-  }
-  return "";
 }
 
 const CLIP_PREFIXES = ["mixamorig1", "mixamorig:", "mixamorig", ""];
@@ -138,33 +107,6 @@ function standingIdleFor(model: Object3D, raw: AnimationClip): AnimationClip {
     tracks.push(cloned);
   }
   return new AnimationClip("jam-standing-idle", raw.duration, tracks);
-}
-
-/**
- * The sitting clip on this model's bones, built as the shared seated-audience
- * loader builds it: every rotation, plus the pelvis position from centimetres
- * to metres so the hips drop to seat height.
- */
-function sittingClipFor(model: Object3D, raw: AnimationClip, clipPrefix: string): AnimationClip {
-  const names = boneNames(model);
-  const modelPrefix = bonePrefix(names);
-  const tracks: KeyframeTrack[] = [];
-  for (const track of raw.tracks) {
-    const dot = track.name.lastIndexOf(".");
-    if (dot === -1) continue;
-    const bone = track.name.slice(0, dot);
-    const property = track.name.slice(dot);
-    const hipsPosition = property === ".position" && bone.includes("Hips");
-    if (property === ".position" && !hipsPosition) continue;
-    const core = clipPrefix && bone.startsWith(clipPrefix) ? bone.slice(clipPrefix.length) : bone;
-    const target = `${modelPrefix}${core}`;
-    if (!names.has(target)) continue;
-    const cloned = track.clone();
-    cloned.name = `${target}${property}`;
-    if (hipsPosition) for (let i = 0; i < cloned.values.length; i++) cloned.values[i] = cloned.values[i]! * 0.01;
-    tracks.push(cloned);
-  }
-  return new AnimationClip(raw.name || "sitting-idle", raw.duration, tracks);
 }
 
 /**
@@ -542,9 +484,8 @@ export class JamCrowd {
       const drivers: Driver[] = [];
       let source: { scene: Object3D; clip: AnimationClip | null };
       if (clip === "seated") {
-        const [model, sitting] = await Promise.all([loadGltf(modelUrl), loadFbx(seatedClipUrl!)]);
-        if (!sitting.animations[0]) throw new Error(`[jam crowd] ${seatedClipUrl} has no clip`);
-        source = { scene: model.scene, clip: sittingClipFor(model.scene, sitting.animations[0], bonePrefix(boneNames(sitting))) };
+        const [model, sitting] = await Promise.all([loadGltf(modelUrl), loadSittingClip(seatedClipUrl!)]);
+        source = { scene: model.scene, clip: sittingClipFor(model.scene, sitting) };
       } else {
         const [model, idle] = await Promise.all([loadGltf(modelUrl), loadGltf(JAM_STANDING_IDLE_URL)]);
         const mesh = firstSkinnedMesh(model.scene);

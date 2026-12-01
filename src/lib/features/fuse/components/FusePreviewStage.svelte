@@ -1,12 +1,9 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
-  import { onDestroy, tick } from "svelte";
-  import { motionDuration } from "#lib/shared/transitions/motion.js";
-  import { DURATION } from "#lib/shared/transitions/transitions.js";
+  import { tick } from "svelte";
   import BpmChips from "#lib/shared/animation-engine/components/controls/BpmChips.svelte";
   import WordHeader from "#lib/shared/animation-engine/components/layers/WordHeader.svelte";
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
-  import ActionButton from "#lib/shared/components/selection/ActionButton.svelte";
   import { getSequenceDisplayName } from "#lib/shared/foundation/services/word-deriver.js";
   import { simplifyRepeatedWord } from "#lib/shared/foundation/utils/word-simplifier.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
@@ -54,14 +51,12 @@
   } = $props();
   const { state: fuseState } = getFuseContext();
   let tempoOpen = $state(false);
-  let decompositionOverride = $state<boolean | null>(null);
 
-  // The result opens disassembled at every size: the solos are the two paths
-  // it is made of. FuseAnimationPreview puts them where they cost the result
-  // the least. Disassemble and Reassemble override it until the stage remounts.
-  // The Customize dock takes the room the solos would use, so while it is up
+  // The two hands' own previews sit as small insets in the stage's top corners
+  // at every size, playing with the combined result; there is no other view.
+  // The Customize dock takes the room the insets would use, so while it is up
   // the result is drawn whole at the full height that is left.
-  const previewDecomposed = $derived(decompositionOverride ?? !customizeDocked);
+  const previewDecomposed = $derived(!customizeDocked);
 
   // On a wide stage the dock goes beside the result or under it at its own
   // drawer height, whichever leaves the bigger square result. Beside suits a
@@ -110,24 +105,6 @@
       );
   }
 
-  // Disassemble and Reassemble resize the frame and the hero through CSS
-  // transitions, but only for the length of that request. Left on, the same
-  // transitions would trail every window resize and every drag of the desktop
-  // seam behind the pointer.
-  let assemblyMoving = $state(false);
-  let assemblyTimer: ReturnType<typeof setTimeout> | undefined;
-
-  function toggleDecomposition(): void {
-    clearTimeout(assemblyTimer);
-    assemblyMoving = true;
-    decompositionOverride = !previewDecomposed;
-    assemblyTimer = setTimeout(() => {
-      assemblyMoving = false;
-    }, motionDuration(DURATION.emphasis));
-  }
-
-  onDestroy(() => clearTimeout(assemblyTimer));
-
   const leftName = $derived.by(() =>
     fuseState.left.sequence
       ? simplifyRepeatedWord(getSequenceDisplayName(fuseState.left.sequence))
@@ -148,8 +125,10 @@
         })
       : t("fuse_preview_loading_aria")
   );
-  const previewRevision = $derived(
-    fuseState.left.revision + fuseState.right.revision
+  // Linked: the driver's new path draws in first and the follower's a beat
+  // after. Shuffle has no leader; both hands redraw together.
+  const redrawLeader = $derived(
+    fuseState.mode === "symmetry" ? fuseState.driverSide : null
   );
 </script>
 
@@ -174,7 +153,6 @@
   class:dock-under={customizeDocked && dockFit.under}
   style:--dock-beside-width={stageWidth > 0 ? `${dockFit.besideWidth}px` : null}
   class:decomposed={previewDecomposed}
-  class:assembly-moving={assemblyMoving}
   data-fuse-layout-region="preview"
   aria-labelledby="fuse-preview-heading"
   bind:this={stageEl}
@@ -207,28 +185,6 @@
           >
             <i class="fas fa-sliders" aria-hidden="true"></i>
             {t("shape_engine_customize")}
-          </PanelButton>
-        </div>
-      {/if}
-      {#if !compact}
-        <div class="assembly-control">
-          <PanelButton
-            variant="secondary"
-            disabled={!fuseState.previewSequence}
-            ariaLabel={previewDecomposed
-              ? t("fuse_preview_reassemble_aria")
-              : t("fuse_preview_disassemble_aria")}
-            onclick={toggleDecomposition}
-          >
-            <i
-              class="fas {previewDecomposed
-                ? 'fa-compress'
-                : 'fa-table-columns'}"
-              aria-hidden="true"
-            ></i>
-            {previewDecomposed
-              ? t("fuse_preview_reassemble")
-              : t("fuse_preview_disassemble")}
           </PanelButton>
         </div>
       {/if}
@@ -267,9 +223,8 @@
           currentStep={fuseState.currentStep}
           isPlaying={fuseState.clockRunning}
           decomposed={previewDecomposed}
-          resizing={assemblyMoving}
+          leader={redrawLeader}
           onToggle={() => fuseState.toggleClock()}
-          onToggleDecomposed={toggleDecomposition}
           onError={(failure) => fuseState.reportPreviewFailure(failure)}
         />
       {:else}
@@ -278,12 +233,6 @@
           <span class="orbit orbit-red"></span>
           <i class="fas fa-fire-flame-curved"></i>
         </div>
-      {/if}
-
-      {#if previewRevision > 2}
-        {#key previewRevision}
-          <span class="preview-flash" aria-hidden="true"></span>
-        {/key}
       {/if}
     </div>
 
@@ -369,16 +318,23 @@
 
       <div class="result-actions" aria-label={t("fuse_result_actions_aria")}>
         <div class="viewer-slot">
-          <ActionButton
-            label={t("fuse_preview_open_viewer")}
-            busyLabel={t("fuse_preview_opening_viewer")}
-            icon={fuseState.isFusing ? "fa-spinner fa-spin" : "fa-expand"}
-            color="fuse"
+          <PanelButton
+            variant="secondary"
             fullWidth={true}
-            ariaDisabled={!fuseState.canFuse}
-            busy={fuseState.isFusing}
+            disabled={!fuseState.canFuse || fuseState.isFusing}
+            ariaBusy={fuseState.isFusing}
             onclick={() => void onOpenViewer()}
-          />
+          >
+            <i
+              class="fas {fuseState.isFusing
+                ? 'fa-spinner fa-spin'
+                : 'fa-expand'}"
+              aria-hidden="true"
+            ></i>
+            {fuseState.isFusing
+              ? t("fuse_preview_opening_viewer")
+              : t("fuse_preview_open_viewer")}
+          </PanelButton>
         </div>
         <div class="save-slot">
           <PanelButton
@@ -734,27 +690,25 @@
     gap: var(--settings-spacing-sm, 10px);
   }
 
-  .customize-control,
-  .assembly-control {
+  .customize-control {
     flex: 0 0 auto;
   }
 
-  .customize-control :global(.panel-btn),
-  .assembly-control :global(.panel-btn) {
+  .customize-control :global(.panel-btn) {
     min-height: var(--min-touch-target, 44px);
     padding: 8px 14px;
     border-radius: var(--settings-radius-md, 12px);
     white-space: nowrap;
   }
 
-  /* Open viewer is the stage's one filled button: it builds the combined
-     sequence and opens it where it can be played, saved, shared and
-     exported. Save result is the direct second choice. Disassemble changes
-     how the preview is drawn and Share opens the share sheet without the
-     viewer, so both sit in the quiet tier: no fill, faint outline, dimmer
-     words. */
+  /* The stage has no filled button: Regenerate, on each path's row, is the
+     page's one loud control. Open viewer builds the combined sequence and
+     opens it where it can be played, saved, shared and exported; Save result,
+     Share and Customize sit with it in the quiet tier: no fill, faint outline,
+     dimmer words. */
   .customize-control :global(.panel-btn),
-  .assembly-control :global(.panel-btn),
+  .viewer-slot :global(.panel-btn),
+  .save-slot :global(.panel-btn),
   .share-slot :global(.panel-btn) {
     border-color: color-mix(in srgb, var(--theme-stroke) 60%, transparent);
     background: transparent;
@@ -762,7 +716,8 @@
   }
 
   .customize-control :global(.panel-btn:hover:not(:disabled)),
-  .assembly-control :global(.panel-btn:hover:not(:disabled)),
+  .viewer-slot :global(.panel-btn:hover:not(:disabled)),
+  .save-slot :global(.panel-btn:hover:not(:disabled)),
   .share-slot :global(.panel-btn:hover:not(:disabled)) {
     border-color: var(--theme-stroke);
     background: var(--theme-card-bg);
@@ -896,20 +851,6 @@
     transform: translateX(12%);
   }
 
-  /* Above the preview's canvases (z-index 1), so the outline closes all the
-     way round. Invisible at rest: reduced motion shows no outline at all. */
-  .preview-flash {
-    position: absolute;
-    z-index: 2;
-    inset: 3px;
-    opacity: 0;
-    pointer-events: none;
-    border: 2px solid
-      color-mix(in srgb, var(--semantic-warning, #f97316) 72%, white);
-    border-radius: calc(var(--settings-radius-lg, 18px) - 2px);
-    animation: preview-change var(--duration-emphasis) var(--ease-out) both;
-  }
-
   .stage-controls {
     display: grid;
     grid-template-columns: clamp(110px, 14cqw, 180px) minmax(0, 1fr);
@@ -941,7 +882,6 @@
     min-width: 0;
   }
 
-  .viewer-slot :global(.action-button),
   .result-actions :global(.panel-btn) {
     min-width: 0;
     min-height: 54px;
@@ -1041,20 +981,6 @@
     font-size: var(--font-size-compact, 12px);
   }
 
-  @keyframes preview-change {
-    0% {
-      opacity: 0;
-      transform: scale(0.995);
-    }
-    35% {
-      opacity: 0.85;
-    }
-    100% {
-      opacity: 0;
-      transform: scale(1);
-    }
-  }
-
   @media (hover: hover) and (pointer: fine) {
     .tempo-trigger:hover:not(:disabled) {
       border-color: var(--theme-stroke-strong, rgba(255, 255, 255, 0.24));
@@ -1091,13 +1017,10 @@
       min-height: 0;
     }
 
-    /* The assembled animation renders square. Rather than fill the wide frame
-       and letterbox onto black canvas bars, hold the frame square and center
-       it in the track — the leftover becomes the stage's tinted background as
-       symmetric breathing room, with the full-width control bar anchoring
-       the bottom. Disassembled, the frame widens to seat a solo on each side
-       of the result. Both are explicit lengths of the frame track, so the
-       frame travels between them rather than jumping. */
+    /* The result renders square. With the hands' insets showing, the frame
+       takes the whole track and the square sits in its middle, the insets in
+       the track's top corners. While the Customize dock has taken the insets'
+       room, the frame holds square and is centred in the track. */
     .preview-stage:not(.compact) .frame-wrap {
       align-items: center;
       justify-content: center;
@@ -1107,12 +1030,6 @@
       flex: 0 0 auto;
       width: min(100cqw, 100cqh);
       height: min(100cqw, 100cqh);
-    }
-
-    .preview-stage.assembly-moving:not(.compact) .preview-frame {
-      transition:
-        width var(--duration-emphasis) var(--ease-out),
-        height var(--duration-emphasis) var(--ease-out);
     }
 
     .preview-stage.decomposed:not(.compact) .preview-frame {
@@ -1128,14 +1045,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .preview-flash {
-      animation: none;
-    }
-
-    .preview-stage.assembly-moving:not(.compact) .preview-frame {
-      transition: none;
-    }
-
     .tempo-trigger {
       transition: none;
     }

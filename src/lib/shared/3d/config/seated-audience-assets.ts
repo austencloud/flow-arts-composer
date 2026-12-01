@@ -2,7 +2,6 @@ import {
   getAvatarModelPath,
   type AvatarId,
 } from "@austencloud/scene-3d/worker";
-import { R2_CDN } from "../constants/r2-origin";
 
 /**
  * Keep the audience's cast as character IDs, then resolve through scene-3d's
@@ -24,6 +23,9 @@ export const SEATED_AUDIENCE_CHARACTER_URLS =
   );
 
 /**
+ * The sitting clip, converted from Mixamo's FBX to glTF
+ * (scripts/blender-convert-sitting-clip.py) and served from the app itself.
+ *
  * `sitting-idle-a` retargets to a near-horizontal pose — head 0.23m above the
  * hips, against 0.58m for `-b` — so seats playing it read as bodies on the
  * floor rather than people watching. Until that clip is re-baked the audience
@@ -31,5 +33,5 @@ export const SEATED_AUDIENCE_CHARACTER_URLS =
  * offsets, and the scale jitter.
  */
 export const SEATED_AUDIENCE_ANIMATION_URLS = [
-  `${R2_CDN}/animations/v2026-07-23-r1/sitting-idle-b.fbx.bin`,
+  "/animations/sitting-idle-b.glb",
 ] as const;

@@ -6,7 +6,7 @@
 <GuideSection id="alpha-beta-words" title="Alpha/Beta Words">
   <h3>Same Direction</h3>
   <p>
-    The first words we will learn correspond to VTG's 1:1 motions. To execute these,
+    The first words correspond to VTG's 1:1 motions. To execute these,
     you'll need to use body turns and/or negative space. Practice each word once in both
     directions, then again starting with thumbs out.
   </p>

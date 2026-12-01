@@ -24,6 +24,9 @@ export function taglineInIntro(
   content: readonly GuideBlock[],
   tagline: string
 ): TaglineInIntro {
+  // A colon or full stop at the end is the only difference between a
+  // tagline and the paragraph it was lifted from (Gamma Words).
+  const bare = (s: string) => s.replace(/[.:!]+$/, "");
   const tag = stripHtml(tagline);
   if (!tag) return "none";
   // A "which one?" question that ends on the tagline says it in its answer;
@@ -47,7 +50,7 @@ export function taglineInIntro(
     if (b.kind !== "prose") break;
     seenProse = true;
     const intro = stripHtml(localizeLevel1Text(b.html));
-    if (intro === tag) return "same";
+    if (bare(intro) === bare(tag)) return "same";
     if (intro.includes(tag)) found = "contains";
   }
   return found;

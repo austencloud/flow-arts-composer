@@ -51,6 +51,7 @@
     isPlaying,
     animationPlaying = false,
     virtualTimeMs = undefined,
+    ledLookScale = undefined,
     skipStartPlacement = true,
     gridAppearance = undefined,
     isSelected = false,
@@ -64,6 +65,8 @@
     /** Drives effects only while a source is playing; export uses the frame clock. */
     animationPlaying?: boolean;
     virtualTimeMs?: number;
+    /** CSS pixels of this cell's canvas per pixel of the look the LED glow was judged at. */
+    ledLookScale?: number;
     /** When true, step 0 (start position) is skipped and beats map to steps 1..N */
     skipStartPlacement?: boolean;
     /** The grid's default look, under the cell's own. */
@@ -452,6 +455,7 @@
         currentStep={primaryCurrentStep}
         isPlaying={animationPlaying}
         virtualTime={virtualTimeMs}
+        {ledLookScale}
         onInitialized={() => (canvasReady = true)}
         sequenceData={cellSequence}
         word={null}

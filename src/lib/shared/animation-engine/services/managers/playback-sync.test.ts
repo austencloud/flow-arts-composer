@@ -18,7 +18,11 @@ function createSync() {
   const resetRunHistory = vi.fn();
   const initializeWithDomainData = vi.fn();
   const clearBuffers = vi.fn();
-  const poseGlide = { start: vi.fn(), stop: vi.fn() };
+  const poseGlide = {
+    start: vi.fn(),
+    stop: vi.fn(),
+    startHands: vi.fn((_nowMs: number, _hands: unknown) => true),
+  };
   const deps = {
     lifecycleManager: {
       animationRenderer: {
@@ -222,5 +226,47 @@ describe("PlaybackSync transform glide", () => {
 
     expect(poseGlide.start).not.toHaveBeenCalled();
     expect(poseGlide.stop).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("PlaybackSync per-hand redraw", () => {
+  const leftOnly = { left: { durationMs: 300 } };
+
+  // Fuse's redraw replaces one hand's path: only that hand glides, and the
+  // other hand's trail must not be wiped at the swap.
+  it("glides the named hands and keeps the trails", () => {
+    const { sync, poseGlide, clearBuffers } = createSync();
+    sync.update(showing(sequence("a")));
+    clearBuffers.mockClear();
+
+    sync.update({ ...showing(sequence("b")), transitionHands: leftOnly });
+
+    expect(poseGlide.startHands).toHaveBeenCalledTimes(1);
+    expect(poseGlide.startHands.mock.calls[0]![1]).toBe(leftOnly);
+    expect(poseGlide.start).not.toHaveBeenCalled();
+    expect(poseGlide.stop).toHaveBeenCalledTimes(1);
+    expect(clearBuffers).not.toHaveBeenCalled();
+  });
+
+  it("loads the first sequence as before", () => {
+    const { sync, poseGlide, clearBuffers } = createSync();
+    sync.update({ ...showing(sequence("a")), transitionHands: leftOnly });
+    expect(poseGlide.startHands).not.toHaveBeenCalled();
+    expect(clearBuffers).toHaveBeenCalledTimes(1);
+  });
+
+  // Reduced motion hands a zero duration: the prop jumps, so its old trail
+  // points would streak to the new place. Clear as any other change does.
+  it("clears when a named hand cannot glide", () => {
+    const { sync, poseGlide, clearBuffers } = createSync();
+    sync.update(showing(sequence("a")));
+    clearBuffers.mockClear();
+    poseGlide.startHands.mockReturnValueOnce(false);
+
+    sync.update({
+      ...showing(sequence("b", "beta5")),
+      transitionHands: { left: { durationMs: 0 } },
+    });
+    expect(clearBuffers).toHaveBeenCalledTimes(1);
   });
 });

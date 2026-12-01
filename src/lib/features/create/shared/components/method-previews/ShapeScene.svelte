@@ -4,20 +4,21 @@
    *
    * Mirrors: Shape (the Shape Matrix). Each turn is a Surprise roll: a new
    * page of the matrix and a new crossing on it, as the Matrix rolls them
-   * (nextShapePage, nextShapeSpot). The corner rebuilds with the Matrix's
-   * own reveal (runShapeMatrixGridReveal): the rows land, then the columns,
-   * then the crossings, then the chosen crossing lights with the two headers
-   * that name it. The finger taps that tile, which grows into the stage as
-   * the Matrix's tile-to-hero morph does, and its mandala draws itself with
-   * the guide painter's reveal (createCellRevealFrame, renderCell's twin).
-   * The finished drawing is the tile's own picture.
+   * (nextShapePage, nextShapeSpot). The corner redraws the way the Matrix
+   * grid draws a roll (shape-matrix-draw-in): corner outward, each header's
+   * and tile's old line unwinds and the new one draws on. Once the chosen
+   * crossing is drawn it lights with the two headers that name it
+   * (runShapeMatrixChosenBeat), as the finger taps it. The tile grows into
+   * the stage as the Matrix's tile-to-hero morph does, and its mandala draws
+   * itself with the guide painter's reveal (createCellRevealFrame,
+   * renderCell's twin). The finished drawing is the tile's own picture.
    *
    * The corner starts on the page the Matrix opens on
    * (SHAPE_MATRIX_DEFAULT_TURN), traced with the user's props and painted in
    * their hand colors. The next page's paths and tiles paint in the
    * background, one per task; a turn whose page is not ready yet rolls only
    * a new crossing. The table keeps the Matrix's class names (rowhead,
-   * colhead, cell, sel) because the reveal finds its targets by them.
+   * colhead, cell, sel) because the chosen beat finds its targets by them.
    *
    * Finished picture: the last roll's corner with its chosen tile marked,
    * and that tile's mandala complete on the stage.
@@ -33,12 +34,12 @@
   } from "#lib/shared/foundation/utils/background-scheduling.js";
   import type { MandalaGuideRevealFrame } from "#lib/shared/mandala/services/mandala-guide-image.js";
   import {
-    runShapeMatrixGridReveal,
+    runShapeMatrixChosenBeat,
     SHAPE_MATRIX_REVEAL_CHOSEN_CLASS,
     type RevealAnimator,
   } from "@tka/shape-engine/app/services/shape-matrix-reveal.js";
   import ShapeMatrixMandalaArt from "@tka/shape-engine/components/ShapeMatrixMandalaArt.svelte";
-  import { flowerKey } from "@tka/shape-domain";
+  import { flowerKey, type Flower } from "@tka/shape-domain";
   import { propPairFromLegacy } from "@tka/shape-engine/services/prop-pair.js";
   import {
     cellArtworkSrc,
@@ -49,7 +50,19 @@
     loadShapeMatrix,
     type ShapeMatrixData,
   } from "@tka/shape-engine/services/shape-matrix-flowers.js";
-  import { createCellRevealFrame } from "@tka/shape-engine/services/shape-matrix-render.js";
+  import {
+    SHAPE_MATRIX_DRAWN,
+    createShapeMatrixDrawInTimeline,
+    shapeMatrixFillTurn,
+    shapeMatrixRollDrawnAt,
+    type MandalaArtDrawIn,
+    type ShapeMatrixDrawInTimeline,
+    type ShapeMatrixFill,
+  } from "@tka/shape-engine/services/shape-matrix-draw-in.js";
+  import {
+    createCellRevealFrame,
+    createHeaderRevealFrame,
+  } from "@tka/shape-engine/services/shape-matrix-render.js";
   import MethodPreviewFinger from "./MethodPreviewFinger.svelte";
   import {
     cellCenter,
@@ -125,6 +138,16 @@
   let shown = $state.raw<ShapeRoll>(FIRST_ROLL);
   /** The roll the stage draws: the corner's, once the old drawing fades. */
   let staged = $state.raw<ShapeRoll>(FIRST_ROLL);
+  /**
+   * The corner's drawing: its first picture shows at once, and each roll
+   * redraws it on a fresh clock, as the Matrix grid does.
+   */
+  let fill = $state.raw<ShapeMatrixFill>({
+    run: 0,
+    timeline: SHAPE_MATRIX_DRAWN,
+  });
+  /** False while a roll draws: the chosen crossing is marked once drawn. */
+  let named = $state(true);
 
   const layout = $derived(shapeLayout(shape, width, height));
   const chosen = $derived(layout ? spotIn(layout, shown.spot) : null);
@@ -224,6 +247,91 @@
 
   function isChosen(row: number, column: number): boolean {
     return row === chosen?.row && column === chosen?.column;
+  }
+
+  // The Matrix grid's draw-in for each header and tile, in the user's hand
+  // colors (ShapeMatrixGrid's revealOptions), so a finished line is the
+  // still that replaces it. Headers are row or column 0 of the fill.
+  function revealOptions() {
+    const colors = getSettings().primaryPropColors;
+    return colors ? { colors: { left: colors.left, right: colors.right } } : {};
+  }
+
+  function headerDrawIn(
+    matrix: ShapeMatrixData,
+    flower: Flower,
+    hand: "left" | "right",
+    row: number,
+    column: number
+  ): MandalaArtDrawIn {
+    return {
+      ...shapeMatrixFillTurn(fill, row, column, () => true),
+      frame: (target, sizePx) => {
+        const paths = (hand === "left" ? matrix.left : matrix.right).get(
+          flowerKey(flower)
+        );
+        return paths
+          ? createHeaderRevealFrame(
+              target,
+              paths,
+              hand,
+              sizePx,
+              matrix.clubTipDx,
+              revealOptions()
+            )
+          : null;
+      },
+    };
+  }
+
+  function cellDrawIn(
+    matrix: ShapeMatrixData,
+    rowFlower: Flower,
+    columnFlower: Flower,
+    row: number,
+    column: number
+  ): MandalaArtDrawIn {
+    return {
+      ...shapeMatrixFillTurn(fill, row, column, () => true),
+      frame: (target, sizePx) => {
+        const left = matrix.left.get(flowerKey(rowFlower));
+        const right = matrix.right.get(flowerKey(columnFlower));
+        return left && right
+          ? createCellRevealFrame(
+              target,
+              left,
+              right,
+              sizePx,
+              matrix.clubTipDx,
+              revealOptions()
+            )
+          : null;
+      },
+    };
+  }
+
+  /**
+   * Wait until a fill's clock reaches `ms`. True when it did, false when the
+   * turn ended first. The clock counts painted frames, as the tiles do.
+   */
+  function waitForFill(
+    run: SceneRun,
+    timeline: ShapeMatrixDrawInTimeline,
+    ms: number
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (run.aborted) return resolve(false);
+      if (timeline.elapsed() >= ms) return resolve(true);
+      const stop = timeline.subscribe((elapsed) => {
+        if (elapsed < ms) return true;
+        resolve(true);
+        return false;
+      });
+      run.onAbort(() => {
+        stop();
+        resolve(false);
+      });
+    });
   }
 
   /**
@@ -396,6 +504,9 @@
   function settle(): void {
     stopTracked();
     staged = shown;
+    // A cut ends the corner's drawing too: every tile shows its picture.
+    fill = { run: fill.run, timeline: SHAPE_MATRIX_DRAWN };
+    named = true;
     revealing = false;
     stageShown = true;
     growing = false;
@@ -444,25 +555,23 @@
     const lit = chosen;
     if (!box || !host || !stageBox || !lit || !stageFrame()) return;
     revealing = true;
-    // The Surprise: a new page once it has painted, and a new crossing.
+    // The Surprise: a new page once it has painted, and a new crossing. The
+    // corner redraws on a fresh clock, and the crossing is not marked until
+    // it is drawn.
     const ready = upcomingReady ? upcoming : null;
     shown = { page: ready ?? shown.page, spot: nextShapeSpot(lit, box) };
+    fill = { run: fill.run + 1, timeline: createShapeMatrixDrawInTimeline() };
+    named = false;
     if (ready || !upcoming) void prepareNextPage();
-    // The reveal finds the new page's tiles by their classes.
     await tick();
     if (run.aborted) return;
+    const { timeline } = fill;
     const spot = spotIn(box, shown.spot);
     const chosenRect = shapeCellRect(box, spot.row, spot.column);
     const target = cellCenter(chosenRect);
-    const finger = sceneGhost(run, () => root);
-    pose = finger.ghost;
-    placeGhost(
-      finger,
-      Math.max(0, target.x - box.cell * 0.6),
-      Math.min(height, target.y + box.cell * 0.45)
-    );
+    const drawnAt = shapeMatrixRollDrawnAt(spot.row, spot.column);
 
-    // The finished stage steps aside while the corner rebuilds, and the tiles
+    // The finished stage steps aside while the corner redraws, and the tiles
     // under it show again at once.
     stageShown = false;
     const stageOut = track(stageBox, [{ opacity: 1 }, { opacity: 0 }], {
@@ -470,12 +579,29 @@
       easing: "ease-in",
       fill: "forwards",
     });
-    runShapeMatrixGridReveal(host, tracker);
 
-    if (!(await run.wait(SHAPE_PREVIEW_TIMING.fingerLeavesMs))) return;
+    // Once the chosen crossing is drawn, it lights with its two headers.
+    const naming = waitForFill(run, timeline, drawnAt).then(async (drawn) => {
+      if (!drawn) return;
+      named = true;
+      await tick();
+      if (!run.aborted) runShapeMatrixChosenBeat(host, tracker, 0);
+    });
+
+    if (!(await run.wait(SHAPE_PREVIEW_TIMING.restageMs))) return;
     // The old drawing has faded, so the stage takes the new crossing now.
     staged = shown;
+    const setsOff = drawnAt - SHAPE_PREVIEW_TIMING.tapLeadMs;
+    if (!(await waitForFill(run, timeline, setsOff))) return;
+    const finger = sceneGhost(run, () => root);
+    pose = finger.ghost;
+    placeGhost(
+      finger,
+      Math.max(0, target.x - box.cell * 0.6),
+      Math.min(height, target.y + box.cell * 0.45)
+    );
     if (!(await tapAt(finger, run, target.x, target.y))) return;
+    await naming;
     if (!(await run.wait(SHAPE_PREVIEW_TIMING.growDelayMs))) return;
 
     // The tapped tile grows into the stage and its mandala draws itself. The
@@ -538,6 +664,7 @@
                     paint={(size) =>
                       headerArtworkSrc(matrix, flower, "right", size, painter)}
                     artKey={`right:${flowerKey(flower)}`}
+                    drawIn={headerDrawIn(matrix, flower, "right", 0, column + 1)}
                   />
                 {/if}
               </th>
@@ -555,6 +682,7 @@
                   paint={(size) =>
                     headerArtworkSrc(matrix, rowFlower, "left", size, painter)}
                   artKey={`left:${flowerKey(rowFlower)}`}
+                  drawIn={headerDrawIn(matrix, rowFlower, "left", row + 1, 0)}
                 />
               {/if}
             </th>
@@ -562,7 +690,7 @@
               <td class="cell-td">
                 <span
                   class="cell"
-                  class:sel={isChosen(row, column)}
+                  class:sel={named && isChosen(row, column)}
                   class:covered={stageShown &&
                     coveredCells.has(`${row}:${column}`)}
                 >
@@ -579,6 +707,13 @@
                             painter
                           )}
                         artKey={`${flowerKey(rowFlower)}__${flowerKey(columnFlower)}`}
+                        drawIn={cellDrawIn(
+                          matrix,
+                          rowFlower,
+                          columnFlower,
+                          row + 1,
+                          column + 1
+                        )}
                       />
                     </span>
                   {/if}

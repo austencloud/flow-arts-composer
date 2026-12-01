@@ -36,11 +36,12 @@ import {
 	GLARE_WEIGHT_MAX,
 	GLARE_WEIGHT_MIN,
 	MAX_SUB_STEPS,
-	PROP_REFERENCE_FLUX,
 	SHUTTER_GAIN_REFERENCE_S,
 	effectiveSigmaPx,
 	emitterSigmaPx,
 	perLedFlux,
+	pixelSigmaAtScale,
+	propFluxAtScale,
 	shutterNormalization,
 	streakDensity,
 	subStepCount,
@@ -48,6 +49,7 @@ import {
 	type LedShutter,
 } from "../../domain/led-photometry";
 import { LED_SAMPLER_MAX_LEDS } from "../led-sampler";
+import { bloomChainSizes } from "./led-bloom-chain";
 import { LedRepeatFrameGuard } from "./led-repeat-frame";
 import {
 	FULLSCREEN_VERT,
@@ -62,7 +64,6 @@ import {
 
 const MAX_DPR = 2;
 const MAX_LEDS = LED_SAMPLER_MAX_LEDS;
-const BLOOM_MIP_COUNT = 5;
 
 /** Floats per instance. One instance is one sub-step of one LED.
  *  Layout: [ax, ay, bx, by, r, g, b, density, sigma, capStart, capEnd,
@@ -236,6 +237,13 @@ export class WebGLLedRenderer {
 	private boxSeeded = false;
 	private bloomMips: FBOAttachment[] = [];
 	private bloomMipSizes: Array<{ w: number; h: number }> = [];
+	/** Leading bloom levels that only prefilter; the glare is read from the one after. */
+	private bloomPrefilter = 0;
+	/** The `k` the bloom chain was built for. */
+	private bloomK = 1;
+	/** Canvas pixels per look pixel this frame; 1 when the caller gave no look scale. */
+	private lookK = 1;
+	private lookScaleCss: number | undefined;
 
 	// Display dimensions (physical pixels)
 	private displayWidth = 0;
@@ -429,6 +437,15 @@ export class WebGLLedRenderer {
 			return;
 		}
 
+		// The look scale rides in on the frame, so a new value (a window resized
+		// while the picture stands still) rebuilds the glare chain. The repeat
+		// guard treats it like a resized frame: the carried light keeps its
+		// per-pixel value when laid onto the new size, so showing it again is
+		// right and no new exposure is deposited.
+		this.lookScaleCss = input.lookScale;
+		this.lookK = this.lookScaleFactor();
+		if (this.lookK !== this.bloomK) this.rebuildBloomChain();
+
 		// An export holds each frame's time for a dozen loop ticks; a repeat of
 		// a continuous frame would only bead the trail. See LedRepeatFrameGuard.
 		const lookKey = LedRepeatFrameGuard.lookKey(config.look, this.reducedMotion);
@@ -437,6 +454,7 @@ export class WebGLLedRenderer {
 			lookKey,
 			this.displayWidth,
 			this.displayHeight,
+			this.lookK,
 		);
 		if (verdict === "repeat") return;
 		if (verdict === "reframe" && !blast.noTrail && !blast.spritesOnly) {
@@ -446,7 +464,14 @@ export class WebGLLedRenderer {
 			// again, once per frame of the opening tunnel's resizing box.
 			this.adoptFrame(input.canvasWidth, input.canvasHeight);
 			this.present(this.accumFBOs!.read.texture, config, blast);
-			this.repeatGuard.record(input, lookKey, this.displayWidth, this.displayHeight, true);
+			this.repeatGuard.record(
+				input,
+				lookKey,
+				this.displayWidth,
+				this.displayHeight,
+				true,
+				this.lookK,
+			);
 			return;
 		}
 
@@ -461,7 +486,8 @@ export class WebGLLedRenderer {
 		const priors = input.priorSamples ?? NO_PRIORS;
 		const passes = priors.length + 1;
 		const perPassRaw = rawDt / passes;
-		const isDiscontinuity = rawDt <= 0 || perPassRaw > MAX_STREAK_DT;
+		const isDiscontinuity =
+			rawDt <= 0 || perPassRaw > MAX_STREAK_DT || input.pathBreak === true;
 		const passDt = isDiscontinuity
 			? FALLBACK_DT / passes
 			: Math.min(Math.max(perPassRaw, MIN_DT), MAX_STREAK_DT);
@@ -497,6 +523,7 @@ export class WebGLLedRenderer {
 			this.displayWidth,
 			this.displayHeight,
 			!isDiscontinuity,
+			this.lookK,
 		);
 
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuffer);
@@ -589,6 +616,7 @@ export class WebGLLedRenderer {
 		blast: LedBlastFlags,
 	): void {
 		const gl = this.gl!;
+		const pre = this.bloomPrefilter;
 
 		// 3-4. Glare pyramid
 		if (!blast.noBloom && !blast.spritesOnly) {
@@ -614,9 +642,9 @@ export class WebGLLedRenderer {
 					1.0 / srcWidth,
 					1.0 / srcHeight,
 				);
-				// Karis on the first level only. The LED cores are the fireflies;
+				// Karis on the first composited level only. The LED cores are the fireflies;
 				// suppressing them at every level averages the subject away.
-				gl.uniform1f(this.bloomDownProgram!.uniforms.get("u_karis")!, i === 0 ? 1 : 0);
+				gl.uniform1f(this.bloomDownProgram!.uniforms.get("u_karis")!, i === pre ? 1 : 0);
 				gl.drawArrays(gl.TRIANGLES, 0, 6);
 
 				srcTexture = mip.texture;
@@ -640,7 +668,7 @@ export class WebGLLedRenderer {
 				gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
 				gl.useProgram(this.bloomUpProgram!.program);
 				gl.uniform2f(this.bloomUpProgram!.uniforms.get("u_tentOffset")!, tentX, tentY);
-				for (let i = this.bloomMips.length - 1; i > 0; i--) {
+				for (let i = this.bloomMips.length - 1; i > pre; i--) {
 					const target = this.bloomMips[i - 1]!;
 					const source = this.bloomMips[i]!;
 					const targetSize = this.bloomMipSizes[i - 1]!;
@@ -671,7 +699,7 @@ export class WebGLLedRenderer {
 		gl.bindTexture(gl.TEXTURE_2D, sceneTexture);
 		gl.uniform1i(this.displayProgram!.uniforms.get("u_scene")!, 0);
 		gl.activeTexture(gl.TEXTURE1);
-		gl.bindTexture(gl.TEXTURE_2D, this.bloomMips[0]!.texture);
+		gl.bindTexture(gl.TEXTURE_2D, this.bloomMips[pre]!.texture);
 		gl.uniform1i(this.displayProgram!.uniforms.get("u_bloom")!, 1);
 		gl.uniform1f(
 			this.displayProgram!.uniforms.get("u_bloomStrength")!,
@@ -891,7 +919,8 @@ export class WebGLLedRenderer {
 			}
 		}
 
-		const propFlux = PROP_REFERENCE_FLUX * ledBrightnessToFloat(config.look.brightness);
+		const propFlux = propFluxAtScale(this.lookK) * ledBrightnessToFloat(config.look.brightness);
+		const pixelSigma = pixelSigmaAtScale(this.lookK);
 		let written = startIndex;
 
 		for (const group of this.propGroups.values()) {
@@ -910,7 +939,10 @@ export class WebGLLedRenderer {
 			const prevLastY = this.prevScratch[group.lastMember * 2 + 1]! * scaleY;
 
 			const stripLengthPx = Math.hypot(currLastX - currFirstX, currLastY - currFirstY);
-			const sigmaEff = effectiveSigmaPx(emitterSigmaPx(stripLengthPx, count));
+			const sigmaEff = effectiveSigmaPx(
+				emitterSigmaPx(stripLengthPx, count, pixelSigma),
+				pixelSigma,
+			);
 			const flux = perLedFlux(propFlux, count);
 
 			// The strip is rigid, so its motion this frame is a rotation about its
@@ -1236,9 +1268,9 @@ export class WebGLLedRenderer {
 	readBloomFBOStats(): { maxR: number; maxG: number; maxB: number; maxA: number } | null {
 		if (!this.gl || !this.bloomMips.length) return null;
 		const gl = this.gl;
-		const sz = this.bloomMipSizes[0]!;
+		const sz = this.bloomMipSizes[this.bloomPrefilter]!;
 		const pixels = new Float32Array(sz.w * sz.h * 4);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, this.bloomMips[0]!.fbo);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, this.bloomMips[this.bloomPrefilter]!.fbo);
 		gl.readPixels(0, 0, sz.w, sz.h, gl.RGBA, gl.FLOAT, pixels);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		let maxR = 0, maxG = 0, maxB = 0, maxA = 0;
@@ -1358,17 +1390,43 @@ export class WebGLLedRenderer {
 		this.boxFBOs = { a: this.createFBO(w, h), b: this.createFBO(w, h) };
 		this.boxSeeded = false;
 
-		// Bloom mip chain: each level is half the previous
+		this.buildBloomChain();
+	}
+
+	/** Canvas pixels per look pixel: the caller's look scale times the pixel ratio, or 1 with none. */
+	private lookScaleFactor(): number {
+		const css = this.lookScaleCss;
+		if (css === undefined || !Number.isFinite(css) || css <= 0) return 1;
+		return css * this.dpr;
+	}
+
+	private buildBloomChain(): void {
+		const k = this.lookScaleFactor();
+		const chain = bloomChainSizes(this.displayWidth, this.displayHeight, k);
 		this.bloomMips = [];
 		this.bloomMipSizes = [];
-		let mipW = w;
-		let mipH = h;
-		for (let i = 0; i < BLOOM_MIP_COUNT; i++) {
-			mipW = Math.max(1, Math.floor(mipW / 2));
-			mipH = Math.max(1, Math.floor(mipH / 2));
-			this.bloomMips.push(this.createFBO(mipW, mipH));
-			this.bloomMipSizes.push({ w: mipW, h: mipH });
+		for (const level of chain.levels) {
+			this.bloomMips.push(this.createFBO(level.w, level.h));
+			this.bloomMipSizes.push(level);
 		}
+		this.bloomPrefilter = chain.prefilterCount;
+		this.bloomK = k;
+	}
+
+	/** Only the glare chain changes with the look scale; the retained light stays. */
+	private rebuildBloomChain(): void {
+		const gl = this.gl!;
+		for (const mip of this.bloomMips) {
+			gl.deleteTexture(mip.texture);
+			gl.deleteFramebuffer(mip.fbo);
+		}
+		this.buildBloomChain();
+		gl.clearColor(0, 0, 0, 0);
+		for (const mip of this.bloomMips) {
+			gl.bindFramebuffer(gl.FRAMEBUFFER, mip.fbo);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+		}
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	}
 
 	private createFBO(w: number, h: number): FBOAttachment {

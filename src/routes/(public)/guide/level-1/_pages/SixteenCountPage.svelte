@@ -252,7 +252,7 @@
       y: 66,
       fs: 15,
       lh: 18,
-      html: "These 4-letter words repeat 4 times, giving us 16-count sequences.",
+      html: "These 4-letter words repeat 4 times, making 16-count sequences.",
     },
     {
       y: 215,

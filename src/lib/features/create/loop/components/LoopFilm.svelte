@@ -3,7 +3,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { madeLayout } from "../domain/loop-card-layout";
-  import { loopFamily } from "../domain/loop-families";
+  import { recipeLook } from "../domain/loop-families";
   import type { MadeLoop } from "../services/loop-step-workshop";
   import { createLoopCardPlayer } from "../state/loop-card-player.svelte";
   import LoopCard from "./LoopCard.svelte";
@@ -13,7 +13,7 @@
   const player = createLoopCardPlayer();
   onDestroy(player.dispose);
 
-  const info = $derived(loopFamily(made.family));
+  const info = $derived(recipeLook(made.recipe, made.form));
   let width = $state(0);
   let height = $state(0);
   const layout = $derived(
@@ -26,7 +26,7 @@
       partLength: made.partLength,
       steps: made.sequence.steps,
       changes: made.changes,
-      backwards: made.family === "rewound",
+      backwards: made.backwards,
       arriving: null,
     });
   }

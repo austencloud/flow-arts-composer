@@ -1,11 +1,11 @@
 // AUTO-GENERATED - DO NOT EDIT
 // Run: npm run i18n:types
-// Generated: 2026-11-16T19:09:33.050Z
-// Keys: 10538
+// Generated: 2026-12-01T05:14:37.608Z
+// Keys: 11020
 
 import enMessages from "../../../../messages/en.json";
 
-/** All valid translation keys (10538 keys) */
+/** All valid translation keys (11020 keys) */
 export type TranslationKey = keyof typeof enMessages;
 
 /** Type-safe message lookup */

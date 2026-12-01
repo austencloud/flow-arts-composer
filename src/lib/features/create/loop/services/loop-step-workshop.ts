@@ -3,7 +3,6 @@ import {
   convertToStartPlacement,
   convertToStep,
 } from "#lib/features/create/generate/shared/services/step-converter.js";
-import type { LOOPValidator } from "#lib/features/create/shared/services/loop-validator.js";
 import type { SequenceExtender } from "#lib/features/create/shared/services/sequence-extender.js";
 import { recalculateAllOrientations } from "#lib/shared/create/services/orientation-propagation.js";
 import type { StartPlacementManager } from "#lib/shared/create/services/start-placement-manager.js";
@@ -16,28 +15,31 @@ import { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js
 import { MotionType } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
 import {
-  LOOP_FAMILIES,
-  rowChange,
-  variantFor,
-  type LoopFamily,
-  type LoopVariant,
+  rowMoves,
   type RowChange,
   type StepLocations,
 } from "../domain/loop-families";
+import {
+  closesFromAnyEnd,
+  formAt,
+  type LoopForm,
+  type LoopRecipe,
+} from "../domain/loop-recipe";
+import { toLOOPType } from "../domain/loop-type";
 
 /** Where a person's hands start, in the words the picker uses. */
 export type StartGroup = "apart" | "together" | "adjacent";
 
-/** One step a person could add next, and which LOOPs it would make possible. */
+/** One step a person could add next. */
 export interface LoopOption {
   pictograph: PictographData;
-  makes: ReadonlySet<LoopFamily>;
 }
 
 /** A finished LOOP, ready to show: the steps, the row length, the row changes. */
 export interface MadeLoop {
-  family: LoopFamily;
-  variant: LoopVariant;
+  recipe: LoopRecipe;
+  /** The exact LOOP the steps became. */
+  form: LoopForm;
   /** The steps the person built, before the repeat was added. */
   seed: SequenceData;
   sequence: SequenceData;
@@ -45,13 +47,15 @@ export interface MadeLoop {
   partLength: number;
   /** How each row below the first differs from the row above it. */
   changes: RowChange[];
+  /** For each row below the first, whether it is the row above played backwards. */
+  backwards: boolean[];
 }
 
 /**
- * Tells which kind of LOOP a run of steps can become and turns it into one.
- * The rules are the app's own: Extend's validity check and Extend's
- * completion. Nothing here decides what a LOOP is, and nothing here adds a
- * step the person didn't choose. The explainer also builds its own example
+ * Tells which LOOP a run of steps can become and turns it into one. Where the
+ * steps must end comes from the engine's own seams for the exact LOOP, and
+ * the repeat from Extend's completion of that LOOP. Nothing here adds a step
+ * the person didn't choose. The explainer also builds its own example
  * here, on the diamond grid, from the start picker's poses and Construct's
  * options.
  */
@@ -61,7 +65,6 @@ export class LoopStepWorkshop {
   constructor(
     private readonly startPlacements: StartPlacementManager,
     private readonly optionLoader: OptionLoader,
-    private readonly validator: LOOPValidator,
     private readonly extender: SequenceExtender
   ) {}
 
@@ -102,20 +105,25 @@ export class LoopStepWorkshop {
     });
   }
 
-  /** The form a family would take if the person stopped here. */
-  variantAt(sequence: SequenceData, family: LoopFamily): LoopVariant | null {
+  /** The exact LOOP these steps would become if the person stopped here. */
+  formAt(sequence: SequenceData, chosen: LoopRecipe): LoopForm | null {
     if (sequence.steps.length === 0) return null;
-    return this.variantForEnd(sequence, family, endOf(sequence));
+    return formAt(chosen, startOf(sequence), endOf(sequence));
+  }
+
+  /** True when any next step would let these steps become this LOOP. */
+  closesFromAnyEnd(sequence: SequenceData, chosen: LoopRecipe): boolean {
+    return closesFromAnyEnd(chosen, startOf(sequence));
   }
 
   /** True when adding this step would let these steps become this LOOP. */
   closesWith(
     sequence: SequenceData,
-    family: LoopFamily,
+    chosen: LoopRecipe,
     step: PictographData
   ): boolean {
     return (
-      this.variantForEnd(sequence, family, String(step.endPlacement ?? "")) !==
+      formAt(chosen, startOf(sequence), String(step.endPlacement ?? "")) !==
       null
     );
   }
@@ -125,61 +133,55 @@ export class LoopStepWorkshop {
       path(sequence),
       this.gridMode
     );
-    const options = pictographs.map((pictograph) => ({
-      pictograph,
-      makes: new Set(
-        LOOP_FAMILIES.filter(({ id }) =>
-          this.variantForEnd(
-            sequence,
-            id,
-            String(pictograph.endPlacement ?? "")
-          )
-        ).map(({ id }) => id)
-      ),
-    }));
     // Steps where both hands travel come first: they are the ones a newcomer
     // recognises as a move.
-    return options
-      .map((option, index) => ({ option, index }))
+    return pictographs
+      .map((pictograph, index) => ({ pictograph, index }))
       .sort(
-        (a, b) =>
-          rank(a.option.pictograph) - rank(b.option.pictograph) ||
-          a.index - b.index
+        (a, b) => rank(a.pictograph) - rank(b.pictograph) || a.index - b.index
       )
-      .map(({ option }) => option);
+      .map(({ pictograph }) => ({ pictograph }));
   }
 
   /**
-   * The LOOP these steps make, or null when they don't end where this kind
-   * of LOOP can repeat from.
+   * The LOOP these steps make, or null when they don't end where this LOOP
+   * can repeat from, or the engine can't finish them as it.
    */
   async make(
     sequence: SequenceData,
-    family: LoopFamily
+    chosen: LoopRecipe
   ): Promise<MadeLoop | null> {
-    const variant = this.variantAt(sequence, family);
-    if (!variant) return null;
-    const finished = await this.complete(sequence, variant);
-    return finished ? this.describe(family, variant, finished, sequence) : null;
+    const form = this.formAt(sequence, chosen);
+    if (!form) return null;
+    const finished = await this.complete(sequence, chosen, form);
+    return finished ? this.describe(chosen, form, finished, sequence) : null;
   }
 
   /** A finished LOOP as the grid holds it now, turns changed by hand included. */
   describe(
-    family: LoopFamily,
-    variant: LoopVariant,
+    chosen: LoopRecipe,
+    form: LoopForm,
     finished: SequenceData,
     seed: SequenceData
   ): MadeLoop {
     const partLength = seed.steps.length;
-    const rows = Math.ceil(finished.steps.length / partLength);
-    const changes = Array.from({ length: rows - 1 }, (_, row) =>
-      rowChange(
-        family,
-        locations(finished.steps[row * partLength]),
-        locations(finished.steps[(row + 1) * partLength])
-      )
+    const rows = Array.from(
+      { length: Math.ceil(finished.steps.length / partLength) },
+      (_, row) =>
+        finished.steps
+          .slice(row * partLength, (row + 1) * partLength)
+          .map(locations)
     );
-    return { family, variant, seed, sequence: finished, partLength, changes };
+    const { changes, backwards } = rowMoves(chosen, rows);
+    return {
+      recipe: chosen,
+      form,
+      seed,
+      sequence: finished,
+      partLength,
+      changes,
+      backwards,
+    };
   }
 
   /** True when the last step leaves both props exactly where they started. */
@@ -199,28 +201,20 @@ export class LoopStepWorkshop {
     return String(step.startPlacement ?? "") === endOf(sequence);
   }
 
-  private variantForEnd(
-    sequence: SequenceData,
-    family: LoopFamily,
-    end: string
-  ): LoopVariant | null {
-    return variantFor(family, startOf(sequence), end, (type, pair, period) =>
-      this.validator.isLOOPValidForPlacementPair(type, pair, period)
-    );
-  }
-
   private async complete(
     sequence: SequenceData,
-    variant: LoopVariant
+    chosen: LoopRecipe,
+    form: LoopForm
   ): Promise<SequenceData | null> {
     try {
       return await this.extender.extendSequence(sequence, {
-        loopType: variant.loopType,
-        period: variant.period,
+        loopType: toLOOPType(chosen),
+        spec: form.spec,
       });
     } catch {
-      // The ending is right but this exact run can't close: the engine checks
-      // more than placements. To the person that is simply not a LOOP yet.
+      // The ending is right but this exact run can't close as this LOOP: the
+      // engine checks more than placements. To the person that is simply not
+      // this LOOP yet.
       return null;
     }
   }

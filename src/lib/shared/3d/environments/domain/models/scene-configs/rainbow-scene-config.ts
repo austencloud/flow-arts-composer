@@ -14,18 +14,20 @@ export interface RainbowSceneConfig {
 
 export function createDefaultRainbowConfig(): RainbowSceneConfig {
   return {
-    fog: { color: "#07111f", density: 0.0015 },
+    // Blue hour over the lake: the fog matches the sky low over the water.
+    fog: { color: "#0d1834", density: 0.0035 },
     hemisphereLight: {
-      skyColor: "#a6c2e6",
-      groundColor: "#3d2924",
-      intensity: 0.45,
+      skyColor: "#4a6aa8",
+      groundColor: "#1a1420",
+      intensity: 0.35,
     },
     platform: {
       enabled: true,
-      radius: 6,
+      // The authored solo deck of the Pride lakeside; it grows with the cast.
+      radius: 4.2,
       height: 0.4,
       glowIntensity: 1,
-      spectrumSpeed: 0.6,
+      spectrumSpeed: 1,
     },
   };
 }

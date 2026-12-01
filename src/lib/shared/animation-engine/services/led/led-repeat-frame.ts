@@ -53,6 +53,7 @@ export class LedRepeatFrameGuard {
 	private frameHeight = 0;
 	private displayWidth = 0;
 	private displayHeight = 0;
+	private k = 1;
 	private count = 0;
 	private values: Float64Array;
 
@@ -69,6 +70,7 @@ export class LedRepeatFrameGuard {
 		lookKey: string,
 		displayWidth: number,
 		displayHeight: number,
+		k = 1,
 	): LedFrameVerdict {
 		if (!this.recorded || !this.continuous) return "new";
 		if (input.currentTime !== this.timeMs || lookKey !== this.lookKey) return "new";
@@ -78,7 +80,8 @@ export class LedRepeatFrameGuard {
 			input.canvasWidth !== this.frameWidth ||
 			input.canvasHeight !== this.frameHeight ||
 			displayWidth !== this.displayWidth ||
-			displayHeight !== this.displayHeight;
+			displayHeight !== this.displayHeight ||
+			k !== this.k;
 		if (!resized) return this.sameLeds(input, count) ? "repeat" : "new";
 		return this.sameLedsInSquare(input, count) ? "reframe" : "new";
 	}
@@ -89,6 +92,7 @@ export class LedRepeatFrameGuard {
 		displayWidth: number,
 		displayHeight: number,
 		continuous: boolean,
+		k = 1,
 	): void {
 		this.recorded = true;
 		this.timeMs = input.currentTime;
@@ -98,6 +102,7 @@ export class LedRepeatFrameGuard {
 		this.frameHeight = input.canvasHeight;
 		this.displayWidth = displayWidth;
 		this.displayHeight = displayHeight;
+		this.k = k;
 		const count = Math.min(input.leds.length, this.values.length / STRIDE);
 		this.count = count;
 		const v = this.values;

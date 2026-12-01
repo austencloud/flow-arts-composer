@@ -29,9 +29,10 @@ import { PostTitlesLitSchema, type PostTitlesLit } from "./item-kinds";
  * Every time here counts seconds from the item's start, so each becomes
  * `t - headCut` and still names the same moment of the post:
  *
- * - an animation's split (`openAt`, `closeAt`); a split that has closed
- *   before the new start is removed, and one whose opening is cut away keeps
- *   an opening time before 0, so the hands are already apart at the start;
+ * - an animation's split (`openAt`, `closeAt`), its performers' hands
+ *   included; a split that has closed before the new start is removed, and
+ *   one whose opening is cut away keeps an opening time before 0, so the
+ *   hands are already apart at the start;
  * - an animation's lifted panel (`inAt`, `outAt`); a lift that had gone
  *   all the way back before the new start is removed, and one whose arrival
  *   is cut away keeps an `inAt` before 0, so it is already in at the start;
@@ -115,22 +116,43 @@ export function shiftSpan(
   return parsed.success ? parsed.data : undefined;
 }
 
+/** An opening and closing after the shift; undefined when it closed before the new start. */
+function shiftSplitMove<
+  Move extends {
+    openAt: number;
+    openSeconds: number;
+    closeAt?: number;
+    closeSeconds?: number;
+  },
+>(move: Move, headCut: number): Move | undefined {
+  if (move.closeAt !== undefined) {
+    const closeEnd =
+      move.closeAt + (move.closeSeconds ?? move.openSeconds) - headCut;
+    if (!(closeEnd > 0)) return undefined;
+  }
+  const next: Move = {
+    ...move,
+    openAt: shiftStart(move.openAt, headCut, POST_SPLIT_MIN_SECONDS),
+  };
+  if (move.closeAt !== undefined)
+    next.closeAt = shiftStart(move.closeAt, headCut, POST_SPLIT_MIN_SECONDS);
+  return next;
+}
+
 /** A split after the shift; undefined when it closed before the new start. */
 export function shiftSplit(
   split: PostAnimationSplit,
   headCut: number
 ): PostAnimationSplit | undefined {
-  if (split.closeAt !== undefined) {
-    const closeEnd =
-      split.closeAt + (split.closeSeconds ?? split.openSeconds) - headCut;
-    if (!(closeEnd > 0)) return undefined;
+  const next = shiftSplitMove(split, headCut);
+  if (!next) return undefined;
+  if (next.hands) {
+    const hands = next.hands.flatMap(
+      (entry) => shiftSplitMove(entry, headCut) ?? []
+    );
+    if (hands.length > 0) next.hands = hands;
+    else delete next.hands;
   }
-  const next: PostAnimationSplit = {
-    ...split,
-    openAt: shiftStart(split.openAt, headCut, POST_SPLIT_MIN_SECONDS),
-  };
-  if (split.closeAt !== undefined)
-    next.closeAt = shiftStart(split.closeAt, headCut, POST_SPLIT_MIN_SECONDS);
   const parsed = PostAnimationSplitSchema.safeParse(next);
   return parsed.success ? normalizeAnimationSplit(parsed.data) : undefined;
 }

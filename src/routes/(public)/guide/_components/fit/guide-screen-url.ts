@@ -144,6 +144,9 @@ export type ScreenRoom = {
   /** Whether a row of two figure cards has its words beside the pair (else
       under it): only where the cards come out larger that way. */
   rowBeside?: boolean;
+  /** How many figure cards share one screen side by side: as many as keep a
+      four-beat strip's cells near 88px, two to three. Unset: two. */
+  figureRow?: number;
   /** Words a note above the first screen's content takes (a page's "Video
       coming" note), so that screen is cut with room for it. */
   lead?: number;
@@ -152,6 +155,9 @@ export type ScreenRoom = {
       that hides the subtitle; the two must name the same line. */
   bandShowsTagline: boolean;
 };
+
+/** A card in a row of three is at least four cells of about 88px wide. */
+const ROW_CARD_MIN_PX = 352;
 
 /** Windows this tall or shorter hide the title band's tagline. Twin of the
     `@media (max-height: 700px)` rule in GuideScreens.svelte. */
@@ -294,6 +300,10 @@ export function screenRoom(width: number, height: number): ScreenRoom {
     (frameW - pairGap) / 2
   );
   const rowBeside = cardBeside && rowBesideW >= rowStackedW;
+  const figureRow = Math.min(
+    3,
+    Math.max(2, Math.floor((frameW + pairGap) / (ROW_CARD_MIN_PX + pairGap)))
+  );
   const cols = Math.max(1, Math.floor(frameW / (MIN_TILE_PX + TILE_GAP_PX)));
   const rows = Math.max(
     1,
@@ -313,6 +323,7 @@ export function screenRoom(width: number, height: number): ScreenRoom {
     card,
     cardBeside,
     rowBeside,
+    figureRow,
   };
 }
 

@@ -15,10 +15,10 @@
  * week precisely because nothing announced it.
  */
 
-import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import type { UserRecord } from "firebase-admin/auth";
 import { provisionUserProfile } from "./provisionUserProfile";
+import { runAsV1 } from "../runtime/runAs";
 
 /** Don't resurrect long-dead accounts on the first run; recent gaps are the bug. */
 const MAX_AGE_DAYS = 30;
@@ -34,7 +34,7 @@ async function listAllAuthUsers(): Promise<UserRecord[]> {
   return users;
 }
 
-export const reconcileMissingProfiles = functionsV1.pubsub
+export const reconcileMissingProfiles = runAsV1().pubsub
   .schedule("every 30 minutes")
   .onRun(async () => {
     const cutoff = Date.now() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;

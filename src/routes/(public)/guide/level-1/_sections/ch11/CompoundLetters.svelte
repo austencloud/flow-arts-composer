@@ -37,7 +37,7 @@
 
 <GuideSection id="compound-letters" title="Compound Letters">
   <p>
-    Now let's look at the letters that move from &#945;&#8596;&#946; or &#946;&#8596;&#945;.
+    Next come the letters that move from &#945;&#8596;&#946; or &#946;&#8596;&#945;.
     All pictographs can be rotated or mirrored without changing letters.
     These can be either Tog-Opp or Split-Opp depending on which &#945;/&#946; you start from.
   </p>

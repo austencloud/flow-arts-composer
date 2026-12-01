@@ -194,13 +194,12 @@ describe("scene asset manifest", () => {
     expect(urls).toContain("/models/ocean/ocean-environment.glb");
   });
 
-  it("warms every Autumn texture needed at reveal", () => {
+  it("warms the one Autumn clearing GLB, which carries all it needs", () => {
+    // The 2026-11-25 clearing draws its sky, floor, bark and leaf glow in
+    // shaders and builds the pond's ripples at runtime, so no texture is
+    // fetched beside the model.
     expect(sceneAssetUrls(BackgroundType.AUTUMN)).toEqual([
-      "/models/autumn/autumn-environment.glb",
-      "/textures/autumn-floor/ground-detail-modulation.ktx2",
-      "/textures/water/Water_1_M_Normal.jpg",
-      "/textures/water/Water_2_M_Normal.jpg",
-      "/textures/autumn/moon-512.png",
+      "/models/autumn/autumn-clearing.glb",
     ]);
   });
 

@@ -564,6 +564,7 @@
       sequenceLength={loop.sequenceLength}
       onRhythmChange={loop.onRhythmChange}
       handRelationship={loop.handRelationship}
+      closedByExtend={loop.closedByExtend}
       onPickNeedsFit={loop.onPickNeedsFit}
       layout="responsive"
       {titleId}

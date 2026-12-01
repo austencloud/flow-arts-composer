@@ -45,7 +45,7 @@ describe("PoseGlide", () => {
     expect(mid).toBeLessThan(90);
 
     const late = frame(pose(90, 90));
-    expect(glide.apply(late, 300, true)).toBe(false);
+    expect(glide.apply(late, 400, true)).toBe(false);
     expect(degrees(late.leftProp!.centerPathAngle)).toBe(90);
     expect(glide.active).toBe(false);
   });
@@ -86,5 +86,93 @@ describe("PoseGlide", () => {
     const next = frame(pose(180, 0));
     glide.apply(next, 100, true);
     expect(degrees(next.leftProp!.centerPathAngle)).toBe(shownAngle);
+  });
+});
+
+describe("PoseGlide per hand", () => {
+  it("returns a hand it was not asked to move exactly as given", () => {
+    const glide = new PoseGlide();
+    glide.apply(frame(pose(0, 0), pose(0, 0)), 0, true);
+    glide.startHands(0, { left: { durationMs: 200 } });
+
+    const right = pose(90, 45);
+    const shown = frame(pose(90, 0), right);
+    expect(glide.apply(shown, 100, true)).toBe(true);
+    expect(shown.rightProp).toBe(right);
+    expect(degrees(shown.rightProp!.centerPathAngle)).toBe(90);
+    expect(degrees(shown.leftProp!.centerPathAngle)).toBeLessThan(90);
+    expect(glide.glidingHands).toEqual({ left: true, right: false });
+  });
+
+  it("holds the drawn pose through the delay, then glides", () => {
+    const glide = new PoseGlide();
+    glide.apply(frame(null, pose(30, 0)), 0, true);
+    glide.startHands(0, { right: { durationMs: 200, delayMs: 100 } });
+
+    const held = frame(null, pose(120, 0));
+    glide.apply(held, 80, true);
+    expect(degrees(held.rightProp!.centerPathAngle)).toBe(30);
+
+    const moving = frame(null, pose(120, 0));
+    glide.apply(moving, 200, true);
+    const angle = degrees(moving.rightProp!.centerPathAngle);
+    expect(angle).toBeGreaterThan(30);
+    expect(angle).toBeLessThan(120);
+
+    const landed = frame(null, pose(120, 0));
+    expect(glide.apply(landed, 400, true)).toBe(false);
+    expect(degrees(landed.rightProp!.centerPathAngle)).toBe(120);
+  });
+
+  it("restarts one hand mid-glide without touching the other's glide", () => {
+    const glide = new PoseGlide();
+    glide.apply(frame(pose(0, 0), pose(0, 0)), 0, true);
+    glide.startHands(0, {
+      left: { durationMs: 200 },
+      right: { durationMs: 400 },
+    });
+    const shown = frame(pose(90, 0), pose(90, 0));
+    glide.apply(shown, 100, true);
+    const leftShown = degrees(shown.leftProp!.centerPathAngle);
+
+    glide.startHands(100, { left: { durationMs: 200 } });
+    const next = frame(pose(180, 0), pose(90, 0));
+    glide.apply(next, 100, true);
+    expect(degrees(next.leftProp!.centerPathAngle)).toBe(leftShown);
+    expect(glide.glidingHands.right).toBe(true);
+
+    // The right hand lands on its own clock, untouched by the left restart.
+    const late = frame(pose(180, 0), pose(90, 0));
+    glide.apply(late, 500, true);
+    expect(degrees(late.rightProp!.centerPathAngle)).toBe(90);
+    expect(glide.glidingHands.right).toBe(false);
+  });
+
+  // Fuse's swap re-initialises the sequence, and that frame ran ~100 ms late.
+  // The glide's clock had started at the swap, so its first drawn frame was
+  // already a third of the way across: the prop jumped, then glided.
+  it("draws the first frame after a stalled start one frame into the glide", () => {
+    const glide = new PoseGlide();
+    glide.apply(frame(pose(0, 0), pose(0, 0)), 0, true);
+    glide.startHands(10, { left: { durationMs: 350 } });
+
+    const first = frame(pose(90, 0), pose(0, 0));
+    glide.apply(first, 117, true);
+    expect(degrees(first.leftProp!.centerPathAngle)).toBeLessThanOrEqual(3);
+
+    // From there it runs its full length on the frame clock.
+    const half = frame(pose(90, 0), pose(0, 0));
+    glide.apply(half, 117 + 175, true);
+    const halfway = degrees(half.leftProp!.centerPathAngle);
+    expect(halfway).toBeGreaterThan(30);
+    expect(halfway).toBeLessThan(80);
+    expect(glide.apply(frame(pose(90, 0), null), 117 + 320, true)).toBe(true);
+  });
+
+  it("snaps a named hand under reduced motion and says so", () => {
+    const glide = new PoseGlide();
+    glide.apply(frame(pose(0, 0)), 0, true);
+    expect(glide.startHands(0, { left: { durationMs: 0 } })).toBe(false);
+    expect(glide.active).toBe(false);
   });
 });

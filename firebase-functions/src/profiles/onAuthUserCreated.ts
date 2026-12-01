@@ -13,10 +13,10 @@
  * path.
  */
 
-import * as functionsV1 from "firebase-functions/v1";
 import { provisionUserProfile } from "./provisionUserProfile";
+import { runAsV1 } from "../runtime/runAs";
 
-export const onAuthUserCreated = functionsV1.auth
+export const onAuthUserCreated = runAsV1().auth
   .user()
   .onCreate(async (user) => {
     const outcome = await provisionUserProfile(user);

@@ -384,10 +384,15 @@
   .turn-strip {
     /* --fit: a one-screen guide page sizes the frames to the screen
        (GuideFitBox); unset elsewhere, so print keeps these sizes. */
-    --frame-size: clamp(
-      calc(5rem * min(var(--fit, 1), 1)),
-      18cqw,
-      calc(11rem * var(--fit, 1))
+    /* Under the animation: one size on every screen of a window, like the
+       canvas over it, and never under 88px. */
+    --frame-size: max(
+      88px,
+      min(
+        calc(var(--fit-area-h, 100vh) * 0.19),
+        18cqw,
+        calc(11rem * var(--fit, 1))
+      )
     );
     container-type: inline-size;
     /* inline-size containment zeroes this element's intrinsic width, so it
@@ -511,7 +516,8 @@
   }
 
   .turn-strip-caption {
-    font-size: 1rem;
+    font-family: "Cormorant Garamond", Georgia, serif;
+    font-size: 1.1rem;
     font-style: italic;
     letter-spacing: 0.01em;
     color: var(--ink-dim, #a8a8b4);

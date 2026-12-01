@@ -10,8 +10,8 @@
  * 302 redirect — no broken cards, just slower social previews.
  */
 
-import * as functions from "firebase-functions";
 import { defineSecret } from "firebase-functions/params";
+import { runAsV1 } from "./runtime/runAs";
 
 const cfAccountId = defineSecret("CLOUDFLARE_ACCOUNT_ID");
 const cfApiToken = defineSecret("CLOUDFLARE_API_TOKEN");
@@ -31,10 +31,9 @@ function buildThumbnailUrl(word: string | null): string | null {
   return `https://firebasestorage.googleapis.com/v0/b/the-kinetic-alphabet.appspot.com/o/thumbnails%2F${encodeURIComponent(word)}-staff.png?alt=media`;
 }
 
-export const syncShortcodeToKV = functions
-  .runWith({
-    secrets: [cfAccountId, cfApiToken, kvNamespaceId],
-  })
+export const syncShortcodeToKV = runAsV1({
+  secrets: [cfAccountId, cfApiToken, kvNamespaceId],
+})
   .region("us-central1")
   .firestore.document("shortcodes/{code}")
   .onWrite(async (change, context) => {

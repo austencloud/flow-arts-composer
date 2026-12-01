@@ -17,6 +17,7 @@ export type LoopStageProps = Pick<
   | "onRhythmChange"
   | "onLoopDisable"
   | "handRelationship"
+  | "closedByExtend"
   | "onPickNeedsFit"
 >;
 

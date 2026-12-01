@@ -33,9 +33,7 @@ export const hmType1Content: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      'When both hands move to adjacent locations, it’s called a <span class="cy">Dual</span><span class="pu">-Shift</span>.<br>' +
-      'Our first <span class="cy">Dual</span><span class="pu">-Shifts</span> correspond to the four modes of time/direction: SS, TS, SO, TO.<br>' +
-      "You can determine the start position by looking at the non-pointed end of the arrow.",
+      'When both hands move to adjacent locations, it’s called a <span class="cy">Dual</span><span class="pu">-Shift</span>.<br>The first <span class="cy">Dual</span><span class="pu">-Shifts</span> correspond to the four modes of time/direction: SS, TS, SO, TO.<br>You can determine the start position by looking at the non-pointed end of the arrow.',
   },
   { kind: "heading", level: 2, text: "Split-Same" },
   {
@@ -62,10 +60,7 @@ export const hmType1Content: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "The Kinetic Alphabet puts focus on simultaneous motions between<br>" +
-      "two positions, relative to the center point.<br>" +
-      'Let’s try another type of <span class="cy">Dual</span><span class="pu">-Shift</span>.<br>' +
-      "What happens when we move between α and β?",
+      'The Kinetic Alphabet puts focus on simultaneous motions between<br>two positions, relative to the center point.<br>Here is another type of <span class="cy">Dual</span><span class="pu">-Shift</span>.<br>What happens when the hands move between α and β?',
   },
   { kind: "heading", level: 2, text: "Split-Opp" },
   {

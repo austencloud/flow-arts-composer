@@ -50,6 +50,7 @@ import {
   stanceLateralMean,
   stanceTargetsForPropStates,
   type GripPropState,
+  type GripTargetXZ,
   type UpperBodyStancePlan,
   type UpperBodyStanceTargets,
 } from "./upper-body-stance-planner";
@@ -65,6 +66,10 @@ const SAMPLES_PER_STEP = 24;
  * narrow enough that a real quarter-degree drift still reads as motion.
  */
 const PLATEAU_EPSILON_RAD = (0.25 * Math.PI) / 180;
+/** A restart this far from the loop's start, metres, can be a cut. */
+const SEAM_CUT_MIN_M = 0.05;
+/** And only when it is this many times the score's largest sample step. */
+const SEAM_CUT_STEP_RATIO = 3;
 
 /**
  * How far ahead of the props the *shoulder line* begins turning, in motion
@@ -189,6 +194,12 @@ export interface StanceYawTrack {
   readonly rawLateral: readonly number[];
   /** Full front route used while solving the alternative hard-beat track. */
   readonly frontRouteOnly?: boolean;
+  /**
+   * A looping score whose props jump at the restart: the last beat does not
+   * end where the first begins. Each pass then reads its turn from itself
+   * alone, so the chest never takes the end of the loop into its start.
+   */
+  readonly seamCut?: boolean;
   /** Accepted front route episodes, shared with the displaced prop track. */
   readonly frontRouteEvents?: readonly FrontRouteEvent[];
 }
@@ -319,8 +330,13 @@ function hermite(
   );
 }
 
-function evaluate(track: StanceYawTrack, scoreTime: number): number {
-  const { keyTimes, keyValues, keyTangents, stepCount, loop } = track;
+function evaluate(
+  track: StanceYawTrack,
+  scoreTime: number,
+  wrap = track.loop
+): number {
+  const { keyTimes, keyValues, keyTangents, stepCount } = track;
+  const loop = wrap;
   const n = keyTimes.length;
   if (n === 0) return 0;
   if (n === 1) return keyValues[0]!;
@@ -453,12 +469,14 @@ export function buildStanceYawTrack(
   const rawTimes: number[] = new Array(total);
   const rawDesire: number[] = new Array(total);
   const rawLateral: number[] = new Array(total);
+  const rawTargets: UpperBodyStanceTargets[] = new Array(total);
   for (let i = 0; i < total; i++) {
     const scoreTime = i / perStep;
     const targets = options.targetsAtScoreTime(scoreTime);
     rawTimes[i] = scoreTime;
     rawDesire[i] = planUpperBodyStanceYawTarget(targets);
     rawLateral[i] = stanceLateralMean(targets);
+    rawTargets[i] = targets;
   }
 
   const { keyTimes, keyValues } = reduceToKeys(rawTimes, rawDesire);
@@ -478,7 +496,34 @@ export function buildStanceYawTrack(
     rawTimes,
     rawDesire,
     rawLateral,
+    seamCut: options.loop && loopSeamIsCut(rawTargets),
   };
+}
+
+/**
+ * Whether a hand's target jumps from the last sample to the first. A closed
+ * loop crosses its restart like any other sample step; a cut moves much
+ * further than the score ever moves in one step.
+ */
+function loopSeamIsCut(samples: readonly UpperBodyStanceTargets[]): boolean {
+  const n = samples.length;
+  if (n < 2) return false;
+  for (const side of ["left", "right"] as const) {
+    const gap = (a: GripTargetXZ | null, b: GripTargetXZ | null) =>
+      a && b ? Math.hypot(a.x - b.x, a.z - b.z) : 0;
+    let interior = 0;
+    for (let i = 0; i < n - 1; i++) {
+      interior = Math.max(
+        interior,
+        gap(samples[i]![side], samples[i + 1]![side])
+      );
+    }
+    const seam = gap(samples[n - 1]![side], samples[0]![side]);
+    if (seam > Math.max(SEAM_CUT_MIN_M, SEAM_CUT_STEP_RATIO * interior)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -490,6 +535,24 @@ export function buildStanceYawTrack(
  * lower spine gets there first and the chest completes the turn. The head
  * reads further back still, so it is the last thing to settle.
  */
+/**
+ * The curve read at offsets from one score time. Across a cut seam the
+ * offsets stay inside the current pass: a reading before its first beat
+ * holds the start, one past its last beat holds the end.
+ */
+function readerFor(
+  track: StanceYawTrack,
+  scoreTime: number
+): (offsetSteps: number) => number {
+  const { stepCount } = track;
+  if (!track.loop || !track.seamCut || !(stepCount > 0)) {
+    return (offset) => evaluate(track, scoreTime + offset);
+  }
+  const local = ((scoreTime % stepCount) + stepCount) % stepCount;
+  return (offset) =>
+    evaluate(track, clamp(local + offset, 0, stepCount), false);
+}
+
 export function sampleStanceYawTrack(
   track: StanceYawTrack | null,
   scoreTime: number
@@ -504,13 +567,10 @@ export function sampleStanceYawTrack(
       headLagRad: 0,
     };
   }
-  const planRad = evaluate(track, scoreTime);
-  const leadingSpine =
-    SPINE1_SHARE *
-    evaluate(track, scoreTime + SPINE2_SHARE * TORSO_STAGGER_STEPS);
-  const trailingSpine =
-    SPINE2_SHARE *
-    evaluate(track, scoreTime - SPINE1_SHARE * TORSO_STAGGER_STEPS);
+  const at = readerFor(track, scoreTime);
+  const planRad = at(0);
+  const leadingSpine = SPINE1_SHARE * at(SPINE2_SHARE * TORSO_STAGGER_STEPS);
+  const trailingSpine = SPINE2_SHARE * at(-SPINE1_SHARE * TORSO_STAGGER_STEPS);
   const chestRad = clamp(
     leadingSpine + trailingSpine,
     -MAX_STANCE_YAW_RAD,
@@ -526,10 +586,7 @@ export function sampleStanceYawTrack(
   );
   const spine1Rad = SPINE1_SHARE * chestRad + staggerRad;
   const spine2Rad = SPINE2_SHARE * chestRad - staggerRad;
-  const headTarget = evaluate(
-    track,
-    scoreTime - SPINE1_SHARE * TORSO_STAGGER_STEPS - HEAD_DRAG_STEPS
-  );
+  const headTarget = at(-SPINE1_SHARE * TORSO_STAGGER_STEPS - HEAD_DRAG_STEPS);
   const headLagRad = softLimit(headTarget - chestRad, MAX_HEAD_LAG_RAD);
   return {
     planRad,

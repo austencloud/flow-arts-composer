@@ -1,7 +1,12 @@
 import {
   AdditiveBlending,
   Color,
+  CubeCamera,
   Group,
+  HalfFloatType,
+  type Object3D,
+  type WebGLRenderer,
+  WebGLCubeRenderTarget,
   Mesh,
   PlaneGeometry,
   RepeatWrapping,
@@ -12,12 +17,12 @@ import {
 } from "three";
 
 import { createOrganicPondShape } from "../../primitives/organic-pond-shape";
-import { AUTUMN_MOON_DIRECTION } from "../../scenes/autumn/runtime/lighting/autumn-moon";
 import { AUTUMN_POND_LAYOUT } from "../../scenes/autumn/runtime/water/autumn-pond-layout";
 import {
   createAutumnPondNormalMap,
   createAutumnPondSurfaceMaterial,
 } from "../../scenes/autumn/runtime/water/autumn-pond-surface-material";
+import type { AutumnSun } from "./autumn-sun";
 
 export interface AutumnPond {
   object: Group;
@@ -25,6 +30,12 @@ export interface AutumnPond {
   setGroundY(groundY: number): void;
   setMotionScale(scale: number): void;
   setActive(active: boolean): void;
+  /**
+   * Renders the clearing once into a small cube map from the water so the
+   * pond holds the sky and the glowing trees. Cheap: one capture, not per
+   * frame. Returns false when nothing was captured.
+   */
+  captureReflection(renderer: WebGLRenderer, scene: Object3D): boolean;
   dispose(): void;
 }
 
@@ -65,6 +76,7 @@ function configureWaterNormal(texture: Texture, repeat: number): void {
 /** Exact renderer-neutral form of AutumnPond. */
 export function createAutumnPond(options: {
   groundY: number;
+  sun?: AutumnSun;
   motionScale?: number;
   position?: readonly [number, number, number];
   radiusX?: number;
@@ -99,6 +111,13 @@ export function createAutumnPond(options: {
     bodyNormal,
     coatNormal
   );
+  // Sunset water: a dark teal body that takes its colour from what it holds.
+  surfaceMaterial.color.set("#22343a");
+  surfaceMaterial.emissive.set("#1a1410");
+  surfaceMaterial.specularColor.set("#ffcf9a");
+  surfaceMaterial.envMapIntensity = 0.85;
+  surfaceMaterial.roughness = 0.22;
+  surfaceMaterial.opacity = 0.86;
   const surface = new Mesh(surfaceGeometry, surfaceMaterial);
   surface.name = "autumn-pond-surface";
   surface.rotation.x = -Math.PI / 2;
@@ -108,8 +127,8 @@ export function createAutumnPond(options: {
   const glintMaterial = new ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uColor: { value: new Color("#cddcff") },
-      uStrength: { value: 0.055 },
+      uColor: { value: new Color("#ffc27a") },
+      uStrength: { value: 0.22 },
     },
     transparent: true,
     depthWrite: false,
@@ -118,19 +137,20 @@ export function createAutumnPond(options: {
     fragmentShader: GLINT_FRAGMENT_SHADER,
   });
   const glint = new Mesh(glintGeometry, glintMaterial);
-  glint.name = "autumn-pond-moon-glint";
+  glint.name = "autumn-pond-sun-glint";
   glint.rotation.x = -Math.PI / 2;
-  glint.rotation.z = Math.atan2(
-    AUTUMN_MOON_DIRECTION[0],
-    AUTUMN_MOON_DIRECTION[2]
-  );
   glint.renderOrder = 81;
+  // The glint is the low sun's path on the water, so it lies along the sun.
+  const stopSun = options.sun?.onChange((direction) => {
+    glint.rotation.z = Math.atan2(direction.x, direction.z);
+  });
   root.add(surface, glint);
 
   let groundY = options.groundY;
   let motionScale = Math.max(0, options.motionScale ?? 1);
   let elapsed = 0;
   let disposed = false;
+  let reflection: WebGLCubeRenderTarget | null = null;
   function place(): void {
     const pondY = (position[1] ?? groundY) + waterLevelOffset;
     root.position.set(position[0], pondY, position[2]);
@@ -162,9 +182,25 @@ export function createAutumnPond(options: {
     setActive(active) {
       root.visible = active;
     },
+    captureReflection(renderer, scene) {
+      if (disposed) return false;
+      reflection ??= new WebGLCubeRenderTarget(128, { type: HalfFloatType });
+      const camera = new CubeCamera(0.5, 400, reflection);
+      root.updateWorldMatrix(true, false);
+      camera.position.set(0, 0.25, 0).applyMatrix4(root.matrixWorld);
+      const wasVisible = root.visible;
+      root.visible = false;
+      camera.update(renderer, scene as never);
+      root.visible = wasVisible;
+      surfaceMaterial.envMap = reflection.texture;
+      surfaceMaterial.needsUpdate = true;
+      return true;
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
+      stopSun?.();
+      reflection?.dispose();
       surfaceGeometry.dispose();
       surfaceMaterial.dispose();
       bodyNormal.dispose();

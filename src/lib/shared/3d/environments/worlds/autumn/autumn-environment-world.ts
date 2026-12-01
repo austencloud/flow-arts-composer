@@ -2,9 +2,11 @@ import {
   Color,
   FogExp2,
   Group,
+  Vector3,
   type Camera,
   type Object3D,
   type Scene,
+  type WebGLRenderer,
 } from "three";
 
 import {
@@ -16,34 +18,25 @@ import type {
   AutumnQualityTier,
 } from "../../scenes/autumn/quality/autumn-quality";
 import { getAutumnQualityConfig } from "../../scenes/autumn/quality/autumn-quality";
-import {
-  AUTUMN_MOON_TEXTURE_URL,
-  AUTUMN_MOON_VISUAL_DIRECTION,
-} from "../../scenes/autumn/runtime/lighting/autumn-moon";
-import { AUTUMN_POND_LAYOUT } from "../../scenes/autumn/runtime/water/autumn-pond-layout";
-import type {
-  MoonConfig,
-  StarfieldConfig,
-} from "../../domain/models/scene-configs";
-import {
-  createAutumnParticleLayers,
-  createAutumnSky,
-  createAutumnStarfield,
-  type AutumnParticleLayers,
-  type AutumnStarfield,
-} from "./autumn-atmosphere";
+import { createAutumnClearingMaterials } from "./autumn-clearing-materials";
+import { AUTUMN_CLEARING_LAYOUT } from "./autumn-clearing-layout";
+import { placeAutumnEdgeItems } from "./autumn-edge-items";
+import { createAutumnPerformerShadows } from "./autumn-performer-shadows";
 import type { AutumnEnvironmentAssets } from "./autumn-environment-assets";
+import { createAutumnFloor } from "./autumn-floor";
 import {
   createAutumnInteraction,
   type AutumnInteraction,
   type AutumnPresencePoint,
   type AutumnPulseTarget,
 } from "./autumn-interaction";
-import { createAutumnLightingRig } from "./autumn-lighting";
+import { createAutumnLanterns } from "./autumn-lanterns";
+import { createAutumnLife } from "./autumn-life";
+import { createAutumnLightRig } from "./autumn-light-rig";
 import { createAutumnMagicHabitats } from "./autumn-magic-habitats";
-import { createAutumnMaterialRuntime } from "./autumn-material-runtime";
 import { createAutumnPond } from "./autumn-pond";
-import { createAutumnStage } from "./autumn-stage";
+import { createAutumnSky } from "./autumn-sky";
+import { createAutumnSun, type AutumnSun } from "./autumn-sun";
 import { createAutumnWisps, type AutumnWisps } from "./autumn-wisps";
 
 export interface AutumnEnvironmentWorldOptions {
@@ -58,6 +51,11 @@ export interface AutumnEnvironmentWorldOptions {
   motionScale?: number;
   random?: () => number;
   active?: boolean;
+  /**
+   * When given, the pond captures one small reflection of the clearing a few
+   * frames after the world starts, so it holds the sky and the glowing trees.
+   */
+  renderer?: WebGLRenderer;
 }
 
 export interface AutumnEnvironmentWorld {
@@ -65,6 +63,8 @@ export interface AutumnEnvironmentWorld {
   fog: FogExp2;
   background: Color;
   environmentRoot: Object3D;
+  /** The one sun vector every light, glow and glint reads from. */
+  sun: AutumnSun;
   update(deltaSeconds: number, elapsedSeconds: number, camera: Camera): void;
   pointerMove(ndcX: number, ndcY: number): boolean;
   pointerLeave(): void;
@@ -73,44 +73,30 @@ export interface AutumnEnvironmentWorld {
   setGroundY(groundY: number): void;
   setMotionScale(scale: number): void;
   setPerformers(performers: readonly AutumnPresencePoint[]): void;
+  /** Grows or shrinks the boarded floor with the performers' stage. */
+  setStage(width: number, depth: number, zOffset: number): void;
   setTier(tier: AutumnQualityTier): void;
   dispose(): void;
 }
 
-const AUTUMN_MOON: MoonConfig = {
-  enabled: true,
-  texture: AUTUMN_MOON_TEXTURE_URL,
-  direction: AUTUMN_MOON_VISUAL_DIRECTION,
-  angularDiameterDegrees: 2.8,
-  opacity: 0.96,
-  glowScale: 1.52,
-  glowOpacity: 0.075,
-  surfaceLift: 0.34,
-  horizonWarmth: 0.25,
-};
-
-function starfieldConfig(
-  config: AutumnSceneConfig,
-  tier: AutumnQualityTier
-): StarfieldConfig {
-  return {
-    enabled: config.stars.enabled,
-    count: Math.round(
-      (tier === "high" ? 720 : tier === "medium" ? 520 : 320) *
-        config.stars.countScale
-    ),
-    radius: 88,
-    sizeRange: [0.45 * config.stars.sizeScale, 1.35 * config.stars.sizeScale],
-    twinkleSpeed: 0.34,
-    intensity: config.stars.intensity,
-    magnitudeFalloff: 1.8,
-    brightnessFloor: 0.24,
-    horizonSpread: 0.52,
-    elevationRangeDegrees: [4, 24],
-  };
+/** A few leaves fall, not a storm of them. */
+function fallingLeafCount(quality: AutumnQualityConfig): number {
+  return Math.round(quality.leafCount / 4);
 }
 
-/** Builds the complete production Autumn graph from shared authored assets. */
+function fireflyCount(quality: AutumnQualityConfig): number {
+  return Math.round(quality.fireflyCount / 4);
+}
+
+/** Where an authored anchor sits in the environment's own frame. */
+function anchorIn(environment: Object3D, name: string): Vector3 | null {
+  const anchor = environment.getObjectByName(name);
+  if (!anchor) return null;
+  environment.updateWorldMatrix(true, true);
+  return environment.worldToLocal(anchor.getWorldPosition(new Vector3()));
+}
+
+/** Builds the Autumn clearing graph from the shared Blender asset. */
 export function createAutumnEnvironmentWorld(
   options: AutumnEnvironmentWorldOptions,
   assets: AutumnEnvironmentAssets
@@ -129,53 +115,72 @@ export function createAutumnEnvironmentWorld(
   environment.name ||= "autumn-authored-environment";
   environment.position.y = groundY;
 
-  const sky = createAutumnSky(config.sky, AUTUMN_MOON, assets.moonTexture);
-  const stars: AutumnStarfield = createAutumnStarfield(
-    starfieldConfig(config, tier),
+  const sun = createAutumnSun();
+  const sky = createAutumnSky(config.sky, sun);
+  const lighting = createAutumnLightRig({ sun, quality, groundY });
+  const materials = createAutumnClearingMaterials({
+    environment,
+    sun,
     motionScale,
-    options.random
-  );
-  const stage = createAutumnStage({
+    shadows: quality.shadows,
+  });
+  const floor = createAutumnFloor({
+    groundY,
     width: options.stageWidth,
     depth: options.stageDepth,
-    groundY,
-    stageZOffset: options.stageZOffset,
+    zOffset: options.stageZOffset,
     showDirectionCues: options.showDirectionCues,
   });
-  const lighting = createAutumnLightingRig(quality, groundY);
-  const materials = createAutumnMaterialRuntime({
-    environment,
-    tier,
-    quality,
-    groundDetailMap: assets.groundDetailMap,
-    groundDetailStrength: config.groundDetailStrength,
-    motionScale,
-    active,
-  });
-  const pondCenter = [
-    AUTUMN_POND_LAYOUT.centerX,
+
+  // Everything at the floor's edge keeps its distance from the rim.
+  let rimRadius = floor.radius;
+  placeAutumnEdgeItems(environment, rimRadius);
+  const lanterns = createAutumnLanterns({ groundY, rimRadius, motionScale });
+  lighting.setPorchLamp(anchorIn(environment, "Autumn_Anchor_PorchLamp"));
+
+  const life = createAutumnLife({
     groundY,
-    AUTUMN_POND_LAYOUT.centerZ,
-  ] as const;
-  const pond = createAutumnPond({ groundY, position: pondCenter, motionScale });
+    sun,
+    leafCount: fallingLeafCount(quality),
+    fireflyCount: fireflyCount(quality),
+    motionScale,
+    chimney: anchorIn(environment, "Autumn_Anchor_Chimney"),
+    random: options.random,
+    rimRadius,
+  });
+
+  const pond = createAutumnPond({
+    groundY,
+    sun,
+    position: [
+      AUTUMN_CLEARING_LAYOUT.fixed.pond.x,
+      groundY,
+      AUTUMN_CLEARING_LAYOUT.fixed.pond.z,
+    ],
+    radiusX: AUTUMN_CLEARING_LAYOUT.fixed.pond.radiusX,
+    radiusZ: AUTUMN_CLEARING_LAYOUT.fixed.pond.radiusZ,
+    motionScale,
+  });
   const habitats = createAutumnMagicHabitats({
     environment,
     groundY,
     intensity: config.magicIntensity,
-  });
-  let particles: AutumnParticleLayers = createAutumnParticleLayers({
-    quality,
-    groundY,
-    pondCenter,
-    motionScale,
-    random: options.random,
+    rimRadius,
   });
   let wisps: AutumnWisps = createAutumnWisps({
     count: quality.wispCount,
     groundY,
     active,
     motionScale,
+    rimRadius,
   });
+  const performerShadows = createAutumnPerformerShadows({
+    sunDirection: sun.direction.value,
+    performers: options.performerPositions ?? [],
+  });
+  // Floor-space: the floor group carries groundY.
+  floor.object.add(performerShadows.object);
+
   const pulseTargets: AutumnPulseTarget[] = [
     ...wisps.targets,
     ...habitats.targets,
@@ -190,11 +195,11 @@ export function createAutumnEnvironmentWorld(
 
   root.add(
     sky.object,
-    stars.object,
     environment,
-    stage.object,
+    floor.object,
     lighting.object,
-    particles.object,
+    lanterns.object,
+    life.object,
     wisps.object,
     habitats.object,
     pond.object
@@ -202,29 +207,21 @@ export function createAutumnEnvironmentWorld(
   root.visible = active;
 
   const fog = new FogExp2(config.fog.color, config.fog.density);
-  const background = new Color("#120b2b");
+  // The lowest sky band meets the fogged hills, so the clear colour matches it.
+  const background = new Color(config.sky.bottomColor);
 
-  function replaceTieredEcology(nextQuality: AutumnQualityConfig): void {
-    root.remove(particles.object, wisps.object);
-    particles.dispose();
+  const renderer = options.renderer ?? null;
+  let framesUntilReflection = renderer ? 4 : -1;
+
+  function replaceWisps(nextQuality: AutumnQualityConfig): void {
+    root.remove(wisps.object);
     wisps.dispose();
-    const nextPondCenter = [
-      AUTUMN_POND_LAYOUT.centerX,
-      groundY,
-      AUTUMN_POND_LAYOUT.centerZ,
-    ] as const;
-    particles = createAutumnParticleLayers({
-      quality: nextQuality,
-      groundY,
-      pondCenter: nextPondCenter,
-      motionScale,
-      random: options.random,
-    });
     wisps = createAutumnWisps({
       count: nextQuality.wispCount,
       groundY,
       active,
       motionScale,
+      rimRadius,
     });
     pulseTargets.splice(
       0,
@@ -232,7 +229,7 @@ export function createAutumnEnvironmentWorld(
       ...wisps.targets,
       ...habitats.targets
     );
-    root.add(particles.object, wisps.object);
+    root.add(wisps.object);
   }
 
   return {
@@ -240,15 +237,26 @@ export function createAutumnEnvironmentWorld(
     fog,
     background,
     environmentRoot: environment,
-    update(deltaSeconds, _elapsedSeconds, camera) {
+    sun,
+    update(deltaSeconds, elapsedSeconds, camera) {
       if (disposed || !active) return;
-      sky.update(camera);
-      stars.update(deltaSeconds);
+      sky.update(camera, elapsedSeconds * motionScale);
       materials.update(deltaSeconds);
-      particles.update(deltaSeconds);
+      const flicker = lanterns.update(deltaSeconds);
+      lighting.setFlicker(flicker);
+      life.update(deltaSeconds);
       wisps.update(deltaSeconds, camera);
       pond.update(deltaSeconds);
       interaction.update(deltaSeconds, camera);
+      if (renderer && framesUntilReflection >= 0) {
+        if (framesUntilReflection === 0) {
+          let top: Object3D = root;
+          while (top.parent) top = top.parent;
+          sky.update(camera, elapsedSeconds * motionScale);
+          pond.captureReflection(renderer, top);
+        }
+        framesUntilReflection -= 1;
+      }
     },
     pointerMove(ndcX, ndcY) {
       return interaction.pointerMove(ndcX, ndcY);
@@ -260,7 +268,6 @@ export function createAutumnEnvironmentWorld(
       if (disposed) return;
       active = nextActive;
       root.visible = nextActive;
-      materials.setActive(nextActive);
       lighting.setActive(nextActive);
       pond.setActive(nextActive);
       wisps.setActive(nextActive);
@@ -270,10 +277,9 @@ export function createAutumnEnvironmentWorld(
       if (disposed) return;
       config = nextConfig;
       sky.setColors(config.sky);
-      stars.setConfig(starfieldConfig(config, tier));
       fog.color.set(config.fog.color);
       fog.density = config.fog.density;
-      materials.setGroundDetailStrength(config.groundDetailStrength);
+      background.set(config.sky.bottomColor);
       habitats.setIntensity(config.magicIntensity);
       interaction.setMagicIntensity(config.magicIntensity);
     },
@@ -281,9 +287,10 @@ export function createAutumnEnvironmentWorld(
       if (disposed || nextGroundY === groundY) return;
       groundY = nextGroundY;
       environment.position.y = nextGroundY;
-      stage.setGroundY(nextGroundY);
+      floor.setGroundY(nextGroundY);
       lighting.setGroundY(nextGroundY);
-      particles.setGroundY(nextGroundY);
+      lanterns.setGroundY(nextGroundY);
+      life.setGroundY(nextGroundY);
       wisps.setGroundY(nextGroundY);
       habitats.setGroundY(nextGroundY);
       pond.setGroundY(nextGroundY);
@@ -295,33 +302,46 @@ export function createAutumnEnvironmentWorld(
       if (nextMotionScale === motionScale) return;
       motionScale = nextMotionScale;
       materials.setMotionScale(motionScale);
-      stars.setMotionScale(motionScale);
-      particles.setMotionScale(motionScale);
+      lanterns.setMotionScale(motionScale);
+      life.setMotionScale(motionScale);
       wisps.setMotionScale(motionScale);
       pond.setMotionScale(motionScale);
     },
     setPerformers(performers) {
       interaction.setPresence(performers);
+      performerShadows.setPerformers(performers);
+    },
+    setStage(width, depth, zOffset) {
+      if (disposed) return;
+      floor.setStage(width, depth, zOffset);
+      if (floor.radius === rimRadius) return;
+      rimRadius = floor.radius;
+      placeAutumnEdgeItems(environment, rimRadius);
+      lanterns.setRim(rimRadius);
+      life.setRim(rimRadius);
+      wisps.setRim(rimRadius);
+      habitats.setRim(rimRadius);
     },
     setTier(nextTier) {
       if (disposed || nextTier === tier) return;
       tier = nextTier;
       quality = getAutumnQualityConfig(tier);
-      materials.setQuality(tier, quality);
       lighting.setQuality(quality);
-      stars.setConfig(starfieldConfig(config, tier));
-      replaceTieredEcology(quality);
+      materials.setShadows(quality.shadows);
+      life.setCounts(fallingLeafCount(quality), fireflyCount(quality));
+      replaceWisps(quality);
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       interaction.dispose();
+      performerShadows.dispose();
       materials.dispose();
       sky.dispose();
-      stars.dispose();
-      stage.dispose();
+      floor.dispose();
       lighting.dispose();
-      particles.dispose();
+      lanterns.dispose();
+      life.dispose();
       wisps.dispose();
       habitats.dispose();
       pond.dispose();

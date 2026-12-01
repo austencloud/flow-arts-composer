@@ -6,11 +6,17 @@ import { EffectRenderer } from "./effects/effect-renderer";
 export class AnimalOverlayRenderer extends EffectRenderer {
   private renderer = new Animal2DRenderer();
 
-  renderFrame(params: Animal2DParams, tips: EmitterTip[], dt: number, loopDetected?: boolean): void {
+  renderFrame(
+    params: Animal2DParams,
+    tips: EmitterTip[],
+    dt: number,
+    loopDetected?: boolean,
+    pathBreak?: boolean
+  ): void {
     const ctx = this.ctx;
     if (!ctx) return;
     ctx.clearRect(0, 0, this.width, this.height);
-    this.renderer.render(ctx, params, tips, dt, this.scale, loopDetected);
+    this.renderer.render(ctx, params, tips, dt, this.scale, loopDetected, pathBreak);
   }
 
   protected override onClear(): void {

@@ -15,9 +15,10 @@ import {
 } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
 import type { LOOPOption } from "./loop-validator";
 import type { OrientationAlignment } from "./orientation-alignment-calculator";
+import type {
+  LOOPType} from "#lib/shared/foundation/domain/models/generation/circular-models.js";
 import {
-  Period,
-  LOOPType,
+  Period
 } from "#lib/shared/foundation/domain/models/generation/circular-models.js";
 import type { Letter } from "#lib/shared/foundation/domain/models/letter.js";
 import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
@@ -67,6 +68,12 @@ export interface ExtensionAnalysis {
 export interface ExtensionOptions {
   /** The LOOP type to use for extension */
   loopType: LOOPType;
+  /**
+   * The exact LOOP to run, when the caller already knows it (the LOOP tab
+   * asks for mixes the old types can't say, such as "Rotated, then Swapped").
+   * With a spec, the steps are completed exactly as it says and saved with it.
+   */
+  spec?: LOOPSpec;
   /** Period override */
   period?: Period;
   /** Difficulty level (1-3) */
@@ -163,9 +170,11 @@ import {
 } from "#lib/shared/foundation/domain/models/generation/circular-placement-maps.js";
 import {
   completeLOOPExtension,
-  LOOPType as EngineLOOPType,
+  loopSpecToWire,
   Period as EnginePeriod,
+  type LOOPSpec,
 } from "@tka/sequence-engine/loop";
+import { toEngineLOOPType } from "#lib/shared/create/services/loop-name.js";
 
 export class SequenceExtender {
   constructor(
@@ -293,6 +302,7 @@ export class SequenceExtender {
     sequence: SequenceData,
     options: ExtensionOptions
   ): Promise<StepData[]> {
+    if (options.spec) return this.generateSpecSteps(sequence, options.spec);
     const analysis = this.analyzeSequence(sequence);
 
     if (!analysis.canExtend) {
@@ -323,6 +333,37 @@ export class SequenceExtender {
           : EnginePeriod.HALVED,
     });
 
+    const derivedStepNumbers = new Set(completion.derivedStepIndices);
+    return completion.steps.filter((step) =>
+      derivedStepNumbers.has(step.stepNumber)
+    ) as StepData[];
+  }
+
+  /**
+   * Completes the steps as one exact LOOP. A LOOP whose steps happen to look
+   * the same after one of its changes comes out with fewer repeats than its
+   * name promises (the engine drops a repeat that copies another), and then it
+   * isn't that LOOP at all, so this refuses it instead of saving it under a
+   * name it doesn't keep.
+   */
+  private generateSpecSteps(
+    sequence: SequenceData,
+    spec: LOOPSpec
+  ): StepData[] {
+    const sequenceSteps =
+      this.sequenceAnalyzer.convertSequenceToBeats(sequence);
+    if (sequenceSteps.length === 0) {
+      throw new Error("No steps in sequence to extend");
+    }
+    const completion = completeLOOPExtension(sequenceSteps, { spec });
+    const repeats =
+      completion.steps.filter((step) => step.stepNumber > 0).length /
+      completion.seedStepCount;
+    if (repeats < completion.structuralExpansionMultiplier) {
+      throw new Error(
+        `These steps repeat in ${repeats} parts, fewer than the LOOP needs`
+      );
+    }
     const derivedStepNumbers = new Set(completion.derivedStepIndices);
     return completion.steps.filter((step) =>
       derivedStepNumbers.has(step.stepNumber)
@@ -385,6 +426,7 @@ export class SequenceExtender {
       word,
       isCircular: true,
       loopType: options.loopType,
+      ...(options.spec ? { loopSpec: loopSpecToWire(options.spec) } : {}),
     };
 
     // Process reversals for the extended sequence
@@ -542,12 +584,6 @@ export class SequenceExtender {
     );
     return this.extendSequence(sequenceWithBridge, { loopType, period });
   }
-}
-
-function toEngineLOOPType(loopType: LOOPType): EngineLOOPType {
-  if (loopType === LOOPType.STRICT_REWOUND) return EngineLOOPType.REWOUND;
-  // Every other app LOOP type shares its string value with the engine enum.
-  return loopType as unknown as EngineLOOPType;
 }
 
 // ============================================================================

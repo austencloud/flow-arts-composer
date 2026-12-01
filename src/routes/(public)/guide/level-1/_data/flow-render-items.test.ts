@@ -195,11 +195,21 @@ describe("flowRenderItems", () => {
     expect(words.length).toBe(2);
   });
   it("keeps a run of cards' captions when words join them", () => {
-    const items = flowRenderItems([card("A"), card("B"), p("Words.")], "", undefined, {
+    // Short words: the cards share a screen, each under its caption.
+    const row = flowRenderItems([card("A"), card("B"), p("Words.")], "", undefined, {
       room: room(),
     });
-    const last = items[items.length - 1]!;
+    expect(
+      row.filter((it) => it.type === "showcase").map((it) => it.type === "showcase" && it.card.figureTitle)
+    ).toEqual(["A", "B"]);
+    // Words too long for one row: one card to a screen, the words beside it.
+    const long = `${"x".repeat(450)}.`;
+    const apart = flowRenderItems([card("A"), card("B"), p(long)], "", undefined, {
+      room: room(),
+    });
+    const last = apart[apart.length - 1]!;
     expect(last.type === "showcase" && last.keepCaption).toBe(true);
+    expect(last.type === "showcase" && !!last.inRun).toBe(false);
   });
 });
 
@@ -367,17 +377,16 @@ describe("the Staff Motions page", () => {
   it.each([
     [375, 667],
     [1440, 900],
-  ])("holds both opener cards and their question on screen 1 at %ix%i", (w, h) => {
+  ])("holds both named opener cards on screen 1 at %ix%i", (w, h) => {
     const { items, screens } = cut(w, h);
     const first = screens[0]!.items.map((i) => items[i]!);
     const cards = first.filter(
       (it) => it.type === "showcase" && it.card.figureCard
     );
-    expect(cards.map((it) => it.type === "showcase" && it.card.blindTitle)).toEqual(["A", "B"]);
-    const choice = first.find(
-      (it) => it.type === "block" && it.block.kind === "figureChoice"
-    );
-    expect(choice).toBeDefined();
+    expect(cards.map((it) => it.type === "showcase" && it.card.figureTitle)).toEqual([
+      "Prospin",
+      "Antispin",
+    ]);
     expect(screens.map((s) => s.label)).toContain("Shift");
     expect(screens.filter((s) => s.label === "Shift")).toHaveLength(1);
   });
@@ -474,14 +483,10 @@ describe("pills that name words", () => {
       flowRenderItems(content, "", undefined, { room: screenRoom(w, h) })
     ).map((s) => s.label);
 
-  it("names Alpha and Beta Words' first screen AAAA, like the BBBB that follows", () => {
+  it("names Alpha and Beta Words' rows by every word on them", () => {
     expect(labels(lt1AbcGhiContent, 1440, 900)).toEqual([
-      "AAAA",
-      "BBBB",
-      "CCCC",
-      "GGGG",
-      "HHHH",
-      "IIII",
+      "AAAA · BBBB · CCCC",
+      "GGGG · HHHH · IIII",
     ]);
   });
   it("keeps the first word's name on its second phone screen", () => {

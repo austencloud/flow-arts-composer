@@ -113,6 +113,10 @@ export const TKA_EDIT_HOOKS: EditHooks = {
       if (parsed?.success) next.barFill = parsed.data;
       else if (!patch.barFill) delete next.barFill;
     }
+    if (item.kind === "animation" && patch.ground !== undefined) {
+      if (patch.ground === "clear") next.ground = "clear";
+      else if (patch.ground === null) delete next.ground;
+    }
     if (
       (item.kind === "animation" || item.kind === "moves") &&
       patch.animationAppearance !== undefined

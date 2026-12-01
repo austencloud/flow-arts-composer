@@ -56,12 +56,21 @@
   import {
     SPLIT_ONE_CANVAS,
     splitFitScale,
+    splitHandsGroups,
     splitMountSpan,
     splitMiddleRise,
     splitPose,
     splitSpreadOf,
     type PostAnimationSplit,
   } from "#lib/shared/media-composition/domain/post-animation-split.js";
+  import {
+    SPLIT_CAST_ONE_CANVAS,
+    splitCastCanvases,
+    splitCastGroups,
+    splitCastLayout,
+    splitCastPose,
+    splitsByPerformer,
+  } from "#lib/shared/media-composition/domain/post-animation-split-cast.js";
   import { splitClipSettings, type SplitHandCast } from "../split-hands-paint";
   import {
     panelLiftBar,
@@ -72,7 +81,10 @@
     barFillAt,
     type PostBarFill,
   } from "#lib/shared/media-composition/domain/post-bar-fill.js";
-  import PostStudioSplitHands from "./PostStudioSplitHands.svelte";
+  import { postFrameLookScale } from "../post-frame-look-scale";
+  import PostStudioSplitHands, {
+    type SplitCanvas,
+  } from "./PostStudioSplitHands.svelte";
 
   let {
     sequence,
@@ -96,6 +108,7 @@
     split = null,
     panelLift = null,
     barFill = null,
+    clearGround = false,
     contentSeconds = undefined,
     chromeOpacity = 1,
     mandalaIn = 1,
@@ -130,6 +143,11 @@
      * sequence pass. Absent keeps the pass.
      */
     barFill?: PostBarFill | null;
+    /**
+     * Nothing is drawn behind the animation, so whatever is under the clip
+     * shows around its grid and props.
+     */
+    clearGround?: boolean;
     /** The opening hook: extra performers around the sequence, leaving as it settles. */
     tunnelHook?: { hook: TunnelHook; progress: number } | null;
     /**
@@ -153,8 +171,9 @@
      */
     part?: PostCastPart;
     /**
-     * The clip's split hands: partway through, the canvas parts into a left
-     * hand's canvas and a right hand's. Ignored while `part.hand` is set.
+     * The clip's split: partway through, the canvas parts into a left hand's
+     * canvas and a right hand's, or into its performers' and then their
+     * hands'. Ignored while `part.hand` is set.
      */
     split?: PostAnimationSplit | null;
     /** The clip's content time, its keyframes' clock, which the split reads. */
@@ -257,6 +276,9 @@
   });
   const shared = getViewerStudioSurfaces();
   const owner = {};
+  // The LED glow is judged at one post size; the frame says how far this one is from it.
+  let ledLookScale = $state<number | undefined>(undefined);
+
   function destination(
     node: HTMLElement,
     appearance: PostAnimationItem["animationAppearance"] | null
@@ -276,6 +298,7 @@
             leftPropType,
             rightPropType,
             labelsPainted,
+            ledLookScale,
           }));
     let release = connect(appearance);
     return {
@@ -560,13 +583,38 @@
       ? barFillAt(barFill, contentSeconds)
       : sequenceProgress
   );
-  const splitShown = $derived(
-    activeSplit && contentSeconds !== undefined
-      ? splitPose(activeSplit, contentSeconds, splitFallbackScale)
-      : SPLIT_ONE_CANVAS
+  // A tunnel splitting by performer: where its people and their hands go, and
+  // how far along each is. A clip drawing one performer splits its hands.
+  const splitPerformers = $derived(
+    part?.performer === undefined ? 1 + followerPositions.length : 1
   );
-  // Three across: the single canvas stays, both hands on it, and shrinks to
-  // the middle's size toward its top grid point while the hands peel out.
+  const castLayout = $derived(
+    activeSplit && splitsByPerformer(activeSplit, splitPerformers)
+      ? splitCastLayout(activeSplit, splitPerformers, {
+          width: stageWidth,
+          height: stageHeight,
+          canvasY: liftLayout.canvas.y,
+          canvasSize: liftLayout.canvas.size,
+          gridMode: sequence.gridMode,
+        })
+      : null
+  );
+  const castShown = $derived(
+    activeSplit && castLayout && contentSeconds !== undefined
+      ? splitCastPose(activeSplit, castLayout, contentSeconds)
+      : SPLIT_CAST_ONE_CANVAS
+  );
+  const splitShown = $derived(
+    castLayout
+      ? castShown.people
+      : activeSplit && contentSeconds !== undefined
+        ? splitPose(activeSplit, contentSeconds, splitFallbackScale)
+        : SPLIT_ONE_CANVAS
+  );
+  // Three across: the single canvas stays, whole, and shrinks to the middle's
+  // size while the hands, or the people, peel out. With hands beside it, it
+  // shrinks toward its top grid point; with people, only once their hands
+  // come out under them.
   const splitThree = $derived(Boolean(activeSplit?.three));
   const middleRise = $derived(
     splitThree && splitShown.middle !== 1
@@ -574,15 +622,15 @@
           splitShown.middle,
           liftLayout.canvas.size,
           sequence.gridMode
-        )
+        ) * (castLayout ? castShown.rise : 1)
       : 0
   );
   /** Whether the canvas is moved from where the app puts it. */
   const canvasMoved = $derived(lifting || splitShown.middle !== 1);
   /**
-   * Where the split hands part from, as box shares: the lifted canvas, or
-   * the middle canvas when three across. Its scale is the lift's alone: the
-   * hands' size is against the single canvas before the middle shrinks.
+   * Where the split parts from, as box shares: the lifted canvas, or the
+   * middle canvas when three across. Its scale is the lift's alone: every
+   * canvas's size is against the single canvas before the middle shrinks.
    */
   const splitLift = $derived(
     (lifting || splitThree) && stageWidth > 0 && stageHeight > 0
@@ -593,16 +641,8 @@
         }
       : null
   );
-  // The two extra animators are mounted only around the split, from a little
-  // before it first moves, so the rest of the clip runs one animator and the
-  // hit never waits on them starting.
-  const splitMounted = $derived.by(() => {
-    if (!activeSplit || contentSeconds === undefined) return false;
-    const span = splitMountSpan(activeSplit);
-    return contentSeconds >= span.start && contentSeconds < span.end;
-  });
   let splitReady = $state(false);
-  /** One hand's canvas: every drawn performer's prop on that side. */
+  /** One of the split's canvases: the props a part of the cast draws. */
   function handCast(drawn: CastPartDraw): SplitHandCast {
     const index =
       drawn.primary !== null && drawn.primary > 0 ? drawn.primary - 1 : null;
@@ -642,21 +682,58 @@
           : [],
     };
   }
-  const leftHandCast = $derived(
-    splitMounted
-      ? handCast(
-          castPartDraw({ ...part, hand: "left" }, followerPositions.length)
-        )
-      : null
-  );
-  const rightHandCast = $derived(
-    splitMounted
-      ? handCast(
-          castPartDraw({ ...part, hand: "right" }, followerPositions.length)
-        )
-      : null
-  );
-  /** What both hands' animators share with the single canvas. */
+  // The extra animators are mounted only around the split, from a little
+  // before it first moves, so the rest of the clip runs one animator and the
+  // hit never waits on them starting.
+  const splitCanvases = $derived.by((): SplitCanvas[] => {
+    if (!activeSplit || contentSeconds === undefined) return [];
+    const count = followerPositions.length;
+    if (castLayout)
+      return splitCastCanvases(
+        activeSplit,
+        splitPerformers,
+        contentSeconds
+      ).map(({ key, performer, hand }) => ({
+        key,
+        hand,
+        cast: handCast(
+          castPartDraw({ performer, ...(hand ? { hand } : {}) }, count)
+        ),
+        // A back performer's canvas plays that performer's own sequence, at
+        // their own place in it: its trails, mandala and path lines read it.
+        own:
+          performer > 0
+            ? {
+                sequenceData: followerSequences?.[performer - 1] ?? sequence,
+                currentStep: followerPositions[performer - 1]!,
+                stepData: null,
+              }
+            : undefined,
+      }));
+    const span = splitMountSpan(activeSplit);
+    if (contentSeconds < span.start || contentSeconds >= span.end) return [];
+    return (["left", "right"] as const).map((hand) => ({
+      key: hand,
+      hand,
+      cast: handCast(castPartDraw({ ...part, hand }, count)),
+    }));
+  });
+  const splitMounted = $derived(splitCanvases.length > 0);
+  /** Where every canvas of the split is now, in a box of a given size. */
+  const splitGroups = $derived.by(() => {
+    const lifted = splitLift;
+    if (castLayout) {
+      const layout = castLayout;
+      const pose = castShown;
+      return (width: number, height: number) =>
+        splitCastGroups(pose, layout, width, height, lifted);
+    }
+    const pose = splitShown;
+    const spread = activeSplit ? splitSpreadOf(activeSplit) : undefined;
+    return (width: number, height: number) =>
+      splitHandsGroups(pose, spread, width, height, lifted);
+  });
+  /** What the split's animators share with the single canvas. */
   const splitCanvasProps = $derived({
     ...splitClipSettings(animationAppearance, {
       visibility: itemVisibility,
@@ -673,6 +750,7 @@
     leftPropType: animationAppearance?.propType ?? leftPropType,
     rightPropType: animationAppearance?.propType ?? rightPropType,
     word: null,
+    ledLookScale,
     virtualTime:
       animationTimeSeconds === undefined
         ? undefined
@@ -713,8 +791,11 @@
   );
 
   // With footage behind the tunnel, the panel stays clear while the canvas
-  // moves and fills in once it has settled into its box.
-  const panelAlpha = $derived(tunnelHookPanelOpacity(tunnelHook, sampleEasing));
+  // moves and fills in once it has settled into its box. A clip with a
+  // see-through ground never fills in.
+  const panelAlpha = $derived(
+    clearGround ? 0 : tunnelHookPanelOpacity(tunnelHook, sampleEasing)
+  );
 </script>
 
 <div
@@ -735,6 +816,7 @@
   data-sequence-position={sequencePosition}
   data-sequence-pass-index={sequencePassIndex}
   data-sequence-progress-visible={progressVisible}
+  data-ground={clearGround ? "clear" : undefined}
   data-sequence-progress-dark={animationAppearance?.darkMode ?? true}
   data-tunnel-hook-pending={extrasPending}
   data-performers={1 + followerLayers.length}
@@ -750,6 +832,7 @@
       : undefined}
     bind:clientWidth={stageWidth}
     bind:clientHeight={stageHeight}
+    use:postFrameLookScale={(scale) => (ledLookScale = scale)}
   >
     <!-- The canvas and everything drawn over it: the lifted panel moves and
          scales this one box, and shifts the step number inside it. -->
@@ -813,6 +896,7 @@
               hideTkaGlyph={tunnelNotationHidden}
               hideStepNumbers={tunnelNotationHidden}
               hideHeader={animationAppearance.wordHeader !== true}
+              {ledLookScale}
               visibilityManagerOverride={itemVisibility}
               effectsConfigState={itemEffects}
               trailSettings={itemTrailSettings}
@@ -1036,6 +1120,7 @@
           hideTkaGlyph={labelsPainted || tunnelNotationHidden}
           hideStepNumbers={labelsPainted || tunnelNotationHidden}
           hideElementalGlyph={labelsPainted}
+          {ledLookScale}
           fillContainer
           virtualTime={animationTimeSeconds === undefined
             ? undefined
@@ -1043,13 +1128,10 @@
         />
       {/if}
     </div>
-    {#if splitMounted && activeSplit && leftHandCast && rightHandCast}
+    {#if splitMounted}
       <PostStudioSplitHands
-        pose={splitShown}
-        spread={splitSpreadOf(activeSplit)}
-        lift={splitLift}
-        leftHand={leftHandCast}
-        rightHand={rightHandCast}
+        canvases={splitCanvases}
+        groupsIn={splitGroups}
         canvas={splitCanvasProps}
         onReadyChange={(ready) => (splitReady = ready)}
       />

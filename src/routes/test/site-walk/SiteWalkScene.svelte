@@ -37,6 +37,7 @@
   import SiteWalkBlobs from "./SiteWalkBlobs.svelte";
   import SiteWalkGuests from "./SiteWalkGuests.svelte";
   import { SiteWalkBody } from "./site-walk-body";
+  import { BODY, SiteWalkFooting } from "./site-walk-footing";
   import { GaitWalker } from "#lib/shared/3d/locomotion/gait/gait-walker.js";
   import { BodyMoves, GRAVITY } from "#lib/shared/3d/locomotion/gait/body-moves.js";
   import { loadGaitClips, loadGaitGestures, type GestureName } from "#lib/shared/3d/locomotion/gait/gait-clips.js";
@@ -90,25 +91,18 @@
   const lookDirection = new Vector3();
 
   // The same body as the jam's player; the eye sits at 1.68 m.
-  const PLAYER_RADIUS = 0.3;
-  const PLAYER_HALF_HEIGHT = 0.55;
-  const PLAYER_OFFSET = 0.02;
-  const BODY_CENTRE_ABOVE_GROUND = PLAYER_HALF_HEIGHT + PLAYER_RADIUS + PLAYER_OFFSET;
+  const BODY_CENTRE_ABOVE_GROUND = BODY.halfHeight + BODY.radius + BODY.offset;
   const EYE_HEIGHT = 1.68;
   const WALK_SPEED = 1.4;
   const RUN_FACTOR = 2.2;
   const CROUCH_FACTOR = 0.78;
   /** Running in a crouch, a little under the clip's own 2.6 m/s. */
   const CROUCH_RUN_SPEED = 2.5;
-  /** The body's own height in a crouch, and in a slide or a roll: half its straight part, as PLAYER_HALF_HEIGHT. */
+  /** The body's own height in a crouch, and in a slide or a roll: half its straight part, as BODY.halfHeight. */
   const CROUCH_HALF_HEIGHT = 0.3;
   const LOW_HALF_HEIGHT = 0.1;
   /** Keeps the body on the ground it walks over, down steps and kerbs (m). */
   const SNAP_TO_GROUND = 0.2;
-  /** How far off the ground it stands on the controller's own rounding can leave it (m). */
-  const SETTLE = 0.07;
-  /** What it keeps clear of the floor (m). On the floor exactly, the controller takes the floor itself for a step up. */
-  const CLEAR = 0.002;
   /** How quickly the view follows the body's height down and up (half-life, s). */
   const VIEW_HEIGHT_HALF_LIFE = 0.09;
   /**
@@ -419,7 +413,7 @@
     if (disposed || !physicsState.world) return;
 
     // Flat ground: one big static box whose top face is y = 0.
-    createRigidBody(
+    const field = createRigidBody(
       physicsState,
       { type: "static", position: { x: centre.x, y: -0.5, z: centre.z } },
       {
@@ -458,15 +452,14 @@
     playerPosition = { ...start };
     standAt(spot.yaw);
     playerState = createPlayerController(physicsState, {
-      radius: PLAYER_RADIUS,
-      halfHeight: PLAYER_HALF_HEIGHT,
-      offset: PLAYER_OFFSET,
+      ...BODY,
       position: start,
       autoStepMaxHeight: SITE_SIZES.walkStepHeight,
     });
     // One step so the static boxes are in the query structure before the first move.
     stepPhysics(physicsState, 1 / 60);
-    physicsProvider = steered(createRapierPhysicsProvider(physicsState, playerState));
+    const footing = new SiteWalkFooting(physicsState, playerState, field?.collider);
+    physicsProvider = steered(createRapierPhysicsProvider(physicsState, playerState), footing);
     props.onReady?.();
   }
 
@@ -483,25 +476,7 @@
     rigid.setTranslation(to, true);
     rigid.setNextKinematicTranslation(to);
     physicsState?.world?.propagateModifiedBodyPositionsToColliders();
-    centreHeight = halfHeight + PLAYER_RADIUS + PLAYER_OFFSET;
-  }
-
-  /**
-   * The body's feet on the floor it walks over, or stopped by the floor it
-   * falls to; whether that moved a falling one. Pushing a moving capsule down
-   * with the controller instead sinks it several centimetres into the floor.
-   */
-  function settle(falling: boolean): boolean {
-    const rigid = playerState?.rigidBody;
-    if (!physicsState || !rigid || !playerState?.collider) return false;
-    if (!falling && !playerState.isGrounded) return false;
-    const next = rigid.nextTranslation();
-    const floor = castRay(physicsState, next, { x: 0, y: -1, z: 0 }, centreHeight + SETTLE, playerState.collider);
-    if (floor === null) return false;
-    const y = floor.point.y + centreHeight + CLEAR;
-    if (falling ? next.y >= y : Math.abs(y - next.y) > SETTLE) return false;
-    rigid.setNextKinematicTranslation({ x: next.x, y, z: next.z });
-    return falling;
+    centreHeight = halfHeight + BODY.radius + BODY.offset;
   }
 
   /** Whether nothing is over the body where it would stand up. */
@@ -509,7 +484,7 @@
     if (!physicsState || !playerState?.rigidBody || !playerState.collider) return true;
     const at = playerState.rigidBody.translation();
     const feet = at.y - centreHeight;
-    const height = 2 * (PLAYER_HALF_HEIGHT + PLAYER_RADIUS);
+    const height = 2 * (BODY.halfHeight + BODY.radius);
     return castRay(physicsState, { x: at.x, y: at.y, z: at.z }, { x: 0, y: 1, z: 0 }, feet + height - at.y, playerState.collider) === null;
   }
 
@@ -523,10 +498,10 @@
    * with `BodyMoves` deciding what it is doing. The controller still owns
    * collisions and the camera; gravity is here, with the jump.
    */
-  function steered(inner: PhysicsProvider): PhysicsProvider {
+  function steered(inner: PhysicsProvider, footing: SiteWalkFooting): PhysicsProvider {
     const view = () => {
       const at = inner.getPlayerPosition();
-      return { x: at.x, y: at.y - centreHeight + viewHeight.x, z: at.z };
+      return { x: at.x, y: at.y - centreHeight + footing.drawn + viewHeight.x, z: at.z };
     };
     return {
       movePlayer(desired, dt) {
@@ -549,11 +524,13 @@
           wantX: want.x,
           wantZ: want.z,
           yaw: eyeLevel ? null : body.yaw,
-          feet: walker,
+          // Among steps it turns as it walks: the recorded turns are for flat ground.
+          feet: footing.stepsAbout ? null : walker,
         });
         for (const what of pressed) if (what in GESTURES) startGesture(what as GestureName);
         const crouchSpeed = asked > WALK_SPEED * 1.05 ? CROUCH_RUN_SPEED : CROUCH_FACTOR * WALK_SPEED;
-        const pace = doing?.crouched && asked > 1e-3 ? crouchSpeed / asked : 1;
+        const speed = doing?.crouched ? crouchSpeed : doing?.move ? asked : footing.pace(asked, WALK_SPEED);
+        const pace = asked > 1e-3 ? speed / asked : 1;
         const out = body.step({
           wantX: want.x * pace,
           wantZ: want.z * pace,
@@ -570,7 +547,7 @@
           turnRoom: (way, speed) => walker.turnRoom(way, speed),
         });
 
-        standAs(doing?.low ? LOW_HALF_HEIGHT : doing?.crouched ? CROUCH_HALF_HEIGHT : PLAYER_HALF_HEIGHT);
+        standAs(doing?.low ? LOW_HALF_HEIGHT : doing?.crouched ? CROUCH_HALF_HEIGHT : BODY.halfHeight);
         spring(viewHeight, centreHeight, VIEW_HEIGHT_HALF_LIFE, dt);
         const launched = doing?.launch ?? null;
         if (launched !== null) rise = launched;
@@ -581,8 +558,7 @@
         else playerState?.controller?.enableSnapToGround(SNAP_TO_GROUND);
         const up = off ? rise * dt - 0.5 * GRAVITY * dt * dt : 0;
         const from = inner.getPlayerPosition();
-        inner.movePlayer({ x: out.moveX, y: up, z: out.moveZ }, dt);
-        const landed = (!off || up < 0) && settle(off);
+        const landed = footing.move({ x: out.moveX, y: up, z: out.moveZ }, dt, centreHeight, off, body.yaw);
         // The world takes the move now, so this frame draws it. Stepping at the
         // top of the next frame drew it late: after a dropped frame the body
         // lurched by the long frame's move in a short frame's time.
@@ -601,25 +577,28 @@
         feetAt.set(at.x, at.y - centreHeight, at.z);
         walker.put(dt, {
           x: at.x,
-          groundY: at.y - centreHeight,
+          groundY: at.y - centreHeight + footing.drawn,
           z: at.z,
           yaw: body.yaw,
           stopping: out.stopping,
           crouched: doing?.crouched,
           move: doing?.move,
           lift: off ? rise : 0,
+          stairs: footing.stairs,
+          floorAt: footing.stepsAbout ? footing.floorUnder : undefined,
         });
       },
       getPlayerPosition: view,
       isGrounded: () => standing,
       getVelocity: () => inner.getVelocity(),
       teleport: (position) => {
-        standAs(PLAYER_HALF_HEIGHT);
+        standAs(BODY.halfHeight);
         viewHeight.x = centreHeight;
         viewHeight.v = 0;
         rise = 0;
         standing = true;
         moves?.reset();
+        footing.reset();
         inner.teleport?.(position);
       },
       isNoclipEnabled: () => inner.isNoclipEnabled?.() ?? false,

@@ -213,7 +213,7 @@ establish permanent incapacitation for purposes of this provision.
 
 This provision applies to:
 
-  - This repository (github.com/austencloud/tka-platform)
+  - This repository (github.com/austencloud/flow-arts-composer, formerly github.com/austencloud/tka-platform)
   - Any repository owned by github.com/austencloud that is tagged with
     the GitHub topic `tka`
   - Any repository explicitly listed in a file named

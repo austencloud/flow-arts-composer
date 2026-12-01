@@ -12,7 +12,7 @@ describe("hand-placements content", () => {
       "There are multiple ways to combine two hand points to form a hand placement."
     );
     expect(text).toContain(
-      "In The Kinetic Alphabet, our first three placements are called Alpha, Beta, and Gamma."
+      "In The Kinetic Alphabet, the first three placements are called Alpha, Beta, and Gamma."
     );
   });
 

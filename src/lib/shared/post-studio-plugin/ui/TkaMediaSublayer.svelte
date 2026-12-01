@@ -239,6 +239,8 @@
       ? sourceItem.panelLift
       : undefined}
     barFill={sourceItem?.kind === "animation" ? sourceItem.barFill : undefined}
+    clearGround={sourceItem?.kind === "animation" &&
+      sourceItem.ground === "clear"}
     contentSeconds={sourceItem
       ? editor.previewSeconds - sourceItem.start
       : undefined}

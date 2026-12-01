@@ -195,8 +195,8 @@
     {
       y: 48, fs: 15, lh: 18,
       html:
-        "Let’s practice reversals and permutations.<br>" +
-        "We’ll use AABB as an example to explore different reversal placements.<br>" +
+        "Practice reversals and permutations.<br>" +
+        "AABB is the example for exploring different reversal placements.<br>" +
         "<strong>These start from the same alpha start position. Interpret it from the first motions.</strong>",
     },
     {
@@ -211,13 +211,12 @@
     },
     {
       y: 292, fs: 14.5, lh: 17.4, left: 8, width: 232,
-      html: "Let’s place the reversals in a different place. This time we’ll put them after step 1.",
+      html: "This time the reversals go after step 1.",
     },
     {
       y: 352, fs: 14.5, lh: 17.4, left: 8, width: 232,
       html:
-        "This will put our left hand on top after step 4, so we’ll repeat the sequence again reflected (with a " +
-        "reversal after step 5) to return to our original home position.",
+        "This puts the left hand on top after step 4, so the sequence repeats again reflected (with a reversal after step 5) to return to the original home position.",
     },
     {
       y: 470, fs: 14.5, lh: 17.4, left: 8, width: 232,
@@ -225,7 +224,7 @@
     },
     {
       y: 545, fs: 15, lh: 18,
-      html: "Now let’s look at another variation of AABB*2 with reversals after steps 3 & 7:",
+      html: "Another variation of AABB*2, with reversals after steps 3 & 7:",
     },
     {
       y: 592, fs: 14.5, lh: 17.4, left: 378, width: 226,

@@ -41,3 +41,19 @@ export function captionIsTimingNote(
   const rest = colon >= 0 ? caption.slice(colon + 1) : caption;
   return /\b(Split|Tog|Quarter|Same|Opp)\b/.test(rest);
 }
+
+/**
+ * A figure card's strip: its beats without the Start tile, since the player
+ * above holds the start pose before it plays (2026-11-26, Austen: no Start
+ * tile beside a player that already shows the start). A single motion keeps
+ * its Start: alone, the "1" cell would fill the whole strip and the motion
+ * would read without where it began (Staff Motions).
+ */
+export function beatsWithoutStart(
+  items: readonly PictographData[]
+): PictographData[] {
+  if (items.length < 3) return [...items];
+  return isStartBox(items[0] as unknown as StepData)
+    ? (items.slice(1) as PictographData[])
+    : [...items];
+}

@@ -185,6 +185,37 @@ describe("gait animator", () => {
     expect(w.animator.measured.strides.walk).toBeCloseTo(standing, 3);
   });
 
+  it("bends a wrist no further on a body that rests with its elbows bent", () => {
+    /** Walks a body whose forearms, hands and all, point this far forward at rest; how far each wrist and first knuckle bend, frame by frame (degrees). */
+    const hands = (bend: number) => {
+      const { root, bone } = gaitTestBody(clips);
+      for (const [side, way] of [["Left", -1], ["Right", 1]] as const) {
+        const fore = bone(`${side}ForeArm`);
+        const above = fore.parent!.getWorldQuaternion(new Quaternion());
+        const turned = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), way * bend);
+        fore.quaternion.premultiply(above.clone().invert().multiply(turned).multiply(above));
+      }
+      const animator = new GaitAnimator(clips);
+      expect(animator.attach(root)).toBe(true);
+      const at = (name: string) => bone(name).getWorldPosition(new Vector3());
+      const seen: number[] = [];
+      for (let i = 0; i < 90; i++) {
+        root.position.z += WALK * DT;
+        root.updateMatrixWorld(true);
+        animator.update(DT, { speed: WALK });
+        root.updateMatrixWorld(true);
+        for (const side of ["Left", "Right"])
+          for (const [a, b, c] of [["ForeArm", "Hand", "HandMiddle1"], ["Hand", "HandMiddle1", "HandMiddle2"]] as const) {
+            const into = at(side + b).sub(at(side + a));
+            seen.push((into.angleTo(at(side + c).sub(at(side + b))) * 180) / Math.PI);
+          }
+      }
+      return seen;
+    };
+    const straight = hands(0);
+    hands(0.55).forEach((bend, i) => expect(Math.abs(bend - straight[i]!)).toBeLessThan(1));
+  });
+
   it("refuses a body it has no skeleton for", () => {
     expect(new GaitAnimator(clips).attach(new Group())).toBe(false);
   });

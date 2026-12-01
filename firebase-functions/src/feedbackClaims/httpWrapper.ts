@@ -14,7 +14,6 @@
  *   Body: { "feedbackId": "...", "sessionId": "..." }
  */
 
-import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import { OAuth2Client } from "google-auth-library";
 import {
@@ -26,6 +25,7 @@ import {
 } from "./shared";
 import { ADMIN_USER_ID, VALID_AGENT_TYPES, getDb } from "./shared/constants";
 import { addJournalEntry } from "./shared/journalService";
+import { runAsV1 } from "../runtime/runAs";
 
 const PROJECT_ID = "the-kinetic-alphabet";
 
@@ -137,7 +137,7 @@ const corsHeaders = {
  *
  * Delegates to shared claimService for business logic.
  */
-export const httpClaimFeedback = functions.https.onRequest(async (req, res) => {
+export const httpClaimFeedback = runAsV1().https.onRequest(async (req, res) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
     res.set(corsHeaders).status(204).send("");
@@ -198,7 +198,7 @@ export const httpClaimFeedback = functions.https.onRequest(async (req, res) => {
  *
  * Delegates to shared claimService for business logic.
  */
-export const httpValidateHeartbeat = functions.https.onRequest(
+export const httpValidateHeartbeat = runAsV1().https.onRequest(
   async (req, res) => {
     if (req.method === "OPTIONS") {
       res.set(corsHeaders).status(204).send("");
@@ -250,7 +250,7 @@ export const httpValidateHeartbeat = functions.https.onRequest(
  *
  * Delegates to shared claimService for business logic.
  */
-export const httpUnclaimFeedback = functions.https.onRequest(
+export const httpUnclaimFeedback = runAsV1().https.onRequest(
   async (req, res) => {
     if (req.method === "OPTIONS") {
       res.set(corsHeaders).status(204).send("");
@@ -318,7 +318,7 @@ export const httpUnclaimFeedback = functions.https.onRequest(
  *
  * Session registration is unique to HTTP (no callable equivalent needed).
  */
-export const httpRegisterAgentSession = functions.https.onRequest(
+export const httpRegisterAgentSession = runAsV1().https.onRequest(
   async (req, res) => {
     if (req.method === "OPTIONS") {
       res.set(corsHeaders).status(204).send("");
@@ -400,7 +400,7 @@ export const httpRegisterAgentSession = functions.https.onRequest(
  *
  * File tracking is HTTP-only (no callable equivalent needed).
  */
-export const httpTouchFile = functions.https.onRequest(async (req, res) => {
+export const httpTouchFile = runAsV1().https.onRequest(async (req, res) => {
   if (req.method === "OPTIONS") {
     res.set(corsHeaders).status(204).send("");
     return;
@@ -533,7 +533,7 @@ export const httpTouchFile = functions.https.onRequest(async (req, res) => {
  *
  * File tracking is HTTP-only (no callable equivalent needed).
  */
-export const httpCheckFileConflicts = functions.https.onRequest(
+export const httpCheckFileConflicts = runAsV1().https.onRequest(
   async (req, res) => {
     if (req.method === "OPTIONS") {
       res.set(corsHeaders).status(204).send("");
@@ -612,7 +612,7 @@ export const httpCheckFileConflicts = functions.https.onRequest(
  *
  * Delegates to shared claimService for business logic.
  */
-export const httpUpdateFeedbackStatus = functions.https.onRequest(
+export const httpUpdateFeedbackStatus = runAsV1().https.onRequest(
   async (req, res) => {
     if (req.method === "OPTIONS") {
       res.set(corsHeaders).status(204).send("");

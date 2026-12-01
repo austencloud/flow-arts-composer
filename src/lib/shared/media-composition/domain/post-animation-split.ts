@@ -16,6 +16,11 @@ import {
  * Everything here is pure: the schema, the defaults, and `splitPose`, which
  * says where the two canvases are at one moment. The preview and the export
  * both draw from that pose.
+ *
+ * A clip with more than one performer can split by performer instead: the
+ * tunnel comes apart into its people, and each person into their hands, with
+ * the same motion. The layout and poses of that are in
+ * `post-animation-split-cast.ts`; its settings are here, in the one schema.
  */
 
 export const POST_SPLIT_STYLES = ["glide", "spring", "peel", "echo"] as const;
@@ -60,6 +65,13 @@ export const POST_SPLIT_THREE_DEFAULTS = Object.freeze({
   scale: 0.35,
   spread: 0.375,
 });
+/** What a split parts the canvas into: one canvas a hand, or one a performer. */
+export const POST_SPLIT_BY = ["hand", "performer"] as const;
+export type PostSplitBy = (typeof POST_SPLIT_BY)[number];
+/** The most performers a split by performer places: the front one and every follower. */
+export const POST_SPLIT_MAX_PERFORMERS = 8;
+/** How far under the people their hands may sit, as a share of the box width. */
+export const POST_SPLIT_MAX_DROP = 1;
 /** Extra light on the hit: 0.7 makes the canvases 1.7 times as bright. */
 export const POST_SPLIT_DEFAULT_FLASH = 0.7;
 export const POST_SPLIT_MAX_FLASH = 3;
@@ -80,6 +92,53 @@ const splitMove = z
   .finite()
   .min(POST_SPLIT_MIN_MOVE_SECONDS)
   .max(POST_SPLIT_MAX_MOVE_SECONDS);
+
+/**
+ * When one performer's own canvas parts into their two hands, in a split by
+ * performer. Absent `closeAt` rejoins them with the people; with it they may
+ * rejoin sooner, never later.
+ */
+export const PostSplitPerformerHandsSchema = z
+  .object({
+    /** 0 is the front performer, 1 the first follower, and so on. */
+    performer: z
+      .number()
+      .int()
+      .min(0)
+      .max(POST_SPLIT_MAX_PERFORMERS - 1),
+    openAt: splitTime,
+    openSeconds: splitMove,
+    closeAt: splitTime.optional(),
+    closeSeconds: splitMove.optional(),
+  })
+  .strict();
+export type PostSplitPerformerHands = z.infer<
+  typeof PostSplitPerformerHandsSchema
+>;
+
+/** How every performer's hands are laid out, in a split by performer. */
+export const PostSplitHandLookSchema = z
+  .object({
+    /**
+     * Whether each person stays as their hands come out, the hands in a row
+     * under the people, or gives way to them where they were. Absent, the
+     * people stay when the tunnel does (three across).
+     */
+    stay: z.boolean().optional(),
+    /** Each hand's size, against the single canvas. */
+    scale: z
+      .number()
+      .finite()
+      .min(POST_SPLIT_MIN_SCALE)
+      .max(POST_SPLIT_MAX_SCALE)
+      .optional(),
+    /** How far the outermost hand sits from the centre, as a share of the box width. */
+    spread: z.number().finite().min(0).max(POST_SPLIT_MAX_SPREAD).optional(),
+    /** People stay: how far under them the hands sit, as a share of the box width. */
+    drop: z.number().finite().min(0).max(POST_SPLIT_MAX_DROP).optional(),
+  })
+  .strict();
+export type PostSplitHandLook = z.infer<typeof PostSplitHandLookSchema>;
 
 /**
  * An animation clip's split. Absent `closeAt` keeps the hands apart to the
@@ -114,26 +173,75 @@ export const PostAnimationSplitSchema = z
       .min(POST_SPLIT_MIN_MIDDLE)
       .max(POST_SPLIT_MAX_MIDDLE)
       .optional(),
+    /**
+     * What the canvas parts into: one canvas a hand (the default) or one a
+     * performer. By performer, every field above is the people's, sizes and
+     * spread included (`spread` is the outermost person's); a clip with one
+     * performer, or drawing only one, splits its hands instead.
+     */
+    by: z.enum(POST_SPLIT_BY).optional(),
+    /** By performer: which performers part into their hands, and when. */
+    hands: z
+      .array(PostSplitPerformerHandsSchema)
+      .min(1)
+      .max(POST_SPLIT_MAX_PERFORMERS)
+      .optional(),
+    /** By performer: how the hands are laid out. */
+    handLook: PostSplitHandLookSchema.optional(),
   })
   .strict();
 
 export type PostAnimationSplit = z.infer<typeof PostAnimationSplitSchema>;
 
-/**
- * The split as normalize keeps it: rejoining never starts before parting,
- * and a closing length without a closing time is dropped. Returns the same
- * object when nothing changes.
- */
-export function normalizeAnimationSplit(
-  split: PostAnimationSplit
-): PostAnimationSplit {
-  let next = split;
+/** One opening and closing: rejoining never starts before parting, and a closing length needs a closing time. */
+function normalizeSplitTimes<
+  Times extends { openAt: number; closeAt?: number; closeSeconds?: number },
+>(times: Times): Times {
+  let next = times;
   if (next.closeAt !== undefined && next.closeAt < next.openAt) {
     next = { ...next, closeAt: next.openAt };
   }
   if (next.closeAt === undefined && next.closeSeconds !== undefined) {
-    const { closeSeconds: _dropped, ...rest } = next;
+    next = { ...next };
+    delete next.closeSeconds;
+  }
+  return next;
+}
+
+/**
+ * The split as normalize keeps it: rejoining never starts before parting, a
+ * closing length without a closing time is dropped, and only a split by
+ * performer keeps its performers' hands, one entry each in cast order.
+ * Returns the same object when nothing changes.
+ */
+export function normalizeAnimationSplit(
+  split: PostAnimationSplit
+): PostAnimationSplit {
+  let next = normalizeSplitTimes(split);
+  if (next.by === "hand") {
+    const { by: _by, ...rest } = next;
     next = rest;
+  }
+  if (next.by !== "performer" && (next.hands || next.handLook)) {
+    const { hands: _hands, handLook: _look, ...rest } = next;
+    next = rest;
+  }
+  if (next.hands) {
+    const before = next.hands;
+    const seen = new Set<number>();
+    const hands = before
+      .map((entry) => normalizeSplitTimes(entry))
+      .sort((a, b) => a.performer - b.performer)
+      .filter(({ performer }) => {
+        if (seen.has(performer)) return false;
+        seen.add(performer);
+        return true;
+      });
+    if (
+      hands.length !== before.length ||
+      hands.some((entry, index) => entry !== before[index])
+    )
+      next = { ...next, hands };
   }
   return next;
 }
@@ -432,6 +540,34 @@ export function splitMountSpan(split: PostAnimationSplit): {
   };
 }
 
+/** One canvas of a split, placed: what the painter draws it from. */
+export interface SplitPaintPlace {
+  /** The canvas's centre, in the box's own pixels. */
+  x: number;
+  y: number;
+  /** Its size against the canvas at rest. */
+  scale: number;
+}
+
+/** One canvas of a split at one moment, with the echo copies behind it. */
+export interface SplitPaintCanvas extends SplitPaintPlace {
+  /** Which source it repeats. */
+  key: string;
+  /** How much of it shows inside its group, 0 to 1. */
+  alpha: number;
+  echoes: (SplitPaintPlace & { strength: number })[];
+}
+
+/**
+ * Canvases that part together: stacked layer by layer as one canvas, then
+ * shown at one strength and one flash.
+ */
+export interface SplitPaintGroup {
+  show: number;
+  flash: number;
+  canvases: SplitPaintCanvas[];
+}
+
 /** Where the single canvas rests inside its box, in the box's own pixels. */
 export interface SplitRestFrame {
   /** The canvas's centre. */
@@ -566,4 +702,43 @@ export function splitCanvasPlace(
     size: rest.size * scale,
     scale,
   };
+}
+
+/** The two hands' canvases at one moment, keyed "left" and "right". */
+export function splitHandsGroups(
+  pose: SplitPose,
+  spread: number | undefined,
+  width: number,
+  height: number,
+  lift?: SplitCanvasLift | null
+): SplitPaintGroup[] {
+  // Each hand's animator draws the canvas where it rests; a lifted panel has
+  // moved the single canvas, so the hands part from where it is now.
+  const frame = splitPlacementFrame(width, height, lift);
+  const place = (side: -1 | 1, apart: number, scale: number) => {
+    const { x, y } = splitCanvasPlace(
+      frame.centre,
+      width,
+      side,
+      apart,
+      scale,
+      spread ?? POST_SPLIT_DEFAULT_SPREAD
+    );
+    return { x, y, scale: scale * frame.scale };
+  };
+  return [
+    {
+      show: pose.show,
+      flash: pose.flash,
+      canvases: ([-1, 1] as const).map((side) => ({
+        key: side === -1 ? "left" : "right",
+        alpha: 1,
+        ...place(side, pose.apart, pose.scale),
+        echoes: pose.echoes.map((echo) => ({
+          ...place(side, echo.apart, echo.scale),
+          strength: echo.strength,
+        })),
+      })),
+    },
+  ];
 }

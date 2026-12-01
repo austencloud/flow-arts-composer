@@ -154,12 +154,9 @@ describe("six combinations", () => {
   });
 
   it("leads the six with the book's first sentence, in plain words", () => {
-    // "make" for the book's "derive" (Austen, 2026-10-11).
-    expect(english[HAND_MOTIONS_TOPIC_UNITS.combinationsLead]).toBe(
-      (english.verified_level1_hand_motions_76 ?? "")
-        .split("<br>")[0]
-        ?.replace("derive", "make")
-    );
+    // The book's first line, without "we" (Austen, 2026-11-30).
+    const bookLine = (english.verified_level1_hand_motions_76 ?? "").split("<br>")[0];
+    expect(english[HAND_MOTIONS_TOPIC_UNITS.combinationsLead]).toBe(`${bookLine}.`);
   });
 
   it("gives every one of the nine hand pairs a combination, either way round", () => {

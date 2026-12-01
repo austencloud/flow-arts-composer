@@ -31,6 +31,8 @@ export interface EffectDispatchContext {
     | undefined;
   loopDetectedThisFrame: boolean;
   isSeamlesslyLoopable: boolean;
+  /** A paused scrub or step jumped to a different place this frame. */
+  pathBreakThisFrame: boolean;
 }
 
 /**
@@ -167,7 +169,8 @@ export const EFFECT_DISPATCH_REGISTRY: readonly EffectDispatchEntry[] = [
         ctx.params,
         ctx.renderedTransforms
       ),
-    render: (r, cfg, inp, dt) => r.renderFrame(cfg, inp, dt),
+    render: (r, cfg, inp, dt, ctx) =>
+      r.renderFrame(cfg, inp, dt, ctx.pathBreakThisFrame),
   },
   // --- Goo: 4-pos, dt, resetTimeOnInactive ---
   {
@@ -278,7 +281,8 @@ export const EFFECT_DISPATCH_REGISTRY: readonly EffectDispatchEntry[] = [
         cfg,
         inp,
         dt,
-        ctx.loopDetectedThisFrame && ctx.isSeamlesslyLoopable
+        ctx.loopDetectedThisFrame && ctx.isSeamlesslyLoopable,
+        ctx.pathBreakThisFrame
       ),
   },
   // --- Pulse: array-of-tips, dt, resetTimeOnInactive, currentStep arg ---

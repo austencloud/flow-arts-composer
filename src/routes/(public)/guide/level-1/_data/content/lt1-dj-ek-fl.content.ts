@@ -196,7 +196,7 @@ export const lt1DjEkFlContent: GuideBlock[] = [
   { kind: "heading", level: 1, text: "Compound Letters" },
   {
     kind: "prose",
-    html: "Now let’s look at the letters that move from β→α or α→β.",
+    html: "Next come the letters that move from β→α or α→β.",
   },
   {
     kind: "prose",

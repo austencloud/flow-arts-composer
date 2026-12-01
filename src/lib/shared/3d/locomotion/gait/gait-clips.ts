@@ -4,12 +4,14 @@
  * Every step clip is one cycle with the left touchdown at phase 0 and the
  * right at 0.5, so any two of them can be blended at the same phase. An idle
  * is a loop in place. A move is played once, along the path stored beside it.
+ * A climb is a step clip that also goes up, one step of a stair to each foot.
  */
 import { mirrorClip } from "./gait-mirror";
 
 export type GaitSide = "left" | "right";
 export type GaitName = "walk" | "run" | "crouchWalk" | "crouchRun";
 export type IdleName = "stand" | "crouch";
+export type ClimbName = "stairsUp" | "stairsUpRun";
 export type TurnName = "turnStand" | "turnWalk" | "turnRun" | "turnCrouch";
 export type MoveName = "jump" | "leap" | "fall" | "landRun" | "landHard" | "slide" | "roll" | "rollStand" | TurnName;
 export type GestureName = "wave" | "point" | "clap" | "bow" | "cheer";
@@ -42,6 +44,8 @@ export interface GaitClip {
   seconds: number;
   /** Ground covered once through by the clip's own performer (m). */
   distance: number;
+  /** A climb: how far up that takes them (m). Taken out of the hips, like the ground. */
+  rise?: number;
   /** Whether its end runs into its start. */
   loop: boolean;
   left?: GaitContact;
@@ -69,7 +73,7 @@ export interface GaitSkeleton {
   restP: number[];
 }
 
-export interface GaitClipSet extends Record<GaitName | IdleName, GaitClip> {
+export interface GaitClipSet extends Record<GaitName | IdleName | ClimbName, GaitClip> {
   skeleton: GaitSkeleton;
   moves: Record<MoveName, GaitClip>;
   /** The sided moves, left for right. */
@@ -82,6 +86,7 @@ interface BakedClip {
   samples: number;
   seconds: number;
   distance: number;
+  rise?: number;
   loop?: boolean;
   left?: GaitContact;
   right?: GaitContact;
@@ -96,7 +101,7 @@ interface BakedClip {
 export interface BakedGaitClips {
   version: number;
   skeleton: GaitSkeleton;
-  clips: Record<GaitName | IdleName | MoveName, BakedClip>;
+  clips: Record<GaitName | IdleName | ClimbName | MoveName, BakedClip>;
 }
 
 export interface BakedGestures {
@@ -118,6 +123,7 @@ function decode(c: BakedClip): GaitClip {
     samples: c.samples,
     seconds: c.seconds,
     distance: c.distance,
+    rise: c.rise,
     loop: c.loop ?? false,
     left: c.left,
     right: c.right,
@@ -132,7 +138,7 @@ function decode(c: BakedClip): GaitClip {
 
 export function decodeGaitClips(baked: BakedGaitClips): GaitClipSet {
   const { skeleton, clips } = baked;
-  const { walk, run, crouchWalk, crouchRun, stand, crouch, ...rest } = clips;
+  const { walk, run, crouchWalk, crouchRun, stand, crouch, stairsUp, stairsUpRun, ...rest } = clips;
   const moves = Object.fromEntries(Object.entries(rest).map(([name, c]) => [name, decode(c)])) as Record<MoveName, GaitClip>;
   return {
     skeleton,
@@ -142,6 +148,8 @@ export function decodeGaitClips(baked: BakedGaitClips): GaitClipSet {
     crouchRun: decode(crouchRun),
     stand: decode(stand),
     crouch: decode(crouch),
+    stairsUp: decode(stairsUp),
+    stairsUpRun: decode(stairsUpRun),
     moves,
     mirrored: Object.fromEntries(SIDED_MOVES.map((name) => [name, mirrorClip(skeleton, moves[name])])),
   };

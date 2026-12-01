@@ -12,7 +12,10 @@
  * BEHIND trails (z-index 1).
  */
 
-import type { MandalaOverlayRenderParams } from "../domain/mandala-overlay-types";
+import type {
+	MandalaHandRevealMap,
+	MandalaOverlayRenderParams,
+} from "../domain/mandala-overlay-types";
 import {
 	OVERLAY_WARMUP_FRAMES,
 	OVERLAY_ALPHA_DECAY,
@@ -42,6 +45,19 @@ export function scaleGuideForOverlay(
 	return rendererCanvasSize > 0
 		? preparedScale * (overlayLogicalSquareSide / rendererCanvasSize)
 		: preparedScale;
+}
+
+/**
+ * A value key for a per-hand reveal, so a frame that asks for the same spans
+ * as the last one is not re-stroked. Null for no reveal.
+ */
+export function mandalaHandRevealKey(
+	reveal: MandalaHandRevealMap | null | undefined
+): string | null {
+	if (!reveal || (!reveal.left && !reveal.right)) return null;
+	const hand = (r: MandalaHandRevealMap["left"]) =>
+		r ? `${r.from},${r.to},${r.emphasis ?? 0}` : "-";
+	return `${hand(reveal.left)}|${hand(reveal.right)}`;
 }
 
 export class MandalaOverlayCanvas {
@@ -85,6 +101,8 @@ export class MandalaOverlayCanvas {
 	private lastGuideStroke = -1;
 	/** Joined-grid hand offsets the guide was last painted with. */
 	private lastGuideOffsetsKey: string | null = null;
+	/** Per-hand reveal the guide was last painted with (null: whole paths). */
+	private lastGuideRevealKey: string | null = null;
 
 	initialize(container: HTMLElement, width: number, height: number): void {
 		this.dispose();
@@ -129,6 +147,7 @@ export class MandalaOverlayCanvas {
 		this.lastGuidePaths = null;
 		this.lastGuideOpacity = -1;
 		this.lastGuideOffsetsKey = null;
+		this.lastGuideRevealKey = null;
 	}
 
 	resize(width: number, height: number): void {
@@ -159,6 +178,7 @@ export class MandalaOverlayCanvas {
 		this.lastGuidePaths = null;
 		this.lastGuideOpacity = -1;
 		this.lastGuideOffsetsKey = null;
+		this.lastGuideRevealKey = null;
 	}
 
 	renderFrame(params: MandalaOverlayRenderParams): void {
@@ -185,6 +205,16 @@ export class MandalaOverlayCanvas {
 		const offsetsKey = mandalaHandOffsetsKey(params.handOffsets);
 		const guideOffsetsChanged =
 			guideMode && this.lastGuideOffsetsKey !== offsetsKey;
+		// A host redrawing one hand's path supplies each hand's span. Those
+		// frames repaint in place: the redraw is the transition, so the
+		// whole-canvas crossfade stays out of it (before, during and as the
+		// reveal ends).
+		const revealKey = guideMode
+			? mandalaHandRevealKey(params.handReveal)
+			: null;
+		const guideRevealChanged =
+			guideMode && this.lastGuideRevealKey !== revealKey;
+		const redrawing = revealKey !== null || this.lastGuideRevealKey !== null;
 
 		// A guide is immutable until its sequence, prop endpoints, colors, size,
 		// opacity, or line width changes. Avoid re-stroking identical paths on every RAF.
@@ -194,6 +224,7 @@ export class MandalaOverlayCanvas {
 			!guideOpacityChanged &&
 			!guideStrokeChanged &&
 			!guideOffsetsChanged &&
+			!guideRevealChanged &&
 			!this.guideFadeManager.isFadingInProgress()
 		) {
 			return;
@@ -254,8 +285,10 @@ export class MandalaOverlayCanvas {
 		const bCtx = this.bufferCtx;
 		if (!bCtx) return;
 
-		if (guidePathsChanged) {
+		if (guidePathsChanged && !redrawing) {
 			this.beginGuideTransition();
+		} else if (redrawing && this.guideFadeManager.isFadingInProgress()) {
+			this.resetGuideTransition();
 		}
 
 		// The incoming guide is painted once, then the two retained canvases are
@@ -265,7 +298,8 @@ export class MandalaOverlayCanvas {
 			!guideMode ||
 			guidePathsChanged ||
 			guideStrokeChanged ||
-			guideOffsetsChanged
+			guideOffsetsChanged ||
+			guideRevealChanged
 		) {
 			// One painter for every mandala the product shows: the live guide,
 			// the progressive reveal, and the still images the Shape Matrix
@@ -288,6 +322,7 @@ export class MandalaOverlayCanvas {
 					progress,
 					reveal: !guideMode,
 					handOffsets: params.handOffsets,
+					handReveal: guideMode ? params.handReveal : null,
 				},
 				this.overlapMasks,
 			);
@@ -300,6 +335,7 @@ export class MandalaOverlayCanvas {
 			this.lastGuideOpacity = config.opacity;
 			this.lastGuideStroke = config.strokeWidth;
 			this.lastGuideOffsetsKey = offsetsKey;
+			this.lastGuideRevealKey = revealKey;
 			return;
 		}
 
@@ -326,6 +362,7 @@ export class MandalaOverlayCanvas {
 		this.lastGuidePaths = null;
 		this.lastGuideOpacity = -1;
 		this.lastGuideOffsetsKey = null;
+		this.lastGuideRevealKey = null;
 	}
 
 	onLoopDetected(): void {
@@ -342,7 +379,7 @@ export class MandalaOverlayCanvas {
 			this.lastGuidePaths = null;
 			this.lastGuideOpacity = -1;
 			this.lastGuideOffsetsKey = null;
-		this.lastGuideOffsetsKey = null;
+			this.lastGuideRevealKey = null;
 		}
 		this.canvas.style.display = visible ? "block" : "none";
 	}
@@ -371,6 +408,7 @@ export class MandalaOverlayCanvas {
 		this.lastGuidePaths = null;
 		this.lastGuideOpacity = -1;
 		this.lastGuideOffsetsKey = null;
+		this.lastGuideRevealKey = null;
 	}
 
 	// Internal helpers

@@ -130,6 +130,34 @@ describe("mandala guide reveal frame", () => {
     ]);
   });
 
+  it("redraws one hand's line while the other shows whole", () => {
+    const { canvas, deps, paints } = harness();
+    const frame = createCellRevealFrame(
+      asCanvas(canvas),
+      left,
+      right,
+      120,
+      100,
+      { dpr: 1, deps },
+      "left"
+    )!;
+    frame.paint(0);
+    frame.paint(0.4);
+    frame.paint(1);
+    // The complete guide every frame, the left hand cut to its first part:
+    // nothing of it at 0, so no round-cap dot, and the right hand untouched.
+    expect(paints.map((paint) => paint.options.reveal)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(paints[0]?.options.handReveal).toEqual({ left: { from: 0, to: 0 } });
+    expect(paints[1]?.options.handReveal).toEqual({
+      left: { from: 0, to: 0.4 },
+    });
+    expect(paints[2]?.options.handReveal).toBeNull();
+  });
+
   it("returns null without a size or a 2D context", () => {
     const { canvas, deps } = harness();
     expect(

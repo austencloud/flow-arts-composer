@@ -34,6 +34,8 @@ export type FlowRenderItem = (
       keepCaption?: boolean;
       /** The page's words have this screen; the examples come on the next. */
       holdPool?: boolean;
+      /** One of a run of cards that share a screen side by side. */
+      inRun?: boolean;
     }
 ) & {
   /** Which screen it is on, once the page is cut for a window. */
@@ -49,7 +51,7 @@ const HERO_TAGLINE_SHARE = 0.5;
  * the page never pans for it (2026-11-06).
  */
 /** The tagline's sentence appears later on the page, or in a pool's example. */
-function pageRepeats(content: readonly GuideBlock[], tagline: string): boolean {
+export function pageRepeats(content: readonly GuideBlock[], tagline: string): boolean {
   const tag = stripHtml(tagline);
   return content.some((b) =>
     b.kind === "prose"
@@ -65,6 +67,14 @@ export function taglineInHero(tagline: string, room?: ScreenRoom): boolean {
 
 const isCard = (b: GuideBlock): b is CardBlock =>
   b.kind === "pictographGroup" && !!b.card;
+/**
+ * Every Guide player has one shape (2026-11-26, Austen: "animation on top
+ * and choreography on the bottom"): the figure card, its strip under the
+ * canvas at the canvas's width, one size on every screen of a page, the
+ * words beside it.
+ */
+const asFigureCard = (b: GuideBlock): GuideBlock =>
+  isCard(b) && !b.figureCard ? { ...b, figureCard: true, sheetWords: true } : b;
 const isFlowText = (b: GuideBlock) =>
   b.kind === "prose" || b.kind === "glyphImage";
 
@@ -150,7 +160,7 @@ export function flowRenderItems(
   for (const b of content) {
     if (b.kind === "heading" && b.level === 1) continue;
     if (b === dropBlock) continue;
-    blocks.push(unbreakProse(localize(b)));
+    blocks.push(asFigureCard(unbreakProse(localize(b))));
   }
 
   const items: FlowRenderItem[] = [];
@@ -168,8 +178,22 @@ export function flowRenderItems(
     while (i < blocks.length && isCard(blocks[i]!))
       run.push(blocks[i++] as CardBlock);
     if (run.length >= 2) {
+      // Cards side by side share a screen only while the words around them
+      // fit over and under the row. Longer words would run across screens
+      // that each repeat the whole row (Words, 2026-11-26), so the cards go
+      // one to a screen instead, the words beside them.
+      const row = rowHoldsItsWords(items, blocks, i, room);
+      // Cards side by side each wear their caption as a small title over
+      // the card, not as words beside it.
       for (const c of run)
-        items.push({ type: "showcase", card: c, text: [], variant: "compact" });
+        items.push({
+          type: "showcase",
+          card:
+            !row || c.figureTitle || !c.caption ? c : { ...c, figureTitle: c.caption },
+          text: [],
+          variant: "compact",
+          inRun: row,
+        });
       continue;
     }
     // Lone card: walk back over the text run directly above it.
@@ -205,6 +229,32 @@ export function flowRenderItems(
     });
   }
   return room ? cutForRoom(items, room) : items;
+}
+
+/**
+ * Whether the words around a run of cards (the text run above it, back to
+ * its heading, and the text after it) fit over and under one row of them.
+ */
+function rowHoldsItsWords(
+  items: readonly FlowRenderItem[],
+  blocks: readonly GuideBlock[],
+  next: number,
+  room: ScreenRoom | undefined
+): boolean {
+  if (!room) return true;
+  const words: GuideBlock[] = [];
+  for (let k = items.length - 1; k >= 0; k--) {
+    const it = items[k]!;
+    if (it.type !== "block") break;
+    if (isFlowText(it.block)) words.push(it.block);
+    else if (it.block.kind === "heading") {
+      words.push(it.block);
+      break;
+    } else break;
+  }
+  for (let k = next; k < blocks.length && isFlowText(blocks[k]!); k++)
+    words.push(blocks[k]!);
+  return wordsCost(words) <= room.over;
 }
 
 function introBlock(
@@ -252,7 +302,12 @@ export const isBareStrip = (it: FlowRenderItem) =>
  * small title (2026-11-11).
  */
 export const isFigureCardInRun = (it: FlowRenderItem) =>
-  it.type === "showcase" && !!it.card.figureCard && it.text.length === 0;
+  it.type === "showcase" &&
+  !!it.card.figureCard &&
+  it.text.length === 0 &&
+  // Every card is a figure card now (asFigureCard); a lone one with no
+  // words of its own still takes the words around it beside it.
+  !!it.inRun;
 
 /** Figures that pack together on one screen while their tiles fit. */
 export const isPackable = (it: FlowRenderItem) =>
@@ -333,15 +388,19 @@ function stripCost(card: CardBlock, room: ScreenRoom): number {
   return Math.max(0, rows - 1) * room.stripRowChars;
 }
 
+/** What a pool's longest example's words take beside it. */
+function poolWordsCost(card: CardBlock): number {
+  return hasPoolWords(card)
+    ? Math.max(...card.pool!.entries.map((e) => stripHtml(e.proseHtml).length)) +
+        120
+    : 0;
+}
+
 /** What a card's own figure takes from the words beside it. */
 function figureCost(card: CardBlock, room: ScreenRoom): number {
   // A figure card's room for words is its own (room.card).
   if (card.figureCard) return 0;
-  const poolWords = hasPoolWords(card)
-    ? Math.max(...card.pool!.entries.map((e) => stripHtml(e.proseHtml).length)) +
-      120
-    : 0;
-  return stripCost(card, room) + poolWords;
+  return stripCost(card, room) + poolWordsCost(card);
 }
 
 const TAG_OPENS = /<[a-z][^>]*>/gi;
@@ -490,6 +549,8 @@ function cutForRoom(
       stop.after.length === 0 &&
       isPackable(it) &&
       stop.figures.every(isPackable) &&
+      // Figure cards side by side: as many as the window holds readably.
+      !(isFigureCardInRun(it) && stop.figures.length >= (room.figureRow ?? 2)) &&
       stop.figures.reduce((n, f) => n + tileCount(f), 0) + tileCount(it) <=
         room.tiles &&
       // A strip joins only while the words before it stay short enough to
@@ -559,14 +620,19 @@ function cutForRoom(
       // A pool's own words change length as it cycles. When the longest of them
       // and the page's words won't share a screen, the page's words run first
       // with the figure, and the examples and their button follow.
-      const cost = figureCost(first.card, room);
+      // A figure card's strip never takes from its words, but its pool's
+      // examples still share the room beside it.
+      const cost = figureCard
+        ? poolWordsCost(first.card)
+        : figureCost(first.card, room);
       const holdPool =
         hasPoolWords(first.card) &&
         words.length > 0 &&
-        wordsCost(words) > room.beside - cost;
-      const wordsBudget = holdPool
-        ? Math.max(room.beside - stripCost(first.card, room), MIN_WORDS)
-        : budget;
+        wordsCost(words) > (figureCard ? budget : room.beside) - cost;
+      const wordsBudget =
+        holdPool && !figureCard
+          ? Math.max(room.beside - stripCost(first.card, room), MIN_WORDS)
+          : budget;
       const parts = pack(words, wordsBudget);
       if (holdPool) parts.push([]);
       const keepCaption = first.text.length === 0 && !!first.card.caption;
@@ -663,9 +729,17 @@ export function flowScreens(
     ?.map((idx) => items[idx]!)
     .map(figureKey)
     .find((k) => k !== null);
+  // A row of cards is named by every word on it ("AAAA · BBBB · CCCC").
+  const rowLabel = (all: readonly FlowRenderItem[]): string | null => {
+    const row = all.filter((it) => it.type === "showcase" && it.inRun);
+    if (row.length < 2) return null;
+    const names = row.map((it) => captionLabel(captionOf(it)));
+    return names.every((n) => n !== null) ? names.join(" · ") : null;
+  };
+  const firstRow = lists[0] ? rowLabel(lists[0].map((idx) => items[idx]!)) : null;
   const firstWord =
-    firstFigure && firstFigure.kind === "pictographGroup"
-      ? wordLabelOf(firstFigure)
+    firstFigure && firstFigure.kind === "pictographGroup" && wordLabelOf(firstFigure)
+      ? (firstRow ?? wordLabelOf(firstFigure))
       : null;
   const pillsAreWords =
     firstWord !== null &&
@@ -685,9 +759,9 @@ export function flowScreens(
     const all = group.map((idx) => items[idx]!);
     const figure = all.map(figureKey).find((k) => k !== null) ?? null;
     const heading = all.map(headingOf).find((h) => h !== null);
-    const caption = all
-      .map((it) => captionLabel(captionOf(it)))
-      .find((c) => c !== null);
+    const caption =
+      rowLabel(all) ??
+      all.map((it) => captionLabel(captionOf(it))).find((c) => c !== null);
     const goesOn = figure !== null && figure === previousFigure;
     // The first screen shares its room with the intro words, and the first
     // strip's own heading only arrives on the next screen, so its caption

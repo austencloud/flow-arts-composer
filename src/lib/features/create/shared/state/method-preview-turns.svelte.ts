@@ -61,7 +61,10 @@ export const METHOD_PREVIEW_TIMING: Readonly<MethodPreviewTiming> =
     turnMs: 3000,
     // Generate lands a roll still, then plays its four-step loop's moves one
     // after another, as Play does (2026-10-11).
-    longTurnsMs: Object.freeze({ generate: 4600 }),
+    // Shape redraws its corner with the Matrix grid's draw-in, which names
+    // the farthest crossing 1.4 s in; its stage then grows and draws, with
+    // half a second to spare (2026-11-26).
+    longTurnsMs: Object.freeze({ generate: 4600, "shape-engine": 3300 }),
     gapMs: 500,
     hoverDelayMs: 350,
     readyWaitMs: 2500,

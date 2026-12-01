@@ -15,19 +15,21 @@ import {
 import type { ShapeLayout } from "./method-preview-compositions";
 
 /**
- * The scene's beats, in milliseconds from the start of its turn. The corner
- * rebuilds on the Matrix's own schedule (SHAPE_MATRIX_REVEAL); these fit the
- * finger, the grow, and the draw around it.
+ * The scene's beats, in milliseconds. The corner redraws on the Matrix
+ * grid's own draw-in clock (shape-matrix-draw-in); these fit the finger, the
+ * grow, and the stage's drawing around it.
  */
 export const SHAPE_PREVIEW_TIMING = Object.freeze({
-  /** The finished stage fades out as the corner rebuilds. */
+  /** The finished stage fades out as the corner starts to redraw. */
   stageOutMs: 150,
+  /** When the faded stage moves to the new crossing, from the roll. */
+  restageMs: 240,
   /**
-   * When the finger leaves for the chosen tile. A tap takes at least 560ms
-   * (the ghost's shortest glide, 300ms, then SCENE_TAP), so it lands as the
-   * Matrix lights the chosen crossing (SHAPE_MATRIX_REVEAL.chosen.at).
+   * How long before the chosen crossing is drawn the finger sets off: its
+   * shortest glide (300ms) then SCENE_TAP. The tap lands as the crossing
+   * lights, when shapeMatrixRollDrawnAt says it has been drawn.
    */
-  fingerLeavesMs: 240,
+  tapLeadMs: 560,
   /** From the tap to the tile starting to grow. */
   growDelayMs: 100,
   growMs: 360,

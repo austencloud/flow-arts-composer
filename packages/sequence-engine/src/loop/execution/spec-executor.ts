@@ -3,8 +3,10 @@ import {
   LOOPComponent,
   type PropLOOPSpec,
   type LOOPSpec,
+  type RewoundOrder,
   specsAreEqual,
   EMPTY_PROP_SPEC,
+  withoutRewound,
 } from "../loop-spec.js";
 import { Period } from "../loop-types.js";
 import { strictRotatedExecutor } from "./StrictRotatedExecutor.js";
@@ -27,10 +29,14 @@ export function executeSymmetricSpec(
 
   let result = sequence;
 
-  // Assumes caller has pre-validated via validateLOOPSpec (rewound_exclusivity).
-  if (spec.components.has(LOOPComponent.REWOUND)) {
-    const period = spec.components.get(LOOPComponent.REWOUND)!.period;
-    const periodEnum = period === 4 ? Period.QUARTERED : Period.HALVED;
+  // Assumes caller has pre-validated via validateLOOPSpec (rewound_exclusivity,
+  // rewound_order_*).
+  const rewound = spec.components.get(LOOPComponent.REWOUND);
+  if (rewound?.order) {
+    return executeRewoundMix(result, withoutRewound(spec), rewound.order);
+  }
+  if (rewound) {
+    const periodEnum = rewound.period === 4 ? Period.QUARTERED : Period.HALVED;
     return rewoundExecutor.executeLOOP(result, periodEnum);
   }
 
@@ -89,6 +95,51 @@ export function executeSymmetricSpec(
   return result;
 }
 
+/**
+ * Rewound joined to another change, built from the engine's own executors:
+ * - "X, then Rewound": the X LOOP exactly as it runs alone, then all of it
+ *   played backwards.
+ * - "Rewound, then X": the seed and its rewind, then that whole round again
+ *   moved by X. X leaves the start where it is, so the fused pass that starts
+ *   where round one ended is X itself.
+ * - "Rewound + X": the seed, then the rewound seed moved by X. X leaves the
+ *   seed's end where it is, so the moved steps start where the seed ended.
+ */
+function executeRewoundMix(
+  sequence: SequenceStep[],
+  move: PropLOOPSpec,
+  order: RewoundOrder
+): SequenceStep[] {
+  if (order === "last") {
+    return rewoundExecutor.executeLOOP(
+      executeSymmetricSpec(sequence, move),
+      Period.HALVED
+    );
+  }
+  const executor = moveExecutor(move);
+  const seedLength = sequence.length;
+  const rewoundRound = rewoundExecutor.executeLOOP(sequence, Period.HALVED);
+  if (order === "first") return executor.execute(rewoundRound, 2);
+  return executor.appendTransformed(
+    rewoundRound.slice(0, seedLength),
+    rewoundRound.slice(seedLength)
+  );
+}
+
+/**
+ * The fused executor for one two-pass move. A half turn with Swapped is
+ * carried by the start alone (the fused step follows each hand's path from
+ * where the last step ended), exactly as when Rotated is absorbed today.
+ */
+function moveExecutor(move: PropLOOPSpec): FusedExecutor {
+  const flags = groupFuseableByPeriod(move).get(2);
+  if (!flags) throw new Error("A Rewound mix needs a two-pass move to join");
+  return new FusedExecutor({
+    ...flags,
+    rotate: move.components.has(LOOPComponent.ROTATED),
+  });
+}
+
 export function executeLOOPSpec(
   sequence: SequenceStep[],
   spec: LOOPSpec
@@ -130,7 +181,14 @@ export function getLOOPSpecExpansionMultiplier(spec: LOOPSpec): number {
 
   // RewoundExecutor appends one reversed copy. Its legacy period parameter is
   // accepted for compatibility but does not alter the two-pass execution.
-  if (leftSpec.components.has(LOOPComponent.REWOUND)) return 2;
+  const rewound = leftSpec.components.get(LOOPComponent.REWOUND);
+  if (rewound?.order === "with") return 2;
+  if (rewound?.order === "first") return 4;
+  if (rewound?.order === "last") {
+    const move = withoutRewound(leftSpec);
+    return 2 * getLOOPSpecExpansionMultiplier({ left: move, right: move });
+  }
+  if (rewound) return 2;
 
   let multiplier = 1;
   const rotated = leftSpec.components.get(LOOPComponent.ROTATED);

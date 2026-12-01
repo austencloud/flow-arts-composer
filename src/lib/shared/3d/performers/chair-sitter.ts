@@ -3,20 +3,17 @@
  * model, playing the sitting clip remapped onto every bone the model has,
  * with the legs and arms re-bent for a chair (chair-seat.ts).
  *
- * The scene package's seated-audience loader remaps the clip onto one mesh's
- * skeleton, which in most of the human cast is the eyelashes or the shoes, so
- * it leaves those characters in their bind pose. This reads every bone, the
- * way the Flow Fest jam's crowd does.
+ * The clip is remapped onto every bone in the model (sitting-clip.ts), not one
+ * mesh's skeleton, which in most of the human cast is the eyelashes or the
+ * shoes and would leave those characters in their bind pose.
  */
 
 import {
   AnimationMixer,
   LoopRepeat,
-  type AnimationClip,
   type Object3D,
   type SkinnedMesh,
 } from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import {
   GLTFLoader,
   type GLTF,
@@ -24,21 +21,15 @@ import {
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import {
   applyChairPose,
-  boneNames,
-  bonePrefix,
   measureSeat,
   seatOnChair,
-  sittingClipFor,
   type ChairPose,
   type SeatMeasure,
 } from "./chair-seat";
+import { loadSittingClip, sittingClipFor } from "./sitting-clip";
 
 const gltfLoader = new GLTFLoader();
 const gltfCache = new Map<string, Promise<GLTF>>();
-
-type Fbx = Object3D & { animations: AnimationClip[] };
-const fbxLoader = new FBXLoader();
-const fbxCache = new Map<string, Promise<Fbx>>();
 
 function cached<T>(
   cache: Map<string, Promise<T>>,
@@ -56,12 +47,10 @@ function cached<T>(
 
 const loadGltf = (url: string) =>
   cached(gltfCache, url, () => gltfLoader.loadAsync(url));
-const loadFbx = (url: string) =>
-  cached(fbxCache, url, () => fbxLoader.loadAsync(url) as Promise<Fbx>);
 
 /** Fetch and parse the sitting clip ahead of the first sitter. */
 export function preloadSittingClip(url: string): Promise<unknown> {
-  return loadFbx(url);
+  return loadSittingClip(url);
 }
 
 export interface ChairSitter {
@@ -89,11 +78,9 @@ export async function createChairSitter(
 ): Promise<ChairSitter> {
   const [model, sitting] = await Promise.all([
     loadGltf(modelUrl),
-    loadFbx(clipUrl),
+    loadSittingClip(clipUrl),
   ]);
-  const raw = sitting.animations[0];
-  if (!raw) throw new Error(`[chair-sitter] ${clipUrl} has no clip`);
-  const clip = sittingClipFor(model.scene, raw, bonePrefix(boneNames(sitting)));
+  const clip = sittingClipFor(model.scene, sitting);
 
   const root = cloneSkinned(model.scene);
   const meshes: SkinnedMesh[] = [];

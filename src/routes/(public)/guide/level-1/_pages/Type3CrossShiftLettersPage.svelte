@@ -320,7 +320,7 @@
       y: 499.5,
       fs: 15,
       lh: 18,
-      html: `Just like we did with hands, let’s break down some ${cg("Cross")}${cp("-Shifts")} step-by-step.`,
+      html: `As with hands, here are some ${cg("Cross")}${cp("-Shifts")} broken down step-by-step.`,
     },
     {
       x: 0,

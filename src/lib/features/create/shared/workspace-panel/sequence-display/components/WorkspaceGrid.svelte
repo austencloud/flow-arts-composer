@@ -6,6 +6,7 @@
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
   import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
   import type { StartPlacementData } from "#lib/shared/foundation/domain/models/start-placement-data.js";
+  import type { RepeatMaker } from "#lib/shared/create/domain/loop-goal-display.js";
   import type { BuildModeId } from "#lib/shared/foundation/ui/ui-types.js";
   import type {
     GridLayout,
@@ -173,16 +174,13 @@
     edgePadding?: number;
     /**
      * Steps from this index on are a LOOP's repeat waiting to be made: places
-     * to fill, not steps of the sequence. Nothing about them can be pressed.
+     * to fill, not steps of the sequence. Nothing about them can be pressed but
+     * the button that makes it.
      */
     waiting?: {
       from: number;
       ready: boolean;
-      color: string;
-      ink: string;
-      icon: string;
-      label: string;
-      times: number;
+      maker: RepeatMaker;
     } | null;
     scrollContainerRef?: HTMLElement;
   } = $props();
@@ -190,15 +188,24 @@
   const isWaiting = (stepIndex: number) =>
     waiting !== null && stepIndex >= waiting.from;
 
-  // The row that holds the start of the waiting repeat. A repeat of one step
-  // shares the first row, which has no place for the label.
-  const waitingRowIndex = $derived(
-    waiting
-      ? timelineRows.findIndex(
-          (row) => row.steps[0]?.stepIndex === waiting.from
-        )
-      : -1
-  );
+  // The button that makes the LOOP heads the row its repeat will fill, under
+  // the start. A repeat of one step shares the first row with the steps, so
+  // there the button stands in the repeat's own place.
+  const makerPlace = $derived.by(() => {
+    if (!waiting) return null;
+    const row = timelineRows.findIndex(
+      ({ steps: cells }) => cells[0]?.stepIndex === waiting.from
+    );
+    if (row > 0) return { row, column: 0 };
+    const before = (timelineRows[0]?.steps ?? []).filter(
+      ({ stepIndex }) => stepIndex < waiting.from
+    );
+    const column = before.reduce(
+      (total, { duration }) => total + getTimelineWidthMultiplier(duration),
+      1
+    );
+    return { row: 0, column };
+  });
 
   // Making the LOOP turns the waiting places into steps. They keep their cells
   // and come up to full strength one after another, and any further repetition
@@ -206,14 +213,18 @@
   const REPEAT_STAGGER_MS = 55;
   const REPEAT_SETTLE_MS = 600;
   let madeFrom = $state<number | null>(null);
-  let lastWaiting: { from: number; ready: boolean } | null = null;
+  let madeInk = $state<string>();
+  let lastWaiting: { from: number; ready: boolean; ink: string } | null = null;
   $effect.pre(() => {
     const now = waiting;
     const count = steps.length;
     const before = lastWaiting;
-    lastWaiting = now ? { from: now.from, ready: now.ready } : null;
+    lastWaiting = now
+      ? { from: now.from, ready: now.ready, ink: now.maker.ink }
+      : null;
     if (now || !before?.ready || count < before.from * 2) return;
     madeFrom = before.from;
+    madeInk = before.ink;
     const timer = setTimeout(
       () => (madeFrom = null),
       (count - before.from) * REPEAT_STAGGER_MS + REPEAT_SETTLE_MS
@@ -946,16 +957,6 @@
   ]);
 </script>
 
-{#snippet repeatLabel(repeat: NonNullable<typeof waiting>)}
-  <span class="repeat-sign">
-    <i class="fas {repeat.icon}" aria-hidden="true"></i>
-    {#if repeat.times > 1}
-      <span class="repeat-times">×{repeat.times}</span>
-    {/if}
-  </span>
-  <span class="repeat-word">{repeat.label}</span>
-{/snippet}
-
 {#snippet mandalaArtwork(show: MandalaShow)}
   <SequenceMandala
     sequence={{ steps }}
@@ -996,7 +997,7 @@
     style:--wave-band-delay="{displayState.animationTiming.waveBandDelay}ms"
     style:--step-entrance-duration="{displayState.animationTiming
       .entranceDuration}ms"
-    style:--waiting-color={waiting?.color}
+    style:--waiting-ink={waiting?.maker.ink ?? madeInk}
   >
     {#if isTimelineMode}
       <!-- ===== Timeline layout: start column + flexbox rows ===== -->
@@ -1100,15 +1101,32 @@
               ></div>
             {/if}
           {/each}
-          {#if waiting && waitingRowIndex > 0}
+          {#if waiting && makerPlace}
+            <!-- The place travels with the grid; the button inside it fades. -->
             <div
-              class="repeat-lead"
-              aria-hidden="true"
-              style:--lead-row={waitingRowIndex}
-              style:color={waiting.ink}
-              transition:opaqueFade={{ duration: DURATION.fast }}
+              class="maker-rail"
+              style:--maker-row={makerPlace.row}
+              style:--maker-column={makerPlace.column}
+              style:--loop-color={waiting.maker.color}
+              style:--loop-ink={waiting.maker.ink}
             >
-              {@render repeatLabel(waiting)}
+              <div class="maker-place" data-layout-mandala-key="repeat-maker">
+                <button
+                  type="button"
+                  class="maker"
+                  class:ready={waiting.ready}
+                  class:asking={waiting.maker.asking}
+                  disabled={!waiting.maker.enabled}
+                  aria-label={waiting.maker.label}
+                  onclick={waiting.maker.press}
+                  transition:opaqueFade|global={{ duration: DURATION.fast }}
+                >
+                  <i class="fas {waiting.maker.icon}" aria-hidden="true"></i>
+                  <span class="maker-words" dir="auto">
+                    {waiting.maker.label}
+                  </span>
+                </button>
+              </div>
             </div>
           {/if}
         </div>
@@ -1145,6 +1163,9 @@
                 class:repeat-member={isRepeatMember(stepIndex)}
                 class:waiting={isWaitingCell}
                 class:ready={isWaitingCell && waiting?.ready}
+                class:under-maker={isWaitingCell &&
+                  makerPlace?.row === 0 &&
+                  stepIndex === waiting?.from}
                 data-step-index={isWaitingCell ? undefined : stepIndex}
                 data-step-number={isWaitingCell ? undefined : step.stepNumber}
                 data-history-step-identity={identity}
@@ -1172,13 +1193,7 @@
                   dimmedBy: DIMMED_CELL_CLASSES,
                 }}
               >
-                {#if isWaitingCell && step.isBlank}
-                  {#if waiting && stepIndex === waiting.from && waitingRowIndex < 1}
-                    <span class="waiting-mark" style:color={waiting.ink}>
-                      {@render repeatLabel(waiting)}
-                    </span>
-                  {/if}
-                {:else if isAwaitingReveal(stepIndex)}
+                {#if isAwaitingReveal(stepIndex)}
                   <div
                     class="pictograph-loading"
                     aria-label={t("create_ui_loading_pictograph")}
@@ -1732,74 +1747,195 @@
     opacity: 1;
   }
 
-  /* At the edge, so it goes round the step's number and letter. */
-  .timeline-cell.waiting.ready::before {
+  /* At the edge, so it goes round the step's number and letter. A place that
+     has just become a step keeps this look while it fades. */
+  .timeline-cell.waiting.ready::before,
+  .timeline-cell.repeat-member:not(.waiting)::before {
     inset: 1px;
     border-style: solid;
-    border-color: var(--waiting-color);
+    border-color: var(--waiting-ink);
     border-radius: 4px;
   }
 
-  .waiting-mark,
-  .repeat-lead {
+  /* The button stands in this place itself. */
+  .timeline-cell.waiting.under-maker::before,
+  .timeline-cell.waiting.under-maker > .history-layout-shell {
+    opacity: 0;
+  }
+
+  /* As tall as the grid, so the button can hold to the edge of a short
+     workspace while its own row is further up or down. */
+  .maker-rail {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+  }
+
+  /* A margin would hold the button's place open and stop it climbing. */
+  .maker-rail::before {
+    content: "";
+    flex: none;
+    height: calc(var(--maker-row) * var(--cell-size));
+  }
+
+  .maker-place {
+    /* Measured from the scroller's padding, so this is a few px off its edge. */
+    --maker-edge: calc(6px - var(--scroll-edge-padding, 16px));
+    position: sticky;
+    top: var(--maker-edge);
+    bottom: var(--maker-edge);
+    flex: none;
     width: var(--cell-size);
     height: var(--cell-size);
+    margin-inline-start: calc(var(--maker-column) * var(--cell-size));
+    container-type: inline-size;
+  }
+
+  .maker {
+    position: absolute;
+    inset: 5px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.25rem;
+    gap: 0.125rem;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
     overflow: hidden;
-    container-type: inline-size;
-    pointer-events: none;
-  }
-
-  .repeat-lead {
-    position: absolute;
-    left: 0;
-    top: calc(var(--lead-row) * var(--cell-size));
-    z-index: 2;
-  }
-
-  .repeat-sign {
-    display: flex;
-    align-items: center;
-    gap: 0.25em;
-    font-size: var(--font-size-base, 16px);
-    line-height: 1.15;
-  }
-
-  .repeat-times {
-    font-size: 75%;
-    font-weight: 600;
-  }
-
-  .repeat-word {
-    max-width: 100%;
+    border: 2px solid color-mix(in srgb, var(--loop-ink) 60%, transparent);
+    border-radius: 8px;
+    background: var(--dm-pictograph-bg, #0a0a0f);
+    color: var(--theme-text);
+    font: inherit;
     font-size: var(--font-size-compact, 12px);
     font-weight: 600;
     line-height: 1.15;
-    white-space: nowrap;
+    text-align: center;
+    cursor: pointer;
+    pointer-events: auto;
+    transition:
+      background-color var(--duration-normal) var(--ease-out),
+      border-color var(--duration-normal) var(--ease-out),
+      color var(--duration-normal) var(--ease-out);
+    -webkit-tap-highlight-color: transparent;
   }
 
-  /* The cell's own width, so a bigger place carries a bigger word. */
-  @container (min-width: 5.5rem) {
-    .repeat-sign {
-      font-size: var(--font-size-2xl, 24px);
+  .maker > * {
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+
+  .maker i {
+    color: var(--loop-ink);
+    font-size: var(--font-size-base, 16px);
+  }
+
+  .maker.asking {
+    border-color: var(--loop-ink);
+    background: color-mix(
+      in srgb,
+      var(--loop-color) 18%,
+      var(--dm-pictograph-bg, #0a0a0f)
+    );
+  }
+
+  .maker.ready {
+    border-color: var(--loop-ink);
+    background: color-mix(
+      in srgb,
+      var(--loop-color) 34%,
+      var(--dm-pictograph-bg, #0a0a0f)
+    );
+  }
+
+  .maker:disabled {
+    cursor: default;
+  }
+
+  .maker:disabled:not(.ready) {
+    border-color: color-mix(in srgb, var(--loop-ink) 35%, transparent);
+  }
+
+  .maker:disabled > * {
+    opacity: 0.55;
+  }
+
+  /* The engine is usually done at once; only a real wait dims the button. */
+  .maker.ready:disabled > * {
+    transition-delay: var(--duration-normal);
+  }
+
+  .maker:focus-visible {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
+  }
+
+  .maker-words {
+    max-width: 100%;
+    text-wrap: balance;
+  }
+
+  @media (hover: hover) {
+    .maker:hover:not(:disabled) {
+      background: color-mix(
+        in srgb,
+        var(--loop-color) 18%,
+        var(--dm-pictograph-bg, #0a0a0f)
+      );
     }
 
-    .repeat-word {
+    .maker.ready:hover:not(:disabled) {
+      background: color-mix(
+        in srgb,
+        var(--loop-color) 48%,
+        var(--dm-pictograph-bg, #0a0a0f)
+      );
+    }
+  }
+
+  @container (max-width: 4.6rem) {
+    .maker {
+      inset: 2px;
+    }
+  }
+
+  /* Too small a place for two lines of words: the LOOP's sign alone, named for
+     a reader. */
+  @container (max-width: 3.85rem) {
+    .maker i {
+      font-size: max(var(--font-size-base, 16px), 36cqi);
+    }
+
+    .maker-words {
+      display: none;
+    }
+  }
+
+  /* The cell's own width, so a bigger place carries bigger words. */
+  @container (min-width: 5.5rem) {
+    .maker {
+      gap: 0.25rem;
       font-size: var(--font-size-min, 14px);
     }
+
+    .maker i {
+      font-size: var(--font-size-2xl, 24px);
+    }
   }
 
+  /* From here the words keep pace with the "Start" drawn in the cell above. */
   @container (min-width: 8rem) {
-    .repeat-sign {
-      font-size: var(--font-size-3xl, 30px);
+    .maker {
+      gap: 0.5rem;
+      font-size: max(var(--font-size-base, 16px), 7.2cqi);
     }
 
-    .repeat-word {
-      font-size: var(--font-size-base, 16px);
+    .maker i {
+      font-size: max(var(--font-size-3xl, 30px), 15cqi);
     }
   }
 
@@ -1833,6 +1969,8 @@
     .timeline-cell.repeat-member,
     .timeline-cell.repeat-member::before,
     .timeline-cell.repeat-member > .history-layout-shell,
+    .maker,
+    .maker > *,
     .mandala-slot.repeat-mandala > .mandala-cell {
       transition: none;
     }
@@ -1884,6 +2022,7 @@
   }
 
   .timeline-start-column > .timeline-cell:last-child,
+  .timeline-start-column > .timeline-cell:has(+ .maker-rail),
   .timeline-rows:first-child
     > .timeline-row:last-child
     > .step-container:first-child {

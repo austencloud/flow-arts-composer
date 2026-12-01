@@ -274,3 +274,57 @@ describe("AnimationRenderLoop motion resampling", () => {
     expect(lastSamples(trails).length).toBe(5);
   });
 });
+
+describe("AnimationRenderLoop LED look scale", () => {
+  function ledLoop() {
+    const renderLeds = vi.fn();
+    const led = { isInitialized: () => true, renderLeds };
+    const sampler = {
+      update: () => [
+        {
+          x: 10,
+          y: 10,
+          propIndex: 0,
+          ledIndex: 0,
+          endpointIndex: 0,
+          brightness: 1,
+          r: 1,
+          g: 1,
+          b: 1,
+        },
+      ],
+    };
+    const renderer = {
+      renderScene: vi.fn(),
+      isLeftPropCrossfadeInProgress: () => false,
+      isRightPropCrossfadeInProgress: () => false,
+    } as unknown as IAnimationRenderer;
+    const loop = new AnimationRenderLoop();
+    loop.initialize({
+      renderer,
+      TrailCapturer: null,
+      pathCache: null,
+      canvasSize: 500,
+      renderers: { led } as never,
+      ledSampler: sampler as never,
+    } satisfies RenderLoopConfig);
+    return { loop: loop as unknown as LoopInternals, renderLeds };
+  }
+
+  const ledParams = (overrides: Partial<RenderFrameParams> = {}) =>
+    params(1, {
+      ledConfig: { enabled: true } as never,
+      tipEffectMap: { "*": { effect: "led" } },
+      ...overrides,
+    });
+
+  it("hands the look scale to the LED frame, and nothing when none is given", () => {
+    const { loop, renderLeds } = ledLoop();
+    loop.render(ledParams({ ledLookScale: 2.5 }), 1000);
+    expect(renderLeds).toHaveBeenCalledTimes(1);
+    expect(renderLeds.mock.calls[0]![0].lookScale).toBe(2.5);
+
+    loop.render(ledParams(), 1016);
+    expect(renderLeds.mock.calls[1]![0].lookScale).toBeUndefined();
+  });
+});

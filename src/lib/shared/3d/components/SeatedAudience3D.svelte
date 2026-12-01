@@ -4,11 +4,10 @@
    *
    * Renders an arc of real Mixamo characters on the downstage (+Z) side
    * of the stage, each playing a sitting-idle animation. Variety comes
-   * from six different character GLBs, two idle animation variants
-   * alternated per seat, per-seat time offsets for desync, and mild
+   * from six different character GLBs, per-seat time offsets for desync, and mild
    * scale jitter.
    *
-   * All GLBs, FBX clips, and remapped animation clips are preloaded
+   * All GLBs, the sitting clip, and its remap onto each model are preloaded
    * and pre-baked before the audience renders. The scene feature
    * registry only reports "audience" ready once every asset is cached,
    * so the SceneLoadingCurtain stays down until the audience can
@@ -17,7 +16,7 @@
 
   import { T } from "@threlte/core";
   import { userProportionsState } from "@austencloud/scene-3d";
-  import { seatedAudienceLoader } from "@austencloud/scene-3d";
+  import { seatedAudienceLoader } from "../performers/seated-audience-loader";
   import SeatedFigure3D from "./SeatedFigure3D.svelte";
   import { getSceneFeatureContext } from "../scene-features/context/scene-feature-context";
   import {

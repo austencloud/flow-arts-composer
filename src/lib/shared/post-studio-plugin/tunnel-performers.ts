@@ -67,6 +67,11 @@ export function backPerformerName(index: number, count: number): string {
   return count > 1 ? `Back ${index + 1}` : "Back";
 }
 
+/** A performer's name in a cast of `count`: "Front", then the back ones. */
+export function performerName(index: number, count: number): string {
+  return index === 0 ? "Front" : backPerformerName(index - 1, count - 1);
+}
+
 export type PostCastPart = NonNullable<PostAnimationItem["part"]>;
 
 /** Which of one performer's two props draw. */

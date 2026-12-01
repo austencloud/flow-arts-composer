@@ -152,7 +152,7 @@
   .placements-topic {
     display: grid;
     gap: clamp(0.75rem, 2.5vh, 2rem);
-    font-family: Inter, system-ui, sans-serif;
+    font-family: var(--guide-display, "Cormorant Garamond", Georgia, serif);
     color: var(--ink, #1a1a1a);
     text-align: left;
   }

@@ -9,7 +9,7 @@
 -->
 <script lang="ts" generics="TAxis = Flower">
   import { s as t } from "../strings.svelte.js";
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, untrack, type Snippet } from "svelte";
   import { runOnceBootScreenLifts } from "#lib/shared/application/services/boot-screen.js";
   import type { ShapeMatrixData } from "../services/shape-matrix-flowers";
   import { flowerKey, type Flower } from "@tka/shape-domain";
@@ -24,17 +24,23 @@
   import { localizedFlowerLabel } from "../services/shape-matrix-display";
   import { getSettings } from "#lib/shared/application/state/app-state.svelte.js";
   import ShapeMatrixMandalaArt from "./ShapeMatrixMandalaArt.svelte";
-  import { runShapeMatrixGridReveal } from "../app/services/shape-matrix-reveal";
+  import {
+    runShapeMatrixChosenBeat,
+    runShapeMatrixGridReveal,
+  } from "../app/services/shape-matrix-reveal";
   import {
     createCellRevealFrame,
     createHeaderRevealFrame,
   } from "../services/shape-matrix-render";
   import {
-    SHAPE_MATRIX_DRAW_IN,
+    SHAPE_MATRIX_DRAWN,
     createShapeMatrixDrawInTimeline,
-    shapeMatrixDrawInDelay,
+    shapeMatrixDraws,
+    shapeMatrixFillTurn,
+    shapeMatrixRollDrawnAt,
     type MandalaArtDrawIn,
     type ShapeMatrixDrawGeometry,
+    type ShapeMatrixFill,
   } from "../services/shape-matrix-draw-in";
 
   type CellVerdict = "legal" | "illegal" | "unsure";
@@ -114,8 +120,10 @@
     /** Optional guide or action for the otherwise-empty axis intersection. */
     corner?: Snippet;
     /**
-     * Changes once per Surprise roll. The grid then plays its reveal over the
-     * already-final headers, tiles, and selection; ordinary edits leave it be.
+     * Changes once per Surprise roll. The grid then redraws itself, corner
+     * outward, over headers, tiles and a selection that are already final;
+     * ordinary edits leave it be. A grid given its own painter has no reveal
+     * twin to draw with, and plays the staged reveal instead.
      */
     revealToken?: number;
     /**
@@ -127,15 +135,28 @@
     /**
      * Whether this grid is the one showing. Its first fill waits until it
      * is: a host that keeps a second grid mounted out of sight draws nothing
-     * there, and that grid draws on when it is first opened.
+     * there, and that grid draws on when it is first opened. A roll it does
+     * not see changes its pictures without a drawing.
      */
     onScreen?: boolean;
     /**
      * The paths behind `paintHeader` and `paintCell`, for a host that paints
      * its own geometry with the grid's painter (the Theory surface). With
-     * them its first fill draws on like the Matrix's.
+     * them it draws on like the Matrix.
      */
     drawGeometry?: ShapeMatrixDrawGeometry<TAxis>;
+    /**
+     * Edits to the axes draw too (the Theory surface's ratios): an edit to one
+     * hand's axis redraws that hand's headers and its line in every tile, the
+     * way a roll redraws them all, and the other hand's line stays whole. An
+     * edit to both redraws everything.
+     */
+    drawAxisEdits?: boolean;
+    /**
+     * A flight between the selected tile and the stage is taking its
+     * pictures: the art that flies shows whole, not part drawn.
+     */
+    handoff?: boolean;
   }
   let {
     data,
@@ -172,6 +193,8 @@
     drawIn = false,
     onScreen = true,
     drawGeometry,
+    drawAxisEdits = false,
+    handoff = false,
   }: Props = $props();
 
   // Ordinary Matrix grids are part of the user's workspace, so their stills
@@ -184,9 +207,82 @@
   const painterArtKey = $derived(effectivePainter.cacheKey ?? "");
   const geometryArtKey = $derived(data?.geometryKey ?? "arc:tips");
 
-  /* The reveal answers a token CHANGE after mount. The token the grid mounts
-     with (a restored roll, or zero) is a state to show, not a roll to replay. */
+  /* The reveal twins of the default painters' stills: same paths, fit, tip
+     and ink, so a finished drawing is the still that replaces it. */
+  // svelte-ignore state_referenced_locally
+  const canDraw =
+    !painter && (drawGeometry !== undefined || (!paintHeader && !paintCell));
+  // svelte-ignore state_referenced_locally
+  const coldStart = drawIn && canDraw;
+  /* The Composer's opening screen can still cover the page when the paths
+     arrive, and goes on covering it while it fades; the first fill waits
+     until it can be seen through. */
+  let pageShown = $state(!coldStart);
+  onMount(() =>
+    pageShown ? undefined : runOnceBootScreenLifts(() => (pageShown = true))
+  );
+  const shown = $derived(pageShown && onScreen);
+
+  /**
+   * One drawing of the whole grid: the first fill, then one per roll or axis
+   * edit. Each hand's headers keep their own: an edit to the other axis
+   * leaves them as they are.
+   */
+  interface Fill extends ShapeMatrixFill {
+    /** The crossing a roll chose. */
+    chosen: string | null;
+    hands: Record<"left" | "right", ShapeMatrixFill>;
+  }
   let wrap = $state<HTMLDivElement | null>(null);
+  // svelte-ignore state_referenced_locally
+  const firstFill: ShapeMatrixFill = {
+    run: 0,
+    timeline: coldStart
+      ? createShapeMatrixDrawInTimeline()
+      : SHAPE_MATRIX_DRAWN,
+  };
+  let fill = $state.raw<Fill>({
+    ...firstFill,
+    chosen: null,
+    hands: { left: firstFill, right: firstFill },
+  });
+  const axisKeys = (axis: TAxis[]) =>
+    drawAxisEdits ? axis.map(keyOf).join("|") : "";
+  /* A roll is a token CHANGE after mount. The token the grid mounts with (a
+     restored roll, or zero) is a state to show, not a roll to replay. An axis
+     edit is likewise a change of its keys. Met before the page changes, so
+     each tile still has its old picture to hand over. */
+  let met: { token: number; left: string; right: string } | null = null;
+  $effect.pre(() => {
+    const now = {
+      token: revealToken,
+      left: axisKeys(rowAxis),
+      right: axisKeys(colAxis),
+    };
+    untrack(() => {
+      const before = met;
+      met = now;
+      if (before === null) return;
+      // A roll that changes the axes too is a roll: everything redraws.
+      const rolled = before.token !== now.token;
+      const left = rolled || before.left !== now.left;
+      const right = rolled || before.right !== now.right;
+      if (!left && !right) return;
+      const unseen =
+        !shown || !wrap || wrap.closest("[data-pane-folded]") !== null;
+      if (!canDraw || unseen || !shapeMatrixDraws()) return;
+      const timeline = createShapeMatrixDrawInTimeline();
+      const redrawn = (hand: "left" | "right", changed: boolean) =>
+        changed ? { run: fill.hands[hand].run + 1, timeline } : fill.hands[hand];
+      fill = {
+        run: fill.run + 1,
+        timeline,
+        chosen: rolled ? selectedKey : null,
+        redraws: left && right ? undefined : left ? "left" : "right",
+        hands: { left: redrawn("left", left), right: redrawn("right", right) },
+      };
+    });
+  });
   let revealedToken: number | null = null;
   $effect(() => {
     const token = revealToken;
@@ -195,24 +291,9 @@
     const previous = revealedToken;
     revealedToken = token;
     if (previous === null || previous === token) return;
-    runShapeMatrixGridReveal(host);
+    if (!canDraw) runShapeMatrixGridReveal(host);
   });
 
-  /* The reveal twins of the default painters' stills: same paths, fit, tip
-     and ink, so a finished drawing is the still that replaces it. */
-  // svelte-ignore state_referenced_locally
-  const drawsIn =
-    drawIn &&
-    !painter &&
-    (drawGeometry !== undefined || (!paintHeader && !paintCell));
-  const drawInTimeline = createShapeMatrixDrawInTimeline();
-  /* The Composer's opening screen can still cover the page when the paths
-     arrive, and goes on covering it while it fades; the first fill waits
-     until it can be seen through. */
-  let pageShown = $state(!drawsIn);
-  onMount(() =>
-    pageShown ? undefined : runOnceBootScreenLifts(() => (pageShown = true))
-  );
   function revealOptions() {
     const colors = getSettings().primaryPropColors;
     return colors ? { colors: { left: colors.left, right: colors.right } } : {};
@@ -234,18 +315,27 @@
       ? { left, right, tipDx: data.clubTipDx }
       : null;
   }
+  function fillTurn(
+    row: number,
+    column: number,
+    hand?: "left" | "right"
+  ) {
+    return shapeMatrixFillTurn(
+      hand ? fill.hands[hand] : fill,
+      row,
+      column,
+      () => shown
+    );
+  }
   function headerDrawIn(
     f: TAxis,
     hand: "left" | "right",
     row: number,
     column: number
   ): MandalaArtDrawIn | undefined {
-    if (!drawsIn) return undefined;
+    if (!canDraw) return undefined;
     return {
-      shown: () => pageShown && onScreen,
-      timeline: drawInTimeline,
-      delayMs: shapeMatrixDrawInDelay(row, column),
-      durationMs: SHAPE_MATRIX_DRAW_IN.tileMs,
+      ...fillTurn(row, column, hand),
       frame: (canvas, sizePx) => {
         const art = headerGeometry(f, hand);
         return art
@@ -267,13 +357,10 @@
     row: number,
     column: number
   ): MandalaArtDrawIn | undefined {
-    if (!drawsIn) return undefined;
+    if (!canDraw) return undefined;
     return {
-      shown: () => pageShown && onScreen,
-      timeline: drawInTimeline,
-      delayMs: shapeMatrixDrawInDelay(row, column),
-      durationMs: SHAPE_MATRIX_DRAW_IN.tileMs,
-      frame: (canvas, sizePx) => {
+      ...fillTurn(row, column),
+      frame: (canvas, sizePx, redraws) => {
         const art = cellGeometry(b, r);
         return art
           ? createCellRevealFrame(
@@ -282,7 +369,8 @@
               art.right,
               sizePx,
               art.tipDx,
-              revealOptions()
+              revealOptions(),
+              redraws
             )
           : null;
       },
@@ -373,18 +461,53 @@
      them reaches the corners. Tab leaves the grid in a single step. */
   let anchorRow = $state(0);
   let anchorCol = $state(0);
-  $effect(() => {
-    if (!selectedKey) return;
-    for (let r = 0; r < rowAxis.length; r++) {
-      const left = keyOf(rowAxis[r]!);
-      for (let c = 0; c < colAxis.length; c++) {
-        if (`${left}__${keyOf(colAxis[c]!)}` === selectedKey) {
-          anchorRow = r;
-          anchorCol = c;
-          return;
-        }
-      }
+  function crossingOf(key: string): { row: number; col: number } | null {
+    for (let row = 0; row < rowAxis.length; row++) {
+      const left = keyOf(rowAxis[row]!);
+      for (let col = 0; col < colAxis.length; col++)
+        if (`${left}__${keyOf(colAxis[col]!)}` === key) return { row, col };
     }
+    return null;
+  }
+  $effect(() => {
+    const crossing = selectedKey ? crossingOf(selectedKey) : null;
+    if (!crossing) return;
+    anchorRow = crossing.row;
+    anchorCol = crossing.col;
+  });
+
+  /* A roll's chosen crossing looks like any other until it is drawn; then its
+     beat names it. A choice made meanwhile, or a flight, is the answer
+     already, and shows at once. */
+  let announcedRun = $state(0);
+  const choosing = $derived(
+    fill.run !== announcedRun &&
+      fill.chosen !== null &&
+      fill.chosen === selectedKey
+  );
+  let cancelBeat: (() => void) | null = null;
+  $effect(() => {
+    const { run, timeline, chosen } = fill;
+    const host = wrap;
+    const crossing = choosing && chosen ? crossingOf(chosen) : null;
+    if (handoff || !crossing) announcedRun = run;
+    else if (host && shown) {
+      const drawnAt = shapeMatrixRollDrawnAt(crossing.row, crossing.col);
+      return timeline.subscribe((elapsed) => {
+        if (elapsed < drawnAt) return true;
+        announcedRun = run;
+        cancelBeat = runShapeMatrixChosenBeat(host, undefined, 0);
+        return false;
+      });
+    }
+  });
+  $effect(() => {
+    void fill;
+    void selectedKey;
+    return () => {
+      cancelBeat?.();
+      cancelBeat = null;
+    };
   });
   const stopRow = $derived(
     Math.min(anchorRow, Math.max(rowAxis.length - 1, 0))
@@ -497,6 +620,7 @@
                       flower: labelOf(rf),
                     })}
                     claim={headerClaims("right", rf)}
+                    finish={handoff && headerClaims("right", rf)}
                   />
                 </button>
               {:else}
@@ -542,6 +666,7 @@
                     artKey={`left:${keyOf(bf)}:${geometryArtKey}:${painterArtKey}`}
                     alt={t("shape_engine_left_flower", { flower: labelOf(bf) })}
                     claim={headerClaims("left", bf)}
+                    finish={handoff && headerClaims("left", bf)}
                   />
                 </button>
               {:else}
@@ -562,6 +687,7 @@
                   type="button"
                   class="cell"
                   class:sel={selectedKey === key}
+                  class:unnamed={choosing && selectedKey === key}
                   class:v-legal={verdict === "legal"}
                   class:v-illegal={verdict === "illegal"}
                   class:v-unsure={verdict === "unsure"}
@@ -588,6 +714,7 @@
                   onkeydown={onGridKeydown}
                   onclick={() => {
                     sel = key;
+                    announcedRun = fill.run;
                     onselect({ left: bf, right: rf });
                   }}
                 >
@@ -598,6 +725,7 @@
                         drawIn={cellDrawIn(bf, rf, rowIndex + 1, colIndex + 1)}
                         artKey={`${key}:${geometryArtKey}:${painterArtKey}`}
                         claim={claimSelected && selectedKey === key}
+                        finish={handoff && claimSelected && selectedKey === key}
                       />
                     </span>
                   {/if}
@@ -880,7 +1008,7 @@
   /* The chosen crossing advances on four axes at once, as the chosen
      relationship chip does: ring, wash, glow, mark. A hairline ring alone
      was lost among sixteen red and blue mandalas. */
-  .cell.sel {
+  .cell.sel:not(.unnamed) {
     outline: none;
     z-index: 2;
     background: color-mix(
@@ -939,9 +1067,13 @@
       transform var(--duration-fast)
         var(--transition-easing, var(--ease-standard));
   }
-  .cell.sel .sel-mark {
+  .cell.sel:not(.unnamed) .sel-mark {
     opacity: 1;
     transform: scale(1);
+  }
+  /* A roll's crossing, until its drawing is done and its beat names it. */
+  .cell.unnamed::after {
+    opacity: 0;
   }
   /* The selected tile's box is the rectangle that flies to the detail stage.
      Its hairline rings would scale into thick bands mid-flight; the flat

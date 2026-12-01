@@ -142,12 +142,16 @@ export function ledFadeFlux(opacity: number): number {
  * sub-pixel on pitch, a 32-LED staff lands a couple of pixels on pitch, and a
  * capsule lands on the die bound — three devices, one expression.
  */
-export function emitterSigmaPx(stripLengthPx: number, ledCount: number): number {
-  if (ledCount <= 0) return PIXEL_SIGMA_PX;
+export function emitterSigmaPx(
+  stripLengthPx: number,
+  ledCount: number,
+  pixelSigma: number = PIXEL_SIGMA_PX
+): number {
+  if (ledCount <= 0) return pixelSigma;
   const pitchPx = stripLengthPx / ledCount;
   const diePx = Math.min(pitchPx * EMITTER_DUTY_CYCLE, stripLengthPx * EMITTER_DIE_LENGTH_FRACTION);
   // Half the lit die, so +/-2 sigma spans it.
-  return Math.max(diePx / 2, PIXEL_SIGMA_PX * 0.5);
+  return Math.max(diePx / 2, pixelSigma * 0.5);
 }
 
 /**
@@ -156,8 +160,32 @@ export function emitterSigmaPx(stripLengthPx: number, ledCount: number): number 
  * Convolution, not dilation: variances add, so an emitter far below pixel size
  * lands at the pixel filter's own width instead of vanishing or aliasing.
  */
-export function effectiveSigmaPx(emitterSigma: number): number {
-  return Math.hypot(emitterSigma, PIXEL_SIGMA_PX);
+export function effectiveSigmaPx(
+  emitterSigma: number,
+  pixelSigma: number = PIXEL_SIGMA_PX
+): number {
+  return Math.hypot(emitterSigma, pixelSigma);
+}
+
+/**
+ * Prop flux on a canvas drawn `k` times larger than the look it was judged at.
+ *
+ * The budget is in pixel units, so the same light spread over k squared as many
+ * pixels reads k squared times dimmer. Scaling it back keeps the picture's
+ * brightness where the look was judged; at k = 1 it is `PROP_REFERENCE_FLUX`.
+ */
+export function propFluxAtScale(k: number): number {
+  return PROP_REFERENCE_FLUX * k * k;
+}
+
+/**
+ * Pixel filter width on a canvas drawn `k` times larger than the look.
+ *
+ * The softness belongs to the look, so it grows with the canvas. Below 1 the
+ * display still cannot resolve finer than a pixel, so it holds at the floor.
+ */
+export function pixelSigmaAtScale(k: number): number {
+  return PIXEL_SIGMA_PX * Math.max(1, k);
 }
 
 /**

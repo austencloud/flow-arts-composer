@@ -79,6 +79,7 @@
   class:selectable
   class:selected
   class:dense
+  class:four-parts={components.size > 3}
   style={tint}
   role={selectable ? "radio" : undefined}
   aria-checked={selectable ? selected : undefined}
@@ -292,6 +293,16 @@
 
     .loop-desc {
       max-width: none;
+    }
+
+    /* Four glyphs in a row leave the longest name no room beside them. */
+    .loop-button.four-parts:not(.dense) {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .four-parts:not(.dense) .loop-glyph {
+      flex: 0 0 auto;
     }
   }
 

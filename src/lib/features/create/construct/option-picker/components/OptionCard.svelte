@@ -81,6 +81,8 @@ Receives pre-calculated data, just renders it.
   style:--border-primary={borderColors.primary}
   style:--border-secondary={borderColors.secondary}
   data-testid="option-card"
+  data-option-key={pictograph.id}
+  data-marked={mark ? "" : undefined}
   data-letter={pictograph.letter}
   data-ghost="safe"
   data-ghost-kind="option"

@@ -240,7 +240,7 @@
       html:
         `A ${CROSS}${SHIFT("Shift")} combines a shift and a dash.<br>` +
         "Since a dash has further to travel, it moves slightly faster.<br>" +
-        `To understand ${CROSS}${SHIFT("Shifts")}, let’s break one down into parts:`,
+        "Here is one broken down into parts:",
     },
     {
       x: 0,

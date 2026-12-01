@@ -56,7 +56,7 @@
     Placements can be rotated or mirrored. Red = Right and Blue = Left.
   </p>
   <p>
-    In The Kinetic Alphabet, our first three placements are called Alpha, Beta, and Gamma.
+    In The Kinetic Alphabet, the first three placements are called Alpha, Beta, and Gamma.
   </p>
 
   <h3 class="type-dual-shift">Alpha</h3>

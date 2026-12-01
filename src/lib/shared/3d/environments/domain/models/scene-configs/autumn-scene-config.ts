@@ -1,4 +1,4 @@
-/** Controls for the shipped Blender-authored Autumn environment. */
+/** Controls for the Blender-authored Autumn clearing (2026-11-25 lift). */
 
 import type { SkyGradientConfig } from "../environment-models";
 import type { FogConfig } from "./shared-scene-config";
@@ -20,16 +20,20 @@ export interface AutumnSceneConfig {
 
 export function createDefaultAutumnConfig(): AutumnSceneConfig {
   return {
+    // The last ten minutes of sun: amber at the tree line, through peach, to
+    // a clear teal-blue overhead. No purple anywhere.
     sky: {
-      topColor: "#120b2b",
-      midColor: "#38265a",
-      // The lowest sky band meets fully fogged geometry. Sharing the fog colour
-      // keeps that join atmospheric instead of drawing a lavender horizon line.
-      bottomColor: "#3b2948",
+      topColor: "#3f86a0",
+      midColor: "#e9a77c",
+      // The lowest band meets fully fogged hills, so it shares the fog colour.
+      bottomColor: "#dc9a5c",
     },
-    fog: { color: "#3b2948", density: 0.011 },
+    // Each woodland depth reads paler and more amber than the one in front.
+    fog: { color: "#dc9a5c", density: 0.017 },
+    // Kept for saved configs (the shape's discriminant); the evening has no
+    // stars yet, so the world draws none.
     stars: {
-      enabled: true,
+      enabled: false,
       countScale: 1,
       sizeScale: 1,
       intensity: 1.35,

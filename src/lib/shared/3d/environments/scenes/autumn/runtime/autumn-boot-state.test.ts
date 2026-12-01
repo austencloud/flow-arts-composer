@@ -9,13 +9,12 @@ import {
 } from "./autumn-boot-state";
 
 describe("Autumn boot state", () => {
-  it("waits for the core GLB and for runtime textures to settle", () => {
+  it("waits for the clearing GLB and the pond's runtime normals", () => {
     let state = createAutumnBootState();
     state = setAutumnBootAsset(state, "environment", "ready");
     expect(isAutumnBootReady(state)).toBe(false);
-    expect(getAutumnBootProgress(state)).toBe(1 / 3);
+    expect(getAutumnBootProgress(state)).toBe(1 / 2);
 
-    state = setAutumnBootAsset(state, "groundDetail", "failed");
     state = setAutumnBootAsset(state, "pondNormals", "ready");
     expect(isAutumnBootReady(state)).toBe(true);
     expect(getAutumnBootProgress(state)).toBe(1);
@@ -25,7 +24,6 @@ describe("Autumn boot state", () => {
     expect(
       isAutumnBootReady({
         environment: "failed",
-        groundDetail: "ready",
         pondNormals: "ready",
       })
     ).toBe(false);
@@ -56,10 +54,10 @@ describe("Autumn boot state", () => {
 
   it("gives each retry a distinct loader cache identity", () => {
     expect(getAutumnEnvironmentUrl(0)).toBe(
-      "/models/autumn/autumn-environment.glb"
+      "/models/autumn/autumn-clearing.glb"
     );
     expect(getAutumnEnvironmentUrl(2.8)).toBe(
-      "/models/autumn/autumn-environment.glb?retry=2"
+      "/models/autumn/autumn-clearing.glb?retry=2"
     );
   });
 });

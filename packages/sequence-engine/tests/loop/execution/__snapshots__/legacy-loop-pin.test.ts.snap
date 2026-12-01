@@ -1,0 +1,154 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`legacy LOOPs keep today's behaviour > flipped validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "0ed2e63319d2e7ab",
+  "extend 4": "0ed2e63319d2e7ab",
+  "generate 2": "0ed2e63319d2e7ab",
+  "generate 4": "0ed2e63319d2e7ab",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > inverted validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "66dd47f737190b14",
+  "extend 4": "66dd47f737190b14",
+  "generate 2": "66dd47f737190b14",
+  "generate 4": "66dd47f737190b14",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > mirrored validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "323930f83fdae3a8",
+  "extend 4": "323930f83fdae3a8",
+  "generate 2": "323930f83fdae3a8",
+  "generate 4": "323930f83fdae3a8",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > mirrored_inverted validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "5bd5a9f61e98f2a7",
+  "extend 4": "5bd5a9f61e98f2a7",
+  "generate 2": "5bd5a9f61e98f2a7",
+  "generate 4": "5bd5a9f61e98f2a7",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > mirrored_inverted_rotated validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "86f3f622a6120c5f",
+  "extend 4": "269f2b72f0681271",
+  "generate 2": "86f3f622a6120c5f",
+  "generate 4": "269f2b72f0681271",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > mirrored_rotated validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "bfc5612e899d10a8",
+  "extend 4": "1c0e5bbff737d44e",
+  "generate 2": "bfc5612e899d10a8",
+  "generate 4": "1c0e5bbff737d44e",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > mirrored_rotated_inverted_swapped validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "83e87601f279babc",
+  "extend 4": "8700cd11de2c5e16",
+  "generate 2": "83e87601f279babc",
+  "generate 4": "8700cd11de2c5e16",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > mirrored_rotated_swapped validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "4217ccbca046ff6d",
+  "extend 4": "3c6e454714d25256",
+  "generate 2": "4217ccbca046ff6d",
+  "generate 4": "3c6e454714d25256",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > mirrored_swapped validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "067202526646ae33",
+  "extend 4": "067202526646ae33",
+  "generate 2": "067202526646ae33",
+  "generate 4": "067202526646ae33",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > mirrored_swapped_inverted validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "994b1dbc0e465bba",
+  "extend 4": "994b1dbc0e465bba",
+  "generate 2": "994b1dbc0e465bba",
+  "generate 4": "994b1dbc0e465bba",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > rewound validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "4df2595a0c6cddb5",
+  "extend 4": "4df2595a0c6cddb5",
+  "generate 2": "4df2595a0c6cddb5",
+  "generate 4": "4df2595a0c6cddb5",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > rotated validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "c538a18c4dcaf925",
+  "extend 4": "c56b5999d67ce225",
+  "generate 2": "c538a18c4dcaf925",
+  "generate 4": "c56b5999d67ce225",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > rotated_inverted validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "4aca1519a8e77c22",
+  "extend 4": "da3c7ffd781d13fe",
+  "generate 2": "4aca1519a8e77c22",
+  "generate 4": "051b3f126f50057c",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > rotated_swapped validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "16f69eabb1a7b065",
+  "extend 4": "446b83a672ad81dc",
+  "generate 2": "16f69eabb1a7b065",
+  "generate 4": "1e62ae9ec016253d",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > rotated_swapped_inverted validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "2fcbe4ef194020e8",
+  "extend 4": "3d68b7c175c2d508",
+  "generate 2": "2fcbe4ef194020e8",
+  "generate 4": "6537e0c83e2bc477",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > swapped validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "b48d30df2c3e10db",
+  "extend 4": "b48d30df2c3e10db",
+  "generate 2": "b48d30df2c3e10db",
+  "generate 4": "b48d30df2c3e10db",
+}
+`;
+
+exports[`legacy LOOPs keep today's behaviour > swapped_inverted validates, targets and completes as on main 1`] = `
+{
+  "extend 2": "6ffcb0e818ba9fe9",
+  "extend 4": "6ffcb0e818ba9fe9",
+  "generate 2": "6ffcb0e818ba9fe9",
+  "generate 4": "6ffcb0e818ba9fe9",
+}
+`;

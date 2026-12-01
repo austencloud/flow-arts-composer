@@ -60,6 +60,32 @@ export class FusedExecutor {
     return sequence;
   }
 
+  /**
+   * Appends each source step carried by this executor's change, each one
+   * starting where the step before it ended, numbered on from the last step.
+   * "Rewound + X" uses it to play the rewound seed with X applied: the step
+   * moves are the ones `execute` makes, so letters, spins and facings come
+   * out the same way. Returns a new array; the input is left as it is.
+   */
+  appendTransformed(
+    sequence: readonly SequenceStep[],
+    sources: readonly SequenceStep[]
+  ): SequenceStep[] {
+    const out = [...sequence];
+    let lastStep = out[out.length - 1];
+    if (!lastStep) throw new Error("Sequence must have a start placement");
+    for (const sourceStep of sources) {
+      const stepNumber = (lastStep.stepNumber ?? 0) + 1;
+      const finalStep = updateStepOrientations(
+        this.createTransformedStep(sourceStep, lastStep, stepNumber),
+        lastStep
+      );
+      out.push(finalStep);
+      lastStep = finalStep;
+    }
+    return out;
+  }
+
   private createTransformedStep(
     sourceStep: SequenceStep,
     previousStep: SequenceStep,

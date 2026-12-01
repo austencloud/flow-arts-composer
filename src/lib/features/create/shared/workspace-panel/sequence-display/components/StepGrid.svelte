@@ -971,11 +971,7 @@
         ? {
             from: presentedSteps.length,
             ready: shownRepeat.ready,
-            color: shownRepeat.color,
-            ink: shownRepeat.ink,
-            icon: shownRepeat.icon,
-            label: shownRepeat.label,
-            times: shownRepeat.times,
+            maker: shownRepeat.maker,
           }
         : null}
       startPlacement={presentedStartPlacement}

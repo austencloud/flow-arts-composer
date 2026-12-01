@@ -17,34 +17,36 @@
   import { getFuseDisplay } from "#lib/features/fuse/state/fuse-display.js";
   import { getEffectsConfigContext } from "#lib/shared/effects/state/effects-config-context.js";
   import { ensureMotionData } from "#lib/shared/sequence-viewer/services/sequence-motion-loader.js";
-  import { createLayoutMotion } from "#lib/shared/transitions/layout-flip.js";
-  import { motionDuration } from "#lib/shared/transitions/motion.js";
-  import { DURATION } from "#lib/shared/transitions/transitions.js";
+  import type { MandalaHandRevealMap } from "#lib/shared/mandala/domain/mandala-overlay-types.js";
+  import type { PoseGlideHands } from "#lib/shared/animation-engine/services/pose-glide.js";
+  import {
+    FuseRedrawTimeline,
+    fuseChangedHands,
+    fuseClockStep,
+    fuseRedrawTimings,
+    type FuseHand,
+  } from "#lib/features/fuse/services/fuse-redraw-timeline.js";
 
   let {
     sequence,
     currentStep = 0,
     isPlaying = false,
     decomposed = false,
-    resizing = false,
+    leader = null,
     onError,
     onToggle,
-    onToggleDecomposed,
   }: {
     sequence: SequenceData;
     currentStep?: number;
     isPlaying?: boolean;
-    /** Mobile Fuse presents both editable ingredients and their result as one
-     * synchronized animation object. */
+    /** The two hands' own previews sit as insets in the stage's top corners,
+     * playing in step with the combined result. False only while the Customize
+     * dock has taken their room. */
     decomposed?: boolean;
-    /** True only while Disassemble or Reassemble is in flight: the hero and
-     * its solos travel to their new size instead of jumping. */
-    resizing?: boolean;
+    /** Linked: the hand the other follows. Its new path draws in first. */
+    leader?: FuseHand | null;
     onError?: (error: Error) => void;
     onToggle?: () => void;
-    /** Keeps the dedicated Fuse control and the canvas context action on the
-     * same split-view state. */
-    onToggleDecomposed?: () => void;
   } = $props();
 
   // The engine boots with a "staff" default and only consults settings after the
@@ -81,6 +83,68 @@
   let destroyed = false;
   let hasLoadedSequence = false;
 
+  // Regenerate redraws the changed hand instead of swapping in one frame: its
+  // old path unwinds while the old sequence plays on, the sequence swaps once
+  // the unwind is done and the new data is ready, its prop glides over and the
+  // new path draws in. The timeline owns the timing; this loop applies it.
+  const redraw = new FuseRedrawTimeline(fuseRedrawTimings);
+  let mandalaHandReveal = $state<MandalaHandRevealMap | null>(null);
+  let transitionHands = $state<PoseGlideHands | null>(null);
+  /** The sequence the canvas plays now, as Fuse handed it in. */
+  let playingSequence: SequenceData | null = null;
+  /** The newest sequence, loaded and waiting for its swap. */
+  let pendingSwap: {
+    generation: number;
+    input: SequenceData;
+    full: SequenceData;
+  } | null = null;
+  let redrawFrame = 0;
+
+  /**
+   * Swaps the playing sequence in place. The shared clock is applied at once,
+   * at its fractional position inside the beat, so the hand that did not
+   * change stays exactly where it was.
+   */
+  function applySequence(
+    activeController: AnimationPlaybackController,
+    input: SequenceData,
+    full: SequenceData,
+    glides: PoseGlideHands
+  ): void {
+    transitionHands = glides;
+    activeController.updateSequenceData(full);
+    playingSequence = input;
+    totalSteps = full.steps.length || 1;
+    const syncedBeat = fuseClockStep(untrack(() => currentStep), totalSteps);
+    activeController.calculateStateForStep(syncedBeat);
+    animState.setCurrentStep(syncedBeat);
+  }
+
+  function redrawTick(now: number): void {
+    redrawFrame = 0;
+    const activeController = controller;
+    const swap = pendingSwap;
+    if (destroyed || !activeController) return;
+    if (
+      swap &&
+      swap.generation === initializationGeneration &&
+      redraw.canSwap(now)
+    ) {
+      pendingSwap = null;
+      applySequence(activeController, swap.input, swap.full, redraw.swap(now));
+    }
+    mandalaHandReveal = redraw.sample(now);
+    if (!redraw.idle || pendingSwap) {
+      redrawFrame = requestAnimationFrame(redrawTick);
+    }
+  }
+
+  function runRedraw(): void {
+    if (redrawFrame === 0 && !destroyed) {
+      redrawFrame = requestAnimationFrame(redrawTick);
+    }
+  }
+
   const animCurrentStep = $derived(animState.currentStep);
   const leftPropState = $derived(animState.leftPropState);
   const rightPropState = $derived(animState.rightPropState);
@@ -99,62 +163,6 @@
 
   const gridMode = $derived(sequenceData?.gridMode ?? sequence.gridMode);
   const activeLetter = $derived(stepData?.letter ?? null);
-
-  // A side panel, the divider or the window can carry the frame across a point
-  // where the stylesheet places the solos differently. The hero and its solos
-  // glide between the two places from the last size the unit had.
-  let unitEl = $state<HTMLElement | null>(null);
-  const placementMotion = createLayoutMotion({
-    getRoot: () => unitEl,
-    groups: [
-      { selector: ".canvas-wrap", datasetKey: "hero" },
-      { selector: ".split-canvas:first-child", datasetKey: "solo" },
-      { selector: ".split-canvas:last-child", datasetKey: "solo" },
-    ],
-    getDuration: () => motionDuration(DURATION.emphasis),
-  });
-
-  $effect(() => {
-    const unit = unitEl;
-    if (!unit || !decomposed || resizing) return;
-
-    const placementNow = () =>
-      getComputedStyle(unit).getPropertyValue("--solo-placement").trim();
-    let placement = placementNow();
-    let gliding = 0;
-
-    const observer = new ResizeObserver(() => {
-      const next = placementNow();
-      // The phone's Customize moves these boxes with its own view transition.
-      const ownMotion = document.documentElement.classList.contains(
-        "fuse-customize-motion"
-      );
-      if (next !== placement) {
-        placement = next;
-        if (ownMotion || !placementMotion.hasCapture) {
-          placementMotion.cancel();
-        } else {
-          const glide = ++gliding;
-          void Promise.allSettled(
-            placementMotion.play().map((animation) => animation.finished)
-          ).then(() => {
-            if (glide !== gliding) return;
-            gliding = 0;
-            placementMotion.capture();
-          });
-          return;
-        }
-      }
-      if (gliding === 0 && !ownMotion) placementMotion.capture();
-    });
-    observer.observe(unit);
-
-    return () => {
-      observer.disconnect();
-      placementMotion.cancel();
-      placementMotion.discard();
-    };
-  });
 
   function failInitialization(message: string, cause: unknown): void {
     const failure = cause instanceof Error ? cause : new Error(String(cause));
@@ -175,6 +183,7 @@
   onDestroy(() => {
     destroyed = true;
     initializationGeneration += 1;
+    if (redrawFrame) cancelAnimationFrame(redrawFrame);
     controller?.dispose();
     animState.dispose();
   });
@@ -194,6 +203,20 @@
       loading = true;
       initialized = false;
       totalSteps = 0;
+    } else {
+      // A later sequence: the changed hands start unwinding now, while the
+      // old sequence keeps playing and the new one loads. A newer request
+      // replaces any sequence still waiting for its swap.
+      pendingSwap = null;
+      // Read untracked: only a new sequence starts a redraw.
+      untrack(() =>
+        redraw.begin(
+          performance.now(),
+          fuseChangedHands(playingSequence, inputSequence),
+          leader
+        )
+      );
+      runRedraw();
     }
 
     void (async () => {
@@ -211,10 +234,15 @@
         }
 
         if (hasLoadedSequence) {
-          // The controller's update path keeps its owner and canvas alive. The
-          // shared Fuse clock is applied immediately below, so only the newly
-          // shuffled prop changes position and the other prop stays on beat.
-          activeController.updateSequenceData(fullSequence);
+          // The controller's update path keeps its owner and canvas alive.
+          // The redraw loop swaps it in once the old path has unwound.
+          pendingSwap = {
+            generation,
+            input: inputSequence,
+            full: fullSequence,
+          };
+          runRedraw();
+          return;
         } else {
           animState.reset();
           animState.setShouldLoop(true);
@@ -226,11 +254,12 @@
             return;
           }
           hasLoadedSequence = true;
+          playingSequence = inputSequence;
         }
 
         totalSteps = fullSequence.steps.length || 1;
         const beat = untrack(() => currentStep);
-        const syncedBeat = (beat % totalSteps) + 1;
+        const syncedBeat = fuseClockStep(beat, totalSteps);
         activeController.calculateStateForStep(syncedBeat);
         animState.setCurrentStep(syncedBeat);
         initialized = true;
@@ -256,7 +285,7 @@
     if (!initialized || !activeController || totalSteps <= 0) return;
 
     untrack(() => {
-      const wrappedBeat = (beat % totalSteps) + 1;
+      const wrappedBeat = fuseClockStep(beat, totalSteps);
       activeController.calculateStateForStep(wrappedBeat);
       animState.setCurrentStep(wrappedBeat);
     });
@@ -266,7 +295,6 @@
 <div
   class="fuse-animation-preview"
   class:decomposed
-  class:resizing
   aria-hidden="true"
 >
   {#if loading}
@@ -277,7 +305,7 @@
   {:else if error}
     <div class="state-message error-message">{error}</div>
   {:else}
-    <div class="preview-unit" bind:this={unitEl}>
+    <div class="preview-unit">
       {#if decomposed}
         <SplitCanvasView
           leftProp={leftPropState}
@@ -291,6 +319,8 @@
           letter={activeLetter}
           {stepData}
           {sequenceData}
+          {transitionHands}
+          {mandalaHandReveal}
           currentStep={animCurrentStep}
           {isPlaying}
           expandRequested={true}
@@ -311,6 +341,8 @@
           letter={activeLetter}
           {stepData}
           {sequenceData}
+          {transitionHands}
+          {mandalaHandReveal}
           currentStep={animCurrentStep}
           {isPlaying}
           visibilityManagerOverride={fuseDisplay}
@@ -322,8 +354,7 @@
           fillContainer={true}
           tapToToggle={true}
           onPlaybackToggle={() => onToggle?.()}
-          externalToggleDisassemble={onToggleDecomposed}
-          externalDisassembled={decomposed}
+          hideDisassembleAction={true}
           hoverHint="badge"
         />
       </div>
@@ -345,25 +376,23 @@
     min-height: 0;
   }
 
-  /* Every box below is an explicit length derived from the stage's frame
-     track (the `fuse-frame` size container on FusePreviewStage's frame-wrap),
-     so Disassemble and Reassemble resize the result instead of swapping one
-     arrangement for another. The track, not the frame inside it: the frame
-     itself widens during Disassemble, and a hero sized from that moving box
-     shrank past its destination and grew back. The frame's 1px border comes
-     off both axes. */
+  /* The hero is the square the frame track can hold, in every arrangement; the
+     frame track (the `fuse-frame` size container on FusePreviewStage's
+     frame-wrap) is the one authority for it. The frame's 1px border comes off
+     both axes. */
   .fuse-animation-preview {
-    --solo-gap: var(--settings-spacing-sm, 8px);
     --frame-w: calc(100cqw - 2px);
     --frame-h: calc(100cqh - 2px);
+    --hero: min(var(--frame-w), var(--frame-h));
+    /* The hands' own previews: about a fifth of the hero, never under 72px. */
+    --inset: max(72px, calc(var(--hero) * 0.2));
+    --inset-gap: var(--settings-spacing-sm, 8px);
   }
 
   .preview-unit {
-    --solo-placement: flank;
-    --hero: min(var(--frame-w), var(--frame-h));
     flex: 0 0 auto;
-    width: var(--hero);
-    height: var(--hero);
+    width: 100%;
+    height: 100%;
   }
 
   .canvas-wrap {
@@ -373,118 +402,38 @@
     height: var(--hero);
   }
 
-  .resizing .preview-unit,
-  .resizing .canvas-wrap {
-    transition:
-      width var(--duration-emphasis) var(--ease-out),
-      height var(--duration-emphasis) var(--ease-out);
-  }
-
-  /* Disassembled, the combined result stays the hero in the middle and the
-     Blue and Red solos flank it. The hero takes the height when the width
-     allows a solo of at least 0.3 of it on each side; otherwise the width
-     decides (1 / 1.6 of it) and the solos keep that smallest share. Each solo
-     then fills its whole flank, up to the hero's own size, so a wide track
-     has no empty frame around them. */
-  .decomposed .preview-unit {
-    --hero: min(
-      var(--frame-h),
-      calc((var(--frame-w) - 2 * var(--solo-gap)) * 0.625)
-    );
-    --solo: max(
-      0px,
-      min(
-        var(--hero),
-        calc((var(--frame-w) - var(--hero)) / 2 - var(--solo-gap))
-      )
-    );
-    width: calc(var(--hero) + 2 * var(--solo) + 2 * var(--solo-gap));
-    height: var(--hero);
-  }
-
+  /* Left sits in the top-left corner of the stage and Right in the top-right,
+     over the stage's own corners and never over the hero's centre. The
+     canvases stay mounted in both states and only fade, so the redraw plays
+     in them while they are in view. */
   .decomposed .preview-unit :global(.split-canvases) {
     position: absolute;
     inset: 0;
-    z-index: 0;
-    align-items: center;
-    justify-content: space-between;
+    z-index: 2;
+    display: block;
     width: 100%;
     height: 100%;
     max-height: none;
+    pointer-events: none;
   }
 
   .decomposed .preview-unit :global(.split-canvas) {
-    flex: 0 0 auto;
-    width: var(--solo);
-    height: var(--solo);
+    position: absolute;
+    top: var(--inset-gap);
+    width: var(--inset);
+    height: var(--inset);
+    overflow: hidden;
+    border: 1px solid var(--theme-stroke, rgba(255, 255, 255, 0.12));
+    border-radius: var(--settings-radius-md, 14px);
+    background: color-mix(in srgb, var(--theme-panel-bg, #0c0e16) 88%, black);
   }
 
-  /* A frame less than 1.6 times as wide as it is tall cannot afford a solo on
-     each side without shrinking the hero, so the pair stacks in one column
-     beside it, Left over Right. One column takes a third of the hero's size
-     where two flanks take 0.6 of it: at 954 x 762 the hero is 709 against 586.
-     The hero's side of the unit stays its own while the unit widens or narrows
-     around it, so it glides to the middle and back. */
-  @container fuse-frame (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 8 / 5) {
-    .preview-unit {
-      --solo-placement: column;
-      justify-content: flex-start;
-    }
-
-    .decomposed .preview-unit {
-      --hero: min(
-        var(--frame-h),
-        calc((var(--frame-w) - var(--solo-gap)) * 0.75)
-      );
-      --solo: max(
-        0px,
-        min(
-          calc((var(--hero) - var(--solo-gap)) / 2),
-          calc(var(--frame-w) - var(--hero) - var(--solo-gap))
-        )
-      );
-      width: calc(var(--hero) + var(--solo-gap) + var(--solo));
-    }
-
-    .decomposed .preview-unit :global(.split-canvases) {
-      flex-direction: column;
-      align-items: flex-end;
-      justify-content: center;
-      gap: var(--solo-gap);
-    }
+  .decomposed .preview-unit :global(.split-canvas:first-child) {
+    left: var(--inset-gap);
   }
 
-  /* A frame taller than it is wide (a phone held upright) puts the pair
-     beneath the hero: Left under its left half, Right under its right. At 1 / 1
-     the two arrangements give the same hero. */
-  @container fuse-frame (max-aspect-ratio: 1 / 1) {
-    .preview-unit {
-      --solo-placement: beneath;
-      align-items: flex-start;
-    }
-
-    .decomposed .preview-unit {
-      --hero: min(
-        var(--frame-w),
-        calc((var(--frame-h) - var(--solo-gap)) * 0.75)
-      );
-      --solo: max(
-        0px,
-        min(
-          calc(var(--hero) / 2),
-          calc(var(--frame-h) - var(--hero) - var(--solo-gap)),
-          calc((var(--frame-w) - var(--solo-gap)) / 2)
-        )
-      );
-      width: var(--hero);
-      height: calc(var(--hero) + var(--solo-gap) + var(--solo));
-    }
-
-    .decomposed .preview-unit :global(.split-canvases) {
-      align-items: flex-end;
-      justify-content: center;
-      gap: var(--solo-gap);
-    }
+  .decomposed .preview-unit :global(.split-canvas:last-child) {
+    right: var(--inset-gap);
   }
 
   .state-message {
@@ -504,11 +453,6 @@
   @media (prefers-reduced-motion: reduce) {
     .fa-spin {
       animation: none;
-    }
-
-    .resizing .preview-unit,
-    .resizing .canvas-wrap {
-      transition: none;
     }
   }
 </style>

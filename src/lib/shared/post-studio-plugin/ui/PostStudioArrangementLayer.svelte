@@ -7,6 +7,7 @@
     openCells,
     type ArrangementEditingMarks,
   } from "./post-arrangement-hit";
+  import { postFrameLookScale } from "../post-frame-look-scale";
 
   let {
     snapshot,
@@ -30,6 +31,8 @@
     editing?: ArrangementEditingMarks | null;
   } = $props();
 
+  // How far the post frame is from the size the LED glow was judged at.
+  let frameLookScale = $state<number | undefined>(undefined);
   let boxWidth = $state(0);
   let boxHeight = $state(0);
   // Each cell's canvas rasterizes at its layout size. In the preview a 2x2
@@ -86,6 +89,7 @@
   class="arrangement-box"
   bind:clientWidth={boxWidth}
   bind:clientHeight={boxHeight}
+  use:postFrameLookScale={(scale) => (frameLookScale = scale)}
 >
   <div
     class="arrangement-surface"
@@ -118,6 +122,9 @@
           virtualTimeMs={sourceTimeSeconds * 1000}
           skipStartPlacement={snapshot.skipStartPlacement}
           gridAppearance={snapshot.appearance}
+          ledLookScale={frameLookScale === undefined
+            ? undefined
+            : frameLookScale * exportScale}
           onSelect={() => undefined}
         />
         {#if selected}

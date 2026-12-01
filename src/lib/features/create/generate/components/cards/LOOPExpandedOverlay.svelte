@@ -11,12 +11,21 @@ Animates forward in z-axis and expands to fill the container space
   import { motionDuration } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
   import {
+    buildLoopSpec,
     generateLOOPType,
     effectiveInversionInterval,
   } from "#lib/shared/create/services/loop-type-utils.js";
   import { gateRhythm } from "#lib/shared/create/services/loop-rhythm-gating.js";
   import { LOOPComponent } from "#lib/features/create/generate/shared/domain/constants/loop-components.js";
-  import { LOOPType } from "../../circular/domain/models/circular-models";
+  import {
+    LOOPType,
+    Period,
+  } from "../../circular/domain/models/circular-models";
+  import {
+    generateLoopName,
+    loopNameFromWire,
+    loopTypeWords,
+  } from "#lib/shared/create/services/loop-name.js";
   import LOOPComponentGrid from "../modals/LOOPComponentGrid.svelte";
   import SegmentedControl from "#lib/shared/ui/components/SegmentedControl.svelte";
   import LoopOverlayHeader from "./LoopOverlayHeader.svelte";
@@ -46,6 +55,7 @@ Animates forward in z-axis and expands to fill the container space
     sequenceLength,
     onRhythmChange,
     handRelationship,
+    closedByExtend = false,
     onPickNeedsFit,
   } = $props<{
     currentType: LOOPType;
@@ -68,6 +78,8 @@ Animates forward in z-axis and expands to fill the container space
     /** The hand mode from the TnD card; reflection modes narrow the LOOP
         choices here. Absent reads as Free (legacy callers unaffected). */
     handRelationship?: TnDSelection;
+    /** A typed word that nothing constrains is closed by Extend's LOOP. */
+    closedByExtend?: boolean;
     /** A Single pick the current length can't hold (Quartered at 14 steps).
         The host writes it anyway, bending the rest of the recipe or the
         length, and returns false when nothing fits. Absent: the pick is only
@@ -168,15 +180,30 @@ Animates forward in z-axis and expands to fill the container space
       handRelationship,
     })
   );
+  // Named from the spec that will run: the one drawn in the timeline, or
+  // Extend's when a typed word is closed by it.
+  const selectionName = $derived.by(() => {
+    const type = generateLOOPType(localSelectedComponents);
+    if (closedByExtend && type) {
+      return generateLoopName(
+        type,
+        localRhythm.rotationInterval === 4 ? Period.QUARTERED : Period.HALVED,
+        undefined,
+        true
+      );
+    }
+    return overlayModel.specWire
+      ? loopNameFromWire(overlayModel.specWire)
+      : loopTypeWords(type);
+  });
   const explanationText = $derived.by(() => {
     const components = Array.from(localSelectedComponents);
     if (components.length === 0)
       return t("create_deep_loop_select_explanation");
     if (components.length === 1)
       return loopComponentDescription(components[0]!);
-    return t("create_deep_loop_combo_explanation", {
-      components: components.map(loopComponentLabel).join(" + "),
-    });
+    // The Apply button says the name, so it is not said twice.
+    return overlayModel.isImplemented ? "" : selectionName;
   });
   const isImplemented = $derived(overlayModel.isImplemented);
   const disabledComponents = $derived(overlayModel.disabledComponents);
@@ -238,13 +265,25 @@ Animates forward in z-axis and expands to fill the container space
   const buttonText = $derived.by(() => {
     if (selectionCount === 0) return t("create_deep_select_components");
     if (!isImplemented) return t("create_deep_combo_unsupported");
-    if (selectionCount === 1) {
-      const component = Array.from(localSelectedComponents)[0]!;
-      return t("create_deep_apply_component", {
-        component: loopComponentLabel(component),
-      });
-    }
-    return t("create_deep_apply_combo", { count: selectionCount });
+    return t("create_deep_apply_component", { component: selectionName });
+  });
+  // The button keeps room for the longest name, so it holds still while a
+  // combo is built up.
+  const longestButtonText = $derived.by(() => {
+    const everyPart = buildLoopSpec(
+      new Set([
+        LOOPComponent.ROTATED,
+        LOOPComponent.MIRRORED,
+        LOOPComponent.SWAPPED,
+        LOOPComponent.INVERTED,
+      ]),
+      { rotationInterval: 4, inversionInterval: 4, inversionMode: "overlay" }
+    );
+    return everyPart
+      ? t("create_deep_apply_component", {
+          component: loopNameFromWire(everyPart),
+        })
+      : "";
   });
 
   function hasComponentConfigurator(component: LOOPComponent): boolean {
@@ -520,6 +559,7 @@ Animates forward in z-axis and expands to fill the container space
       {selectionCount}
       {rhythmGate}
       {buttonText}
+      {longestButtonText}
       onConfirm={handleConfirm}
     />
   {/if}

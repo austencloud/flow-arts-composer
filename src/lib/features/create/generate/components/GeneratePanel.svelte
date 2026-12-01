@@ -29,6 +29,7 @@ Card-based architecture with integrated Generate button:
   import { createSpellModeState } from "../state/spell-mode-state.svelte";
   import CardBasedSettingsContainer from "./CardBasedSettingsContainer.svelte";
   import WordInputOverlay from "./cards/WordInputOverlay.svelte";
+  import { spellSettingsConstrain } from "../state/spell-constraint-relaxation";
   import ExpandedCardStage from "./cards/ExpandedCardStage.svelte";
   import { morphGenerateCard } from "../shared/services/generate-card-morph";
   import { createFavoriteState } from "../state/favorite-state.svelte";
@@ -419,6 +420,9 @@ Card-based architecture with integrated Generate button:
               },
               sequenceLength: configState.config.length,
               handRelationship: configState.config.handRelationship,
+              closedByExtend:
+                !!spellModeState.inputWord.trim() &&
+                !spellSettingsConstrain(configState.config),
               onLoopDisable: () => {
                 morphGenerateCard("loop", () => panelState.closeLOOPPanel());
                 configState.updateConfig({ loopEnabled: false });

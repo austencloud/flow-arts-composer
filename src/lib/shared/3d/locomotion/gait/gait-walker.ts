@@ -11,7 +11,7 @@
  * never how fast its legs run.
  */
 import { Vector3, type Group, type Object3D } from "three";
-import { GaitAnimator, type MoveFrame } from "./gait-animator";
+import { GaitAnimator, type GaitStairs, type MoveFrame } from "./gait-animator";
 import type { GaitClip, GaitClipSet, GaitSide, MoveName } from "./gait-clips";
 
 /** Moving further than this in one frame is a teleport, not a step (m). */
@@ -39,6 +39,9 @@ export interface BodyPlace {
   move?: MoveFrame | null;
   /** How fast it is going up (m/s). */
   lift?: number;
+  stairs?: GaitStairs | null;
+  /** How high the floor is at a point, where it is known. */
+  floorAt?: (x: number, z: number) => number | null;
 }
 
 export class GaitWalker {
@@ -162,7 +165,7 @@ export class GaitWalker {
   }
 
   private update(delta: number): void {
-    const { x, z, yaw, stopping, crouched, move, lift } = this.place;
+    const { x, z, yaw, stopping, crouched, move, lift, stairs, floorAt } = this.place;
     const dx = x - this.lastX;
     const dz = z - this.lastZ;
     const turned = yaw - this.lastYaw;
@@ -181,6 +184,6 @@ export class GaitWalker {
       this.animator.update(dt, { speed: 0, crouched });
       return;
     }
-    this.animator.update(dt, { speed: moved / dt, turnRate: turn / dt, stopping, crouched, move, lift });
+    this.animator.update(dt, { speed: moved / dt, turnRate: turn / dt, stopping, crouched, move, lift, stairs, floorAt });
   }
 }

@@ -329,8 +329,24 @@ export class PlaybackSync {
         // The host kept its key, so this is an edit of what it showed (a
         // transform or a turn change): glide the props to their new pose.
         // A first load or a new key snaps.
+        //
+        // A host that names `transitionHands` (Fuse's redraw) glides only those
+        // hands. The glide keeps every prop continuous, so the trails, fire
+        // and sparks carry through: the moving hand's trail pauses while it
+        // glides (render loop), the other hand's never stops. A hand that
+        // cannot glide (reduced motion) jumps, so everything clears as before.
         const transitionKey = props.transitionKey ?? null;
+        const transitionHands = props.transitionHands ?? null;
+        let handRedraw = false;
         if (
+          transitionHands !== null &&
+          frameSystem.lastSequenceContentHash !== null
+        ) {
+          handRedraw = frameSystem.poseGlide.startHands(
+            performance.now(),
+            transitionHands
+          );
+        } else if (
           transitionKey !== null &&
           transitionKey === this.loadedTransitionKey &&
           frameSystem.lastSequenceContentHash !== null
@@ -353,13 +369,15 @@ export class PlaybackSync {
         // artifact lines to the new prop positions — unless the handoff is
         // seamless (see above), where those points are still valid and the
         // trail flows across the boundary.
-        if (!seamlessHandoff) {
+        if (!seamlessHandoff && !handRedraw) {
           effectSystem.trailOverlay?.clearBuffers();
           if (newRun) lifecycleManager.renderLoop?.resetRunHistory();
         }
-        effectSystem.fireTipTracker?.reset();
-        effectSystem.fireRenderer?.clearSimulation();
-        effectSystem.charcoalRenderer?.clearSimulation();
+        if (!handRedraw) {
+          effectSystem.fireTipTracker?.reset();
+          effectSystem.fireRenderer?.clearSimulation();
+          effectSystem.charcoalRenderer?.clearSimulation();
+        }
 
         // Trigger path cache precomputation for smooth trails during stutters
         if (

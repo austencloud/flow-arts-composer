@@ -174,7 +174,7 @@
 <style>
   .combination-topic {
     display: grid;
-    font-family: Inter, system-ui, sans-serif;
+    font-family: var(--guide-display, "Cormorant Garamond", Georgia, serif);
     color: var(--ink, #1a1a1a);
   }
   /* Keep the guide's global .guide-content type rules out, as the Type 1

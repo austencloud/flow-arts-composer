@@ -521,3 +521,21 @@ describe("TrailOverlayWebGL2 Tunnel formation suppression", () => {
     expect(layerLeftRingOf(overlay)).toHaveLength(1);
   });
 });
+
+describe("TrailOverlayWebGL2 path break", () => {
+  it("drops the source ring on a paused jump like a non-seamless loop seam", () => {
+    const run = (extra: Partial<TrailOverlayRenderParams>) => {
+      const overlay = makeOverlay();
+      overlay.renderFrame(baseParams({ leftProp: propAt(0), currentTime: 0 }));
+      overlay.renderFrame(baseParams({ leftProp: propAt(0.05), currentTime: 16 }));
+      expect(leftLeftRingOf(overlay).length).toBeGreaterThan(1);
+      overlay.renderFrame(
+        baseParams({ leftProp: propAt(1.5), currentTime: 32, ...extra })
+      );
+      return leftLeftRingOf(overlay).length;
+    };
+    const afterSeam = run({ loopDetected: true, isSeamlesslyLoopable: false });
+    expect(run({ pathBreak: true })).toBe(afterSeam);
+    expect(run({})).toBeGreaterThan(afterSeam);
+  });
+});

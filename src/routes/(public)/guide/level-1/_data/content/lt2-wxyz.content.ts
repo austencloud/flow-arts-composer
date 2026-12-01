@@ -258,8 +258,8 @@ export const lt2WxyzContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "So far we’ve learned how to move between α↔β and between γ↔γ.<br>" +
-      'In order to travel between these two modes, we can use a Type 2 Motion called a <strong style="color:#6F2DA8">Shift</strong>.',
+      "So far you’ve learned how to move between α↔β and between γ↔γ.<br>" +
+      'To travel between these two modes, use a Type 2 Motion called a <strong style="color:#6F2DA8">Shift</strong>.',
   },
   {
     kind: "prose",
@@ -298,7 +298,7 @@ export const lt2WxyzContent: GuideBlock[] = [
   },
   {
     kind: "prose",
-    html: "When we arrange them in continuous motions, we get the words WΣYΘ and XΔZΩ.",
+    html: "Arranged in continuous motions, they make the words WΣYΘ and XΔZΩ.",
   },
   {
     kind: "pictographGroup",

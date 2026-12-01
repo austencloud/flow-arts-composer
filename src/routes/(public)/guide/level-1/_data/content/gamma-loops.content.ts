@@ -176,9 +176,7 @@ export const gammaLoopsContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "<strong>The γ→γ letters can connect to any other γ→γ letter.</strong><br>" +
-      "In these examples, each word ends in gamma position on the opposite side.<br>" +
-      "By repeating the word from there, we return to home position.",
+      "<strong>The γ→γ letters can connect to any other γ→γ letter.</strong><br>In these examples, each word ends in gamma position on the opposite side.<br>Repeating the word from there returns to home position.",
   },
   {
     kind: "pictographGroup",

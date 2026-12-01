@@ -159,3 +159,73 @@ describe("Animal2DRenderer tracking mode", () => {
     ).toBe(bOnly);
   });
 });
+
+describe("Animal2DRenderer paused jump", () => {
+  function quietCtx(): CanvasRenderingContext2D {
+    const base = {
+      canvas: { width: 400, height: 400 },
+      globalAlpha: 1,
+      globalCompositeOperation: "source-over",
+      createRadialGradient: () => ({ addColorStop: () => {} }),
+      createLinearGradient: () => ({ addColorStop: () => {} }),
+    } as unknown as Record<string, unknown>;
+    return new Proxy(base, {
+      get: (t, p) => (p in t ? t[p as string] : () => {}),
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+  }
+  type Pt = { x: number; y: number };
+  function body(r: Animal2DRenderer): Pt[] {
+    const chains = (r as unknown as { chains: Map<string, Pt[]> }).chains;
+    return [...chains.values()][0]!.map((p) => ({ x: p.x, y: p.y }));
+  }
+
+  // A paused jump backwards also trips the loop-seam check on the same frame,
+  // so the carry has to hold with that flag set too.
+  it.each([false, true])("carries the body to the new place with its shape (loop seam flag %s)", (seam) => {
+    const r = new Animal2DRenderer();
+    const ctx = quietCtx();
+    const tips = [{ x: 100, y: 100, end: "A" as const, propIndex: 0, tipIndex: 0, color: "#fff" }];
+    // A curving path, so the body has a shape of its own.
+    for (let i = 0; i < 60; i++) {
+      tips[0]!.x = 200 + 80 * Math.cos(i / 8);
+      tips[0]!.y = 200 + 80 * Math.sin(i / 8);
+      r.render(ctx, params("snake"), tips, 0.016, 1, false);
+    }
+    const before = body(r);
+    const jump = { x: 60, y: 340 };
+    const shift = { x: jump.x - before[0]!.x, y: jump.y - before[0]!.y };
+    tips[0]!.x = jump.x;
+    tips[0]!.y = jump.y;
+    r.render(ctx, params("snake"), tips, 0.016, 1, seam, true);
+    const after = body(r);
+    // Every segment moved by the same amount the head did: same shape, new
+    // place, and nothing reaches back toward where the head used to be.
+    for (let i = 0; i < after.length; i++) {
+      expect(after[i]!.x).toBeCloseTo(before[i]!.x + shift.x, 3);
+      expect(after[i]!.y).toBeCloseTo(before[i]!.y + shift.y, 3);
+    }
+    r.dispose();
+  });
+
+  it("without the path break, the same jump stretches the body back toward the old place", () => {
+    const r = new Animal2DRenderer();
+    const ctx = quietCtx();
+    const tips = [{ x: 100, y: 100, end: "A" as const, propIndex: 0, tipIndex: 0, color: "#fff" }];
+    for (let i = 0; i < 60; i++) {
+      tips[0]!.x = 200 + 80 * Math.cos(i / 8);
+      tips[0]!.y = 200 + 80 * Math.sin(i / 8);
+      r.render(ctx, params("snake"), tips, 0.016, 1, false);
+    }
+    const oldHead = body(r)[0]!;
+    tips[0]!.x = 60;
+    tips[0]!.y = 340;
+    r.render(ctx, params("snake"), tips, 0.016, 1, false, false);
+    const after = body(r);
+    // The second segment points straight back at the old head.
+    const toOld = Math.atan2(oldHead.y - 340, oldHead.x - 60);
+    const seg = Math.atan2(after[1]!.y - 340, after[1]!.x - 60);
+    expect(Math.abs(toOld - seg)).toBeLessThan(0.01);
+    r.dispose();
+  });
+});

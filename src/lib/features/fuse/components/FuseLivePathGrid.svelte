@@ -2,6 +2,8 @@
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import PictographContainer from "#lib/shared/pictograph/shared/components/PictographContainer.svelte";
   import SequenceMandala from "#lib/shared/mandala/components/SequenceMandala.svelte";
+  import CardRedrawCell from "#lib/shared/sequence-viewer/components/CardRedrawCell.svelte";
+  import { cardRedrawBand } from "#lib/shared/sequence-viewer/services/card-redraw-wave.js";
   import { createStartPlacementFromBeatStart } from "#lib/shared/create/services/sequence-transforms.js";
   import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
   import type { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
@@ -19,6 +21,8 @@
     includeStart = false,
     showMandala = false,
     contextPlacement = "column",
+    inline = false,
+    gap = FUSE_LIVE_GRID_GAP,
     highlightedStepIndex = null,
     startHighlighted = false,
     onStepClick,
@@ -38,6 +42,11 @@
     /** Start and the mandala in a column beside the steps, or in a row above
      * two step columns (tall side cards). */
     contextPlacement?: FuseContextPlacement;
+    /** A path's row: Start and the steps run in one flow, `columns` across
+     * counting Start, and wrap to the next line. No mandala. */
+    inline?: boolean;
+    /** Pixels between cells. */
+    gap?: number;
     highlightedStepIndex?: number | null;
     /** Live card: the animation is holding at the starting position. */
     startHighlighted?: boolean;
@@ -67,18 +76,27 @@
 
   const safeColumns = $derived(Math.max(1, columns));
   const contextRow = $derived(
-    includeStart &&
+    !inline &&
+      includeStart &&
       showMandala &&
       contextPlacement === "row" &&
       safeColumns >= 2
   );
-  const contextColumn = $derived(includeStart && !contextRow);
-  const gridColumns = $derived(safeColumns + (contextColumn ? 1 : 0));
+  const contextColumn = $derived(!inline && includeStart && !contextRow);
+  const inlineStart = $derived(inline && includeStart);
+  const gridColumns = $derived(
+    inline ? safeColumns : safeColumns + (contextColumn ? 1 : 0)
+  );
   const stepRows = $derived(
-    Math.max(1, Math.ceil(sequence.steps.length / safeColumns))
+    Math.max(
+      1,
+      Math.ceil((sequence.steps.length + (inlineStart ? 1 : 0)) / safeColumns)
+    )
   );
   const gridRows = $derived(
-    contextRow
+    inline
+      ? stepRows
+      : contextRow
       ? stepRows + 1
       : includeStart && showMandala
         ? Math.max(2, stepRows)
@@ -104,18 +122,42 @@
     startPlacement ? { ...startPlacement, stepNumber: 0 } : null
   );
 
+  // A new path redraws the card on one wave from its top-left cell. Every
+  // cell reads this one time, so the front stays straight.
+  const redrawStartedAt = $derived.by(() => {
+    void sequence;
+    return performance.now();
+  });
+
   function stepColumn(index: number): number {
+    if (inline) return 1 + ((index + (inlineStart ? 1 : 0)) % safeColumns);
     return (contextColumn ? 2 : 1) + (index % safeColumns);
   }
 
   function stepRow(index: number): number {
+    if (inline) {
+      return 1 + Math.floor((index + (inlineStart ? 1 : 0)) / safeColumns);
+    }
     return (contextRow ? 2 : 1) + Math.floor(index / safeColumns);
   }
 </script>
 
 {#snippet startPictograph()}
+  <CardRedrawCell
+    value={startTile}
+    contentKey={JSON.stringify(startTile)}
+    wave={{ startedAt: redrawStartedAt, band: cardRedrawBand(1, 1) }}
+    enabled={!animateEdits}
+  >
+    {#snippet children(tile)}
+      {@render startDrawing(tile)}
+    {/snippet}
+  </CardRedrawCell>
+{/snippet}
+
+{#snippet startDrawing(tile: typeof startTile)}
   <PictographContainer
-    pictographData={startTile}
+    pictographData={tile}
     showHandColorKey={false}
     disableTransitions={true}
     disableContentTransitions={true}
@@ -137,6 +179,22 @@
 {/snippet}
 
 {#snippet stepPictograph(step: SequenceData["steps"][number], index: number)}
+  <CardRedrawCell
+    value={step}
+    contentKey={JSON.stringify(step)}
+    wave={{
+      startedAt: redrawStartedAt,
+      band: cardRedrawBand(stepRow(index), stepColumn(index)),
+    }}
+    enabled={!animateEdits}
+  >
+    {#snippet children(shown)}
+      {@render stepDrawing(shown, index)}
+    {/snippet}
+  </CardRedrawCell>
+{/snippet}
+
+{#snippet stepDrawing(step: SequenceData["steps"][number], index: number)}
   <PictographContainer
     pictographData={step}
     disableTransitions={true}
@@ -162,10 +220,11 @@
 
 <div
   class="live-path-grid"
+  class:inline
   style:--live-grid-columns={gridColumns}
   style:--live-grid-rows={gridRows}
   style:--live-cell-size={`${safeCellSize}px`}
-  style:--live-grid-gap={`${FUSE_LIVE_GRID_GAP}px`}
+  style:--live-grid-gap={`${gap}px`}
   aria-label={t(
     side === "left" ? "fuse_grid_notation_left" : "fuse_grid_notation_right"
   )}
@@ -190,7 +249,7 @@
     {/if}
   {/if}
 
-  {#if includeStart && showMandala}
+  {#if includeStart && showMandala && !inline}
     <div
       class="live-cell mandala-cell"
       style="grid-column:{mandalaColumn};grid-row:{mandalaRow};"
@@ -269,6 +328,13 @@
     min-width: 100%;
     min-height: 100%;
     background: var(--theme-panel-bg);
+  }
+
+  /* A path's row keeps its cells at the start of the line, not centred in it. */
+  .live-path-grid.inline {
+    place-content: center start;
+    min-width: 0;
+    background: transparent;
   }
 
   .live-cell {

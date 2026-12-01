@@ -10,8 +10,7 @@
   <p>
     With a hand reversal, the hand returns to the point it came from previously, without changing the
     prop's direction of spin. Relative to the center point, this changes a prospin to an antispin and
-    vice-versa. This is the simplest and least disruptive reversal. We've already used it in the
-    previous examples.
+    vice-versa. This is the simplest and least disruptive reversal. The previous examples already use it.
   </p>
   <GuideDiagram
     src="/guide/level-1/images/reversals/pro_to_anti_hand_rev.png"

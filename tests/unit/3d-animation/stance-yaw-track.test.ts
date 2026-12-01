@@ -117,10 +117,7 @@ describe("stance yaw track", () => {
   it("anticipates from the lower spine, which the arms do not hang from", () => {
     const track = makeTrack();
     const desireAt = (fraction: number) =>
-      crossingTime(
-        (t) => planUpperBodyStanceYawTarget(targetsAt(t)),
-        fraction
-      );
+      crossingTime((t) => planUpperBodyStanceYawTarget(targetsAt(t)), fraction);
     const spine1Final = SPINE1_SHARE * MAX_STANCE_YAW_RAD;
 
     const chestLeads: number[] = [];
@@ -288,5 +285,30 @@ describe("stance yaw track", () => {
     const before = stanceYawAngularVelocity(track!, 7.99);
     const after = stanceYawAngularVelocity(track!, 0.01);
     expect(Math.abs(after - before)).toBeLessThan(0.2);
+    expect(track!.seamCut).toBe(false);
+  });
+
+  it("does not turn the chest toward the loop's end when the props jump at the restart", () => {
+    // The H loop: the props sweep from one side to the other and the next pass
+    // starts back on the first side. The chest trails the plan, so reading
+    // behind the restart would face it the wrong way for the first frames.
+    const track = buildStanceYawTrack({
+      targetsAtScoreTime: (t) => {
+        const x = FULL_LATERAL_M * (Math.min(Math.max(t, 0), 2) - 1);
+        return { left: { x, z: 0.5 }, right: { x, z: 0.5 } };
+      },
+      motionStepCount: 2,
+      loop: true,
+    });
+    expect(track).not.toBeNull();
+    expect(track!.seamCut).toBe(true);
+    const start = sampleStanceYawTrackDetail(track!, 0);
+    const startPlan = start.planRad;
+    expect(Math.abs(startPlan)).toBeGreaterThan(0.3);
+    expect(Math.sign(start.chestRad)).toBe(Math.sign(startPlan));
+    expect(Math.sign(start.headRad)).toBe(Math.sign(startPlan));
+    // A second pass reads the same as the first.
+    const again = sampleStanceYawTrackDetail(track!, 2);
+    expect(again.chestRad).toBeCloseTo(start.chestRad, 9);
   });
 });

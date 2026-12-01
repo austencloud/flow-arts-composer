@@ -20,6 +20,10 @@
   import { DURATION } from "@austencloud/motion";
   import { motionDuration } from "#lib/shared/transitions/motion.js";
   import { getCellPropNudges } from "../cell-prop-nudge-context";
+  import {
+    cardRedrawDelay,
+    cardRedrawWaveEnabled,
+  } from "../services/card-redraw-wave";
 
   let {
     live,
@@ -80,6 +84,47 @@
     arrivingHands = new Set();
   }
 
+  // ── Redraw wave (card-redraw-wave.ts) ────────────────────────────────────
+  // A different pictograph keeps the old drawing on screen until the card's
+  // wave reaches this cell. Then the new drawing rises in while the old one
+  // slips away beneath it, so the cell is never blank between the two.
+  interface WaveHeld {
+    readonly drawing: PreparedPictographData;
+    readonly activeLocations: GridLocation[];
+    readonly leftReversal: boolean;
+    readonly rightReversal: boolean;
+  }
+  let waveHeld = $state.raw<WaveHeld | null>(null);
+  let waveRising = $state(false);
+  let waveDelayMs = $state(0);
+  let drawingElement = $state<HTMLDivElement>();
+
+  function startWave(held: WaveHeld | null): void {
+    if (!held) return;
+    const delayMs = cardRedrawDelay(live.wave, performance.now());
+    // An old drawing still waiting or leaving stays the one that leaves; the
+    // newest drawing is the one that arrives.
+    if (!waveHeld) waveHeld = held;
+    waveDelayMs = delayMs;
+    if (waveRising) {
+      // Mid-arrival: the newer drawing takes the arrival over from its start.
+      for (const animation of drawingElement?.getAnimations() ?? []) {
+        animation.currentTime = 0;
+      }
+    }
+    waveRising = true;
+  }
+
+  function onHeldAnimationEnd(event: AnimationEvent): void {
+    if (event.target !== event.currentTarget) return;
+    if (event.animationName === "stepWaveOut") waveHeld = null;
+  }
+
+  function onWaveAnimationEnd(event: AnimationEvent): void {
+    if (event.target !== event.currentTarget) return;
+    if (event.animationName === "stepCascade") waveRising = false;
+  }
+
   /** Lands a newly prepared drawing, fading any hand it shows or hides. */
   function applyPrepared(
     result: PreparedPictographData,
@@ -94,6 +139,25 @@
       before !== null &&
       dataKey === preparedDataKey &&
       motionDuration(DURATION.normal) > 0;
+    const redraws =
+      !exportPresentation &&
+      before !== null &&
+      dataKey !== preparedDataKey &&
+      live.wave !== undefined &&
+      cardRedrawWaveEnabled();
+    if (redraws) {
+      const shown = displayed;
+      startWave(
+        shown
+          ? {
+              drawing: shown,
+              activeLocations,
+              leftReversal: reversalShown("left"),
+              rightReversal: reversalShown("right"),
+            }
+          : null
+      );
+    }
     const leaving = sameDrawing
       ? HANDS.filter((hand) => beforeHands[hand] && !hands[hand])
       : [];
@@ -246,11 +310,12 @@
     }
     return { ...prepared, motions, _prepared: merged };
   });
+  const shownDrawing = $derived(displayed ?? waveHeld?.drawing ?? null);
   // A tunnel sheet slides this cell's staffs off a partner's drawn over it.
   const cellPropNudges = getCellPropNudges();
   const propNudgePositions = $derived.by(() => {
     const nudges = cellPropNudges?.(stepNumber - 1);
-    const positions = displayed?._prepared?.propPositions;
+    const positions = shownDrawing?._prepared?.propPositions;
     if (!nudges || !positions) return null;
     const moved: typeof positions = {};
     for (const hand of HANDS) {
@@ -270,6 +335,10 @@
       .filter((location): location is GridLocation => !!location)
   );
   const step = $derived(live.data as Partial<StepData>);
+  const reversalShown = (hand: Hand): boolean =>
+    hand === "left"
+      ? !!step.leftReversal && options.showLeftMotion !== false
+      : !!step.rightReversal && options.showRightMotion !== false;
   // Derived even while the chip is off so the glyph stays mounted and fades.
   const propElementalType = $derived(derivePropElementalTypeForStep(live.data));
   // Diamond and box share one loaded SVG; rotating it does not emit onGridReady.
@@ -304,14 +373,67 @@
   >
     !
   </div>
-{:else if displayed}
+{:else if shownDrawing}
   <!-- A light card's cells are white, as the export paints them
        (card-front-assembler fills the grid white and renders cells in print
        mode). The renderer's own light background is the standalone
        pictograph's grey, so on a card it stays out and the cell is paper. -->
   <div class="live-pictograph" class:paper={!darkMode}>
+    <!-- The drawings ride the redraw wave; the paper and the step number
+         stay put. The old drawing slips away beneath while the new one rises
+         over it. Cancel counts as the end, so a card hidden mid-wave still
+         lands on its new drawing. -->
+    {#if waveHeld}
+      <div
+        class="drawing held"
+        style:--wave-delay="{waveDelayMs}ms"
+        onanimationend={onHeldAnimationEnd}
+        onanimationcancel={onHeldAnimationEnd}
+      >
+        <PictographRenderer
+          pictograph={waveHeld.drawing}
+          {darkMode}
+          transparentBackground={exportPresentation || !darkMode}
+          showDuration={false}
+          showHandColorKey={stepNumber === 0
+            ? options.showHandColorKey !== false
+            : undefined}
+          leftMotionVisible={handShown("left")}
+          rightMotionVisible={handShown("right")}
+          hiddenMotionOpacity={0}
+          showPathShape={false}
+          propPositionOverrides={propNudgePositions}
+          widthMultiplier={options.widthMultiplier}
+          glyphLayout={options.primaryPropColors ? "card-custom" : "card"}
+          leftColorOverride={options.primaryPropColors?.left}
+          rightColorOverride={options.primaryPropColors?.right}
+          showGrid={options.showGrid}
+          showNonRadialPoints={options.showNonRadialPoints}
+          handPointVisibility={options.handPointVisibility}
+          activeLocations={waveHeld.activeLocations}
+          showTKA={contract.visibility.showTKA}
+          showReversals={contract.visibility.showReversals}
+          {poseOnly}
+          showTnD={options.showTnD}
+          showElemental={options.showElemental}
+          {propElementalType}
+          showPropTnD={options.showPropTnD}
+          showPlacements={options.showPlacements}
+          leftReversal={waveHeld.leftReversal}
+          rightReversal={waveHeld.rightReversal}
+        />
+      </div>
+    {/if}
+    <div
+      class="drawing"
+      class:wave-in={waveRising}
+      style:--wave-delay={waveRising ? `${waveDelayMs}ms` : null}
+      bind:this={drawingElement}
+      onanimationend={onWaveAnimationEnd}
+      onanimationcancel={onWaveAnimationEnd}
+    >
     <PictographRenderer
-      pictograph={displayed}
+      pictograph={shownDrawing}
       {darkMode}
       transparentBackground={exportPresentation || !darkMode}
       showDuration={false}
@@ -341,12 +463,13 @@
       {propElementalType}
       showPropTnD={options.showPropTnD}
       showPlacements={options.showPlacements}
-      leftReversal={!!step.leftReversal && options.showLeftMotion !== false}
-      rightReversal={!!step.rightReversal && options.showRightMotion !== false}
+      leftReversal={reversalShown("left")}
+      rightReversal={reversalShown("right")}
       onGridReady={() => {
         readyGridMode = gridMode;
       }}
     />
+    </div>
     {#if exportPresentation && showStepNumber && !poseOnly}
       <canvas
         class="number-layer export-number-layer"
@@ -378,6 +501,25 @@
   }
   .live-pictograph.paper {
     background: #fff;
+  }
+  .drawing {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+  .drawing.held {
+    position: absolute;
+    inset: 0;
+    animation: stepWaveOut var(--duration-fast) var(--ease-standard-in) both;
+    animation-delay: var(--wave-delay, 0ms);
+  }
+  /* The redraw wave (card-redraw-wave.ts): when the front reaches this
+     cell the new drawing rises in on the step grid's generation keyframes
+     while the old one leaves beneath it. `backwards` keeps the new drawing
+     hidden until its band comes and releases its filter once landed. */
+  .drawing.wave-in {
+    animation: stepCascade var(--duration-dramatic) var(--ease-out) backwards;
+    animation-delay: var(--wave-delay, 0ms);
   }
   .number-layer {
     position: absolute;

@@ -71,8 +71,7 @@
   </div>
 
   <p class="combinations-intro">
-    Using these, we can derive six combinations, named below.
-    We'll explore each one individually:
+    From these come six combinations, named below and explored one at a time:
   </p>
 
   <div class="combinations-grid">

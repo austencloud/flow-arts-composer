@@ -8,12 +8,24 @@
   import ChoreoCard from "#lib/shared/sequence-viewer/components/ChoreoCard.svelte";
   import { loadCatalogs, loadCatalogSequences } from "#lib/features/choreo-card/services/catalog-loader.js";
   import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
+  import { rotateSequenceGeometry } from "#lib/shared/create/services/sequence-derived-fields.js";
+  import { handSwapSequence } from "#lib/shared/create/services/sequence-transforms.js";
+  import { TRANSITION_REVIEW_SEQUENCE } from "../sequence-viewer-transitions/transition-review-fixture";
 
   let seq = $state<SequenceData | null>(null);
   let err = $state<string>("");
   let includeStart = $state(true);
   let cols = $state<number | null>(null);
   let startLayout = $state<"row" | "column">("column");
+  // Same-length sequences, so "Next sequence" swaps what the mounted card
+  // shows without changing its grid (the card redraw wave).
+  let pool: SequenceData[] = [];
+  let poolIndex = 0;
+  function nextSequence() {
+    if (pool.length < 2) return;
+    poolIndex = (poolIndex + 1) % pool.length;
+    seq = pool[poolIndex]!;
+  }
 
   $effect(() => {
     (async () => {
@@ -25,11 +37,27 @@
           const seqs = await loadCatalogSequences(c.id);
           const four = seqs.find((s) => (s.steps?.length ?? 0) === 4)
             ?? seqs.find((s) => (s.steps?.length ?? 0) >= 4 && (s.steps?.length ?? 0) <= 6);
-          if (four) { seq = four; return; }
+          if (four) {
+            pool = seqs.filter((s) => s.steps?.length === four.steps.length);
+            poolIndex = Math.max(0, pool.indexOf(four));
+            seq = four;
+            return;
+          }
         }
         err = "no 4-6 step sequence found";
       } catch (e) {
+        // No catalog (offline or no access): the local review sequence and
+        // turned and swapped copies of it, so the redraw can still be seen.
         err = String(e);
+        const base = TRANSITION_REVIEW_SEQUENCE;
+        pool = [
+          base,
+          { ...rotateSequenceGeometry(base, 2), id: `${base.id}-quarter` },
+          { ...handSwapSequence(base), id: `${base.id}-swapped` },
+          { ...rotateSequenceGeometry(base, 4), id: `${base.id}-half` },
+        ];
+        poolIndex = 0;
+        seq = base;
       }
     })();
   });
@@ -105,6 +133,7 @@
     <button onclick={() => (cols = cols === null ? 2 : cols === 2 ? 4 : null)}>
       Cols: {cols ?? "auto"}
     </button>
+    <button id="next-sequence" onclick={nextSequence}>Next sequence</button>
     <span class="status">{seq ? `seq ${seq.id} · ${seq.steps?.length} steps` : err || "loading…"}</span>
   </div>
 

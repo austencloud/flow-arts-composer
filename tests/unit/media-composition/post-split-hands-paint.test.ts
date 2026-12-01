@@ -4,6 +4,7 @@ import {
   SPLIT_HAND_ANIMATOR_FLAGS,
   splitClipSettings,
   splitSourceLayers,
+  type SplitSource,
 } from "#lib/shared/post-studio-plugin/split-hands-paint.js";
 
 /**
@@ -54,11 +55,19 @@ const nameOf = (element: Element) =>
     ? element.getAttribute("data-animation-layer")
     : "paths";
 
+const hand = (
+  side: "left" | "right",
+  element: HTMLElement | null
+): SplitSource => ({ key: side, hand: side, element });
+
 describe("the layers each hand's canvas repeats", () => {
   it("takes every sized canvas and the path lines, stacked as the single canvas stacks them", () => {
-    const layers = splitSourceLayers({ left: source(), right: source() });
+    const layers = splitSourceLayers([
+      hand("left", source()),
+      hand("right", source()),
+    ]);
     expect(
-      layers.map((layer) => `${layer.side}:${nameOf(layer.element)}`)
+      layers.map((layer) => `${layer.key}:${nameOf(layer.element)}`)
     ).toEqual([
       "left:trails",
       "left:led",
@@ -74,9 +83,29 @@ describe("the layers each hand's canvas repeats", () => {
   });
 
   it("works with one source missing", () => {
-    const layers = splitSourceLayers({ left: null, right: source() });
-    expect(layers.every((layer) => layer.side === "right")).toBe(true);
+    const layers = splitSourceLayers([
+      hand("left", null),
+      hand("right", source()),
+    ]);
+    expect(layers.every((layer) => layer.key === "right")).toBe(true);
     expect(layers).toHaveLength(5);
+  });
+
+  it("stacks a person's hands over the people on the same layer, and keeps whose they are", () => {
+    const layers = splitSourceLayers([
+      { key: "0", hand: null, element: source() },
+      { key: "1", hand: null, element: source() },
+      { key: "0-left", hand: "left", element: source() },
+    ]);
+    expect(
+      layers
+        .filter(({ element }) => nameOf(element) === "props")
+        .map(({ key, hand: side }) => [key, side])
+    ).toEqual([
+      ["0", null],
+      ["1", null],
+      ["0-left", "left"],
+    ]);
   });
 });
 

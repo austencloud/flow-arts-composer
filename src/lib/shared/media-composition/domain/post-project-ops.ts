@@ -101,7 +101,10 @@ import {
   WalkthroughScriptSchema,
   buildWalkthrough,
 } from "#lib/shared/media-composition/domain/post-walkthrough.js";
-import { PostAnimationSplitSchema } from "#lib/shared/media-composition/domain/post-animation-split.js";
+import {
+  PostAnimationSplitSchema,
+  type PostAnimationSplit,
+} from "#lib/shared/media-composition/domain/post-animation-split.js";
 import { PostCometTrailsSchema } from "./comet-trails";
 import { PostPanelLiftSchema } from "#lib/shared/media-composition/domain/post-panel-lift.js";
 import { PostBarFillSchema } from "#lib/shared/media-composition/domain/post-bar-fill.js";
@@ -513,6 +516,38 @@ function refuseCardValues(
     throw new Error(
       `headerTitle must be one of ${POST_CARD_HEADER_TITLES.join(", ")}.`
     );
+}
+
+/**
+ * A split by performer needs a clip that draws more than one, and hands only
+ * of performers that clip has. Reads the clip as the patch leaves it.
+ */
+function refuseSplitCast(
+  project: PostProject,
+  ids: readonly string[],
+  patch: PostItemPatch | undefined
+): void {
+  const split = (patch as { split?: PostAnimationSplit | null } | undefined)
+    ?.split;
+  if (split?.by !== "performer") return;
+  for (const id of ids) {
+    const item = findItem(project, id)?.item;
+    if (item?.kind !== "animation") continue;
+    const { followers, part } = { ...item, ...patch } as PostAnimationItem;
+    const performers =
+      part?.performer === undefined ? 1 + (followers?.length ?? 0) : 1;
+    if (performers === 1)
+      throw new Error(
+        "split: only a tunnel clip, with followers, splits by performer."
+      );
+    const stranger = split.hands?.find(
+      ({ performer }) => performer >= performers
+    );
+    if (stranger)
+      throw new Error(
+        `split: hands names performer ${stranger.performer}, and this clip has ${performers} (0 is the front one).`
+      );
+  }
 }
 
 function refuseMusicValues(music: PostMusic, patch: MusicOpPatch): void {
@@ -963,6 +998,7 @@ function applyOp(
         )
       )
         throw new Error("Only an animation clip splits its hands.");
+      refuseSplitCast(project, itemIds(project, op.item), op.patch);
       const panelLift = (op.patch as { panelLift?: unknown } | undefined)
         ?.panelLift;
       // As with the split: say why a lift is refused instead of passing over it.
@@ -992,6 +1028,16 @@ function applyOp(
         )
       )
         throw new Error("Only an animation clip fills its bar once.");
+      const ground = (op.patch as { ground?: unknown } | undefined)?.ground;
+      if (ground !== undefined && ground !== null && ground !== "clear")
+        throw new Error('ground is "clear", or null for the panel.');
+      if (
+        ground !== undefined &&
+        !itemIds(project, op.item).some(
+          (id) => findItem(project, id)?.item.kind === "animation"
+        )
+      )
+        throw new Error("Only an animation clip has a ground to clear.");
       // updateItem passes over a link that breaks the rule; a script should hear why.
       if (qrUrl !== undefined && qrUrl !== null && !isPostCardQrUrl(qrUrl))
         throw new Error(POST_QR_URL_RULE);

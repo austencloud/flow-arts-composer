@@ -11,6 +11,7 @@ import {
   splitCanvasPlace,
   splitFitScale,
   splitGridReach,
+  splitHandsGroups,
   splitMiddleRise,
   splitMountSpan,
   splitPose,
@@ -175,6 +176,86 @@ describe("the split's data", () => {
     ).toEqual({ openAt: 3, openSeconds: 1 });
     const kept = base("echo");
     expect(normalizeAnimationSplit(kept)).toBe(kept);
+  });
+});
+
+describe("the data of a split by performer", () => {
+  const people: PostAnimationSplit = {
+    openAt: 2,
+    openSeconds: 0.7,
+    closeAt: 8,
+    by: "performer",
+  };
+  const hands = { performer: 0, openAt: 4, openSeconds: 0.7 };
+
+  it("is strict and bounded", () => {
+    const ok = (value: object) =>
+      PostAnimationSplitSchema.safeParse({ ...people, ...value }).success;
+    expect(ok({ hands: [hands], handLook: { stay: true, drop: 0.3 } })).toBe(
+      true
+    );
+    expect(ok({ by: "prop" })).toBe(false);
+    expect(ok({ hands: [] })).toBe(false);
+    expect(ok({ hands: [{ ...hands, performer: 8 }] })).toBe(false);
+    expect(ok({ hands: [{ ...hands, performer: 0.5 }] })).toBe(false);
+    expect(ok({ hands: [{ ...hands, style: "peel" }] })).toBe(false);
+    expect(ok({ handLook: { drop: 2 } })).toBe(false);
+    expect(ok({ handLook: { middle: 1 } })).toBe(false);
+  });
+
+  it("keeps one entry a performer, in cast order, each closing after it opens", () => {
+    expect(
+      normalizeAnimationSplit({
+        ...people,
+        hands: [
+          { performer: 1, openAt: 5, openSeconds: 0.7, closeAt: 4 },
+          { ...hands, closeSeconds: 0.5 },
+          { performer: 1, openAt: 7, openSeconds: 0.7 },
+        ],
+      }).hands
+    ).toEqual([
+      { performer: 0, openAt: 4, openSeconds: 0.7 },
+      { performer: 1, openAt: 5, openSeconds: 0.7, closeAt: 5 },
+    ]);
+  });
+
+  it("drops performers' hands from a split by hand, and by when it is the default", () => {
+    expect(
+      normalizeAnimationSplit({
+        ...people,
+        by: "hand",
+        hands: [hands],
+        handLook: { stay: true },
+      })
+    ).toEqual({ openAt: 2, openSeconds: 0.7, closeAt: 8 });
+  });
+
+  it("is the same object when nothing changes", () => {
+    const split = { ...people, hands: [hands] };
+    expect(normalizeAnimationSplit(split)).toBe(split);
+  });
+});
+
+describe("where the two hands' canvases are painted", () => {
+  it("places each on its side, with its echoes, at the lifted canvas's size", () => {
+    const pose = splitPose(base("echo"), 2.1);
+    const [group] = splitHandsGroups(pose, 0.3, 1000, 800, {
+      x: 0.5,
+      y: 0.25,
+      scale: 0.5,
+    });
+    expect(group).toMatchObject({ show: pose.show, flash: pose.flash });
+    const [left, right] = group!.canvases;
+    expect([left!.key, right!.key]).toEqual(["left", "right"]);
+    expect(left!.x).toBeCloseTo(500 - 300 * pose.apart);
+    expect(right!.x).toBeCloseTo(500 + 300 * pose.apart);
+    expect(left!.y).toBe(200);
+    expect(left!.scale).toBeCloseTo(pose.scale * 0.5);
+    expect(pose.echoes.length).toBeGreaterThan(0);
+    expect(left!.echoes.map((echo) => echo.strength)).toEqual(
+      pose.echoes.map((echo) => echo.strength)
+    );
+    expect(left!.echoes[0]!.x).toBeCloseTo(500 - 300 * pose.echoes[0]!.apart);
   });
 });
 

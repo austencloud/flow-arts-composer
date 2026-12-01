@@ -143,7 +143,7 @@
   import type { SettingsState } from "#lib/shared/settings/state/settings-state.svelte.js";
   import type { LetterSource } from "#lib/shared/create/domain/spell-models.js";
   import type { LOOPType } from "#lib/shared/foundation/domain/models/generation/circular-models.js";
-  import { loopTypeLabel } from "#lib/features/create/generate/components/loop-component-presentation.js";
+  import { loopOptionName } from "#lib/shared/components/loop-picker/loop-option-name.js";
   import { toast } from "#lib/shared/toast/state/toast-state.svelte.js";
   import { UndoOperationType, undoManager } from "../services/undo-manager";
   import PropUnlockCelebration from "#lib/shared/gamification/components/PropUnlockCelebration.svelte";
@@ -554,7 +554,12 @@
   let pendingLoopType = $state<LOOPType | null>(null);
   let isApplyingLoop = $state(false);
   let pendingLoopStepCount = $state(0);
-  const pendingLoopComponentName = $derived(loopTypeLabel(pendingLoopType));
+  let pendingLoopOption = $state.raw<
+    Parameters<typeof loopOptionName>[0] | null
+  >(null);
+  const pendingLoopComponentName = $derived(
+    pendingLoopOption ? loopOptionName(pendingLoopOption) : ""
+  );
   let isMobile = $state(false);
   let sequenceToTransfer: PictographData[] | null = $state(null);
   let toolPanelElement: HTMLElement | null = $state(null);
@@ -1220,6 +1225,9 @@
     }
 
     pendingLoopType = loopType;
+    pendingLoopOption = result.analysis.availableLOOPOptions.find(
+      (option) => option.loopType === loopType
+    ) ?? { loopType };
 
     if (settingsService?.currentSettings?.skipLoopConfirmation) {
       confirmLoopCompletion();

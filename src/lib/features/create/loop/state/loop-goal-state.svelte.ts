@@ -2,7 +2,13 @@ import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence
 import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
 import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
 import { untrack } from "svelte";
-import { LOOP_FAMILIES, type LoopFamily } from "../domain/loop-families";
+import { LOOP_FAMILIES } from "../domain/loop-families";
+import {
+  recipe,
+  recipeKey,
+  sameRecipe,
+  type LoopRecipe,
+} from "../domain/loop-recipe";
 import type {
   LoopStepWorkshop,
   MadeLoop,
@@ -40,7 +46,7 @@ export interface LoopGoalDeps {
 
 /** One kind of LOOP over the same steps; nothing made when they don't close. */
 export interface ComparedLoop {
-  family: LoopFamily;
+  recipe: LoopRecipe;
   made: MadeLoop | null;
 }
 
@@ -61,10 +67,13 @@ export function createLoopGoalState({
   source,
   onFailure,
 }: LoopGoalDeps) {
-  let chosen = $state<LoopFamily>(memory.loadFamily() ?? "rotated");
+  let chosen = $state.raw<LoopRecipe>(
+    memory.loadRecipe() ?? recipe(["rotated"])
+  );
   let view = $state<LoopView>("tools");
   // The person asked to see only the steps that close this LOOP.
   let closing = $state(false);
+  let presses = $state(0);
   let prepared = $state.raw<MadeLoop | null>(null);
   let preparedKey = $state("");
   let preparing = $state(false);
@@ -88,14 +97,15 @@ export function createLoopGoalState({
 
   const madeHere = $derived(known.get(ids) ?? null);
   const standing = $derived(dismissed === ids ? null : madeHere);
-  const family = $derived(standing?.made.family ?? chosen);
+  const wanted = $derived(standing?.made.recipe ?? chosen);
+  const wantedKey = $derived(recipeKey(wanted));
   // Described from the grid as it is now, so a turn changed by hand shows in
   // the film too.
   const made = $derived(
     standing && sequence
       ? workshop.describe(
-          standing.made.family,
-          standing.made.variant,
+          standing.made.recipe,
+          standing.made.form,
           sequence,
           standing.made.seed
         )
@@ -108,12 +118,12 @@ export function createLoopGoalState({
       !workshop.closes(sequence)
   );
 
-  const variant = $derived(
+  const form = $derived(
     sequence && stepCount > 0 && !standing
-      ? workshop.variantAt(sequence, family)
+      ? workshop.formAt(sequence, wanted)
       : null
   );
-  const settled = $derived(preparedKey === `${family} ${key}`);
+  const settled = $derived(preparedKey === `${wantedKey} ${key}`);
   // Make can put the repeat in place this instant.
   const ready = $derived(settled && prepared !== null);
   // The steps end in the right place. Until the engine has finished them
@@ -122,34 +132,41 @@ export function createLoopGoalState({
   const stage = $derived<LoopStage>(
     standing
       ? "made"
-      : variant && !(settled && prepared === null)
+      : form && !(settled && prepared === null)
         ? "ready"
         : hasStart
           ? "steps"
           : "start"
   );
 
-  // Going backwards works from anywhere, so no step is special.
-  const marks = $derived(family !== "rewound" && hasStart && !standing);
+  // Where every step closes the LOOP (going backwards works from anywhere),
+  // no step is special. A LOOP that mixes in Rewound still marks its steps.
+  const marks = $derived(
+    hasStart &&
+      !standing &&
+      !(sequence !== null && workshop.closesFromAnyEnd(sequence, wanted))
+  );
 
   const isMarked = (option: PictographData): boolean =>
     marks &&
     sequence !== null &&
     workshop.follows(sequence, option) &&
-    workshop.closesWith(sequence, family, option);
+    workshop.closesWith(sequence, wanted, option);
 
-  // The list loads after the step lands. Until it belongs to the new step the
-  // last answer stands, so the line changes once.
-  let lastNoneClose = false;
-  const noneClose = $derived.by(() => {
+  // How many steps in the list close this LOOP. The list loads after the step
+  // lands; until it belongs to the new step the last count stands, so the
+  // line changes once.
+  let lastClosers: number | null = null;
+  const closers = $derived.by((): number | null => {
     const current = sequence;
-    if (!marks || !current) return (lastNoneClose = false);
+    if (!marks || !current) return (lastClosers = null);
     const options = listed.filter((option) =>
       workshop.follows(current, option)
     );
-    if (options.length === 0) return lastNoneClose;
-    return (lastNoneClose = !options.some(isMarked));
+    if (options.length === 0) return lastClosers;
+    return (lastClosers = options.filter(isMarked).length);
   });
+  const noneClose = $derived(closers === 0);
 
   // A LOOP made before the page was reloaded is still a LOOP.
   let recalled = memory.loadMade();
@@ -166,7 +183,7 @@ export function createLoopGoalState({
     };
     untrack(() =>
       remember(
-        workshop.describe(record.family, record.variant, current, seed),
+        workshop.describe(record.recipe, record.form, current, seed),
         current
       )
     );
@@ -177,10 +194,10 @@ export function createLoopGoalState({
   // repeat in place at once.
   $effect(() => {
     const current = sequence;
-    const next = family;
-    const wanted = `${next} ${key}`;
+    const next = wanted;
+    const nextKey = `${wantedKey} ${key}`;
     const run = ++prepareRun;
-    if (!current || !variant || preparedKey === wanted) {
+    if (!current || !form || preparedKey === nextKey) {
       preparing = false;
       return;
     }
@@ -190,20 +207,20 @@ export function createLoopGoalState({
       .then((result) => {
         if (run !== prepareRun) return;
         prepared = result;
-        preparedKey = wanted;
+        preparedKey = nextKey;
       })
       .catch(() => {
         if (run !== prepareRun) return;
         prepared = null;
-        preparedKey = wanted;
+        preparedKey = nextKey;
       })
       .finally(() => {
         if (run === prepareRun) preparing = false;
       });
   });
 
-  // Once the steps can close, or none can be picked to close them, the
-  // narrowed list has done its job.
+  // Once the steps can close, or none can be picked to close them, the page
+  // of closing steps has done its job.
   $effect(() => {
     if (closing && (stage !== "steps" || noneClose)) closing = false;
   });
@@ -211,15 +228,6 @@ export function createLoopGoalState({
   // The film plays a LOOP that stands on the grid.
   $effect(() => {
     if (view === "watch" && !standing) view = "tools";
-  });
-
-  /** Only the steps that end where this LOOP can repeat from. */
-  const filter = $derived.by(() => {
-    if (!closing || stage !== "steps" || !sequence) return undefined;
-    const current = sequence;
-    const goal = family;
-    return (option: PictographData) =>
-      workshop.closesWith(current, goal, option);
   });
 
   /** The repeat as it will stand under the steps, once the engine has it. */
@@ -249,8 +257,8 @@ export function createLoopGoalState({
     });
     memory.saveMade({
       ids: madeIds,
-      family: result.family,
-      variant: result.variant,
+      recipe: result.recipe,
+      form: result.form,
       partLength: result.partLength,
     });
   }
@@ -266,12 +274,20 @@ export function createLoopGoalState({
     remember(result, source.sequence ?? result.sequence);
     // Undo comes back to these steps, and the same repeat is still waiting.
     prepared = result;
-    preparedKey = `${result.family} ${sequenceKey(result.seed)}`;
+    preparedKey = `${recipeKey(result.recipe)} ${sequenceKey(result.seed)}`;
     dismissed = "";
     return true;
   }
 
+  function backToTools(): void {
+    compareRun++;
+    view = "tools";
+  }
+
   function make(): void {
+    presses += 1;
+    // The grid stays in reach while all five show.
+    if (view === "compare") backToTools();
     if (stage === "steps") {
       closing = marks && !noneClose;
       return;
@@ -280,23 +296,23 @@ export function createLoopGoalState({
     place(prepared, "apply");
   }
 
-  function pick(next: LoopFamily): void {
+  function pick(next: LoopRecipe): void {
     chosen = next;
-    memory.saveFamily(next);
+    memory.saveRecipe(next);
     if (view === "compare") view = "tools";
   }
 
-  /** Swaps one kind of LOOP for another over the same steps. */
+  /** Swaps one LOOP for another over the same steps. */
   function swapIn(result: MadeLoop, untouched: boolean): void {
-    if (place(result, untouched ? "replace" : "apply")) pick(result.family);
+    if (place(result, untouched ? "replace" : "apply")) pick(result.recipe);
   }
 
-  async function chooseFamily(next: LoopFamily): Promise<void> {
+  async function chooseRecipe(next: LoopRecipe): Promise<void> {
     const run = ++chooseRun;
     const from = standing;
     const seed = seedNow();
     if (!from || !seed) return pick(next);
-    if (next === from.made.family) return pick(next);
+    if (sameRecipe(next, from.made.recipe)) return pick(next);
     const before = key;
     const untouched = before === from.key;
     const result = await workshop.make(seed, next).catch(() => null);
@@ -318,11 +334,13 @@ export function createLoopGoalState({
     const run = ++compareRun;
     const all = await Promise.all(
       LOOP_FAMILIES.map(async ({ id }) => ({
-        family: id,
-        made: await workshop.make(seed, id).catch((error: unknown) => {
-          console.error("[LOOP tab]", error);
-          return null;
-        }),
+        recipe: recipe([id]),
+        made: await workshop
+          .make(seed, recipe([id]))
+          .catch((error: unknown) => {
+            console.error("[LOOP tab]", error);
+            return null;
+          }),
       }))
     );
     if (run !== compareRun) return;
@@ -331,8 +349,9 @@ export function createLoopGoalState({
   }
 
   return {
-    get family() {
-      return family;
+    /** The LOOP the person is after, or the one standing on the grid. */
+    get recipe() {
+      return wanted;
     },
     get view() {
       return view;
@@ -340,8 +359,9 @@ export function createLoopGoalState({
     get stage() {
       return stage;
     },
-    get variant() {
-      return made?.variant ?? variant;
+    /** The exact LOOP, once the steps settle it. */
+    get form() {
+      return made?.form ?? form;
     },
     get stepCount() {
       return stepCount;
@@ -350,12 +370,13 @@ export function createLoopGoalState({
     get preparing() {
       return stage === "ready" && (preparing || !ready);
     },
-    /** Only the closing steps are showing. */
+    /** The closing steps stand together on a page of their own. */
     get closing() {
       return closing;
     },
-    get filter() {
-      return filter;
+    /** How often Make was pressed, so whatever lies over the steps can go. */
+    get presses() {
+      return presses;
     },
     /** Steps that close this LOOP carry its mark. */
     get marks() {
@@ -365,6 +386,10 @@ export function createLoopGoalState({
     /** The step list says which steps it is showing. */
     noteListed(options: readonly PictographData[]) {
       listed = options;
+    },
+    /** How many steps in the list close this LOOP; null where none is special. */
+    get closers() {
+      return closers;
     },
     /** Nothing in the list closes this LOOP from here. */
     get noneClose() {
@@ -391,14 +416,14 @@ export function createLoopGoalState({
       return explaining;
     },
     make,
-    chooseFamily,
+    chooseRecipe,
     compareAll,
     /** Picks one of the five side by side and goes back to the steps. */
-    showLoop({ family: next, made: result }: ComparedLoop) {
-      if (!result) return void chooseFamily(next);
+    showLoop({ recipe: next, made: result }: ComparedLoop) {
+      if (!result) return void chooseRecipe(next);
       const from = standing;
-      if (!from || from.made.family === result.family) {
-        return pick(result.family);
+      if (!from || sameRecipe(from.made.recipe, result.recipe)) {
+        return pick(result.recipe);
       }
       chooseRun++;
       swapIn(result, key === from.key);
@@ -415,10 +440,7 @@ export function createLoopGoalState({
     watch() {
       if (standing) view = "watch";
     },
-    backToTools() {
-      compareRun++;
-      view = "tools";
-    },
+    backToTools,
     openExplainer() {
       explaining = true;
     },

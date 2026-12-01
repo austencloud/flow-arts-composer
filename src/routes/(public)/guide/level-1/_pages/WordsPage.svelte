@@ -71,7 +71,7 @@
   // ── Text at proof coords ────────────────────────────────────────────────────
   type Para = { x: number; y: number; fs: number; lh: number; html: string };
   let PARAS: Para[] = $state([
-    { x: 0, y: 50, fs: 15, lh: 18, html: "Let’s create more complex words using pictographs!" },
+    { x: 0, y: 50, fs: 15, lh: 18, html: "Pictographs build more complex words." },
     {
       x: 0,
       y: 77.6,
@@ -96,8 +96,7 @@
       fs: 15,
       lh: 18,
       html:
-        "We’ll use the word AABB as an example. Here are three variations on AABB, starting from<br>" +
-        'different thumb orientations. Use staves or <strong><span class="cR">red</span>/<span class="cB">blue</span></strong> pens to follow along.',
+        'The word AABB is the example. Here are three variations on AABB, starting from<br>different thumb orientations. Use staves or <strong><span class="cR">red</span>/<span class="cB">blue</span></strong> pens to follow along.',
     },
     {
       x: 0,

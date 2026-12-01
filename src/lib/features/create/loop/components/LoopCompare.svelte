@@ -5,8 +5,9 @@
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { getLoopBuilderContext } from "../context/loop-builder-context";
   import { COMPARED_GAP, comparedRow } from "../domain/loop-card-layout";
-  import { loopFamily, loopFamilyIcon } from "../domain/loop-families";
-  import { familyNameKey } from "../domain/loop-words";
+  import { recipeLook } from "../domain/loop-families";
+  import { recipeKey } from "../domain/loop-recipe";
+  import { recipeName } from "../domain/loop-words";
   import LoopCardCell from "./LoopCardCell.svelte";
 
   const { state: loop } = getLoopBuilderContext();
@@ -22,9 +23,9 @@
 
 <section class="compare" aria-label={t("create_loop_compare_title")}>
   <div class="rows">
-    {#each loop.compared as entry, index (entry.family)}
-      {@const { family, made } = entry}
-      {@const info = loopFamily(family)}
+    {#each loop.compared as entry, index (recipeKey(entry.recipe))}
+      {@const { made } = entry}
+      {@const info = recipeLook(entry.recipe, made?.form ?? null)}
       <button
         type="button"
         class="row"
@@ -32,11 +33,8 @@
         onclick={() => loop.showLoop(entry)}
       >
         <span class="name">
-          <i
-            class="fas {loopFamilyIcon(family, made?.variant ?? null)}"
-            aria-hidden="true"
-          ></i>
-          <b>{t(familyNameKey(family))}</b>
+          <i class="fas {info.icon}" aria-hidden="true"></i>
+          <b>{recipeName(entry.recipe)}</b>
         </span>
         {#snippet cells()}
           {#if !made}

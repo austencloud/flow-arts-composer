@@ -33,6 +33,8 @@ export interface StudioAnimationFrame {
    * canvas, so the host hides its own copies.
    */
   labelsPainted?: boolean;
+  /** CSS pixels of the post frame per pixel of the look the LED glow was judged at. */
+  ledLookScale?: number;
 }
 
 interface CanvasDestination {

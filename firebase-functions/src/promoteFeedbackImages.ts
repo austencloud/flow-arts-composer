@@ -15,9 +15,9 @@
  * keeping the staging-cleanup safe and age-based (no Firestore cross-checks).
  */
 
-import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import { randomUUID } from "crypto";
+import { runAsV1 } from "./runtime/runAs";
 
 const STAGING_PREFIX = "feedback-staging/";
 
@@ -32,7 +32,7 @@ function buildDownloadUrl(
   );
 }
 
-export const promoteFeedbackImages = functions.firestore
+export const promoteFeedbackImages = runAsV1().firestore
   .document("feedback/{feedbackId}")
   .onCreate(async (snap, context) => {
     const { feedbackId } = context.params;

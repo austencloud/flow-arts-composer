@@ -1,5 +1,6 @@
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
+import { runAsV1 } from "./runtime/runAs";
 
 const db = admin.firestore();
 
@@ -56,8 +57,7 @@ interface PurgeResult {
  * Purge all one-count sequences across every user.
  * Defaults to a dry run; pass { dryRun: false } to actually delete.
  */
-export const purgeOneCountSequences = functions
-  .runWith({ timeoutSeconds: 540, memory: "512MB" })
+export const purgeOneCountSequences = runAsV1({ timeoutSeconds: 540, memory: "512MB" })
   .https.onCall(async (data, context): Promise<PurgeResult> => {
     await assertAdmin(context);
     const dryRun = data?.dryRun !== false; // anything but explicit false = dry run
@@ -142,7 +142,7 @@ export const purgeOneCountSequences = functions
   });
 
 /** Admin-only single delete of any user's sequence (for the gallery right-click). */
-export const adminDeleteSequence = functions.https.onCall(
+export const adminDeleteSequence = runAsV1().https.onCall(
   async (data, context): Promise<{ deleted: boolean; publicRemoved: boolean }> => {
     await assertAdmin(context);
     const ownerId = data?.ownerId;

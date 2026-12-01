@@ -1,12 +1,6 @@
 import { t } from "#lib/shared/i18n/i18n.svelte.js";
 import { LOOPComponent } from "#lib/features/create/generate/shared/domain/constants/loop-components.js";
-
-import {
-  parseLoopComponents,
-  formatLOOPTypeForDisplay,
-} from "#lib/shared/create/services/loop-type-utils.js";
 import type { ReflectionAxis } from "@tka/sequence-engine/loop";
-import type { LOOPType } from "#lib/shared/foundation/domain/models/generation/circular-models.js";
 
 const LABELS = {
   [LOOPComponent.ROTATED]: "generator_loop_rotated",
@@ -41,14 +35,4 @@ export function reflectionAxisName(axis: ReflectionAxis): string {
   if (axis === "north-south") return t("create_deep_axis_vertical");
   if (axis === "east-west") return t("create_deep_axis_horizontal");
   return t("create_deep_diagonal");
-}
-
-export function loopTypeLabel(
-  loopType: LOOPType | string | null | undefined
-): string {
-  if (!loopType) return "";
-  const components = [...parseLoopComponents(loopType)];
-  return components.length
-    ? components.map(loopComponentLabel).join(" + ")
-    : formatLOOPTypeForDisplay(loopType);
 }

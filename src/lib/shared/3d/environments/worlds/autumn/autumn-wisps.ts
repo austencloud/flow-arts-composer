@@ -7,6 +7,7 @@ import {
   type Camera,
 } from "three";
 
+import { AUTUMN_CLEARING_LAYOUT } from "./autumn-clearing-layout";
 import type { AutumnPulseTarget } from "./autumn-interaction";
 
 export interface AutumnWisps {
@@ -15,6 +16,8 @@ export interface AutumnWisps {
   update(deltaSeconds: number, camera: Camera): void;
   setActive(active: boolean): void;
   setGroundY(groundY: number): void;
+  /** Keeps the wisps in the shade just beyond the floor's rim. */
+  setRim(rimRadius: number): void;
   setMotionScale(scale: number): void;
   dispose(): void;
 }
@@ -25,14 +28,22 @@ interface WispRecord {
   baseX: number;
   baseHeight: number;
   baseZ: number;
+  angle: number;
+  ring: number;
   speed: number;
   phase: number;
   bobAmplitude: number;
   driftRadius: number;
 }
 
-const WISP_COLORS = ["#68f4dc", "#b58cff", "#ffbf73"] as const;
-const BASE_EMISSIVE = 1.6;
+// Pale gold and soft green-gold: nothing that washes the clearing purple.
+const WISP_COLORS = ["#ffd98a", "#d8f0a0", "#ffbf73"] as const;
+const BASE_EMISSIVE = 0.9;
+/** The shaded side of the clearing, away from the low sun (front-left). */
+const SHADE_START = (95 * Math.PI) / 180;
+const SHADE_SPAN = (80 * Math.PI) / 180;
+const RIM_OFFSET = AUTUMN_CLEARING_LAYOUT.life.wispRimOffset;
+const RING_STEP = AUTUMN_CLEARING_LAYOUT.life.wispRingStep;
 
 /** Exact renderer-neutral form of production WillOWisps. */
 export function createAutumnWisps(options: {
@@ -40,6 +51,7 @@ export function createAutumnWisps(options: {
   groundY: number;
   active?: boolean;
   motionScale?: number;
+  rimRadius?: number;
 }): AutumnWisps {
   const object = new Group();
   object.name = "autumn-wisps";
@@ -50,11 +62,13 @@ export function createAutumnWisps(options: {
   let motionScale = Math.max(0, options.motionScale ?? 1);
   let elapsed = 0;
   let disposed = false;
+  let rimRadius = options.rimRadius ?? 3.35;
 
   for (let index = 0; index < options.count; index += 1) {
-    const angle = (index / options.count) * Math.PI * 2 + index * 0.37;
-    const radius = 8 + (index % 3) * 2;
-    const baseHeight = 1 + ((index * 0.618) % 1) * 3;
+    const angle =
+      SHADE_START + ((index + 0.5) / Math.max(1, options.count)) * SHADE_SPAN;
+    const radius = rimRadius + RIM_OFFSET + (index % 3) * RING_STEP;
+    const baseHeight = 0.8 + ((index * 0.618) % 1) * 2;
     const scale = 0.05 + ((index * 0.41) % 1) * 0.045;
     const color = new Color(WISP_COLORS[index % WISP_COLORS.length]);
     const material = new MeshStandardMaterial({
@@ -63,7 +77,7 @@ export function createAutumnWisps(options: {
       emissiveIntensity: BASE_EMISSIVE,
       roughness: 0.3,
       transparent: true,
-      opacity: 0.58,
+      opacity: 0.5,
       depthWrite: false,
     });
     const core = new Mesh(geometry, material);
@@ -82,6 +96,8 @@ export function createAutumnWisps(options: {
       baseX,
       baseHeight,
       baseZ,
+      angle,
+      ring: index % 3,
       speed: 0.12 + index * 0.03,
       phase: index * 1.7,
       bobAmplitude: 0.3 + index * 0.06,
@@ -115,7 +131,7 @@ export function createAutumnWisps(options: {
         const linear = Math.max(0, Math.min(1, (distance - 1.2) / 2.8));
         const proximity = linear * linear * (3 - 2 * linear);
         record.group.scale.setScalar(0.25 + proximity * 0.75);
-        record.material.opacity = 0.58 * proximity;
+        record.material.opacity = 0.5 * proximity;
       }
     },
     setActive(nextActive) {
@@ -127,6 +143,19 @@ export function createAutumnWisps(options: {
       const shift = nextGroundY - groundY;
       groundY = nextGroundY;
       for (const record of records) record.group.position.y += shift;
+    },
+    setRim(nextRim) {
+      if (disposed || nextRim === rimRadius) return;
+      rimRadius = nextRim;
+      for (const record of records) {
+        const radius = rimRadius + RIM_OFFSET + record.ring * RING_STEP;
+        const dx = record.group.position.x - record.baseX;
+        const dz = record.group.position.z - record.baseZ;
+        record.baseX = Math.cos(record.angle) * radius;
+        record.baseZ = Math.sin(record.angle) * radius;
+        record.group.position.x = record.baseX + dx;
+        record.group.position.z = record.baseZ + dz;
+      }
     },
     setMotionScale(scale) {
       motionScale = Number.isFinite(scale) ? Math.max(0, scale) : 1;

@@ -181,9 +181,7 @@
       fs: 14,
       lh: 16.8,
       html:
-        'When both hands move to adjacent locations, it’s called a <span class="cy">Dual</span><span class="pu">-Shift</span>.<br>' +
-        'Our first <span class="cy">Dual</span><span class="pu">-Shifts</span> correspond to the four modes of time/direction: SS, TS, SO, TO.<br>' +
-        "You can determine the start position by looking at the non-pointed end of the arrow.",
+        'When both hands move to adjacent locations, it’s called a <span class="cy">Dual</span><span class="pu">-Shift</span>.<br>The first <span class="cy">Dual</span><span class="pu">-Shifts</span> correspond to the four modes of time/direction: SS, TS, SO, TO.<br>You can determine the start position by looking at the non-pointed end of the arrow.',
     },
     {
       x: 0,
@@ -191,10 +189,7 @@
       fs: 14,
       lh: 16.8,
       html:
-        "The Kinetic Alphabet puts focus on simultaneous motions between<br>" +
-        "two positions, relative to the center point.<br>" +
-        'Let’s try another type of <span class="cy">Dual</span><span class="pu">-Shift</span>.<br>' +
-        "What happens when we move between α and β?",
+        'The Kinetic Alphabet puts focus on simultaneous motions between<br>two positions, relative to the center point.<br>Here is another type of <span class="cy">Dual</span><span class="pu">-Shift</span>.<br>What happens when the hands move between α and β?',
     },
     {
       x: 0,

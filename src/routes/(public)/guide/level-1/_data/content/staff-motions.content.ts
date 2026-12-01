@@ -1,4 +1,4 @@
-import type { FigureCues, GuideBlock } from "../guide-content-blocks";
+import type { GuideBlock } from "../guide-content-blocks";
 import {
   createMotionData,
   createPlaceholderMotion,
@@ -117,8 +117,14 @@ const rowSequenceItems = (row: RowDef): PictographData[] =>
     },
   ] as unknown as PictographData[];
 
-/** STAFF props, TKA letter glyph off - matching StaffMotionsPage's PICTO_FLAGS (showTKA: false). */
-const RENDER = { propType: PropType.STAFF, showTKA: false } as const;
+/** STAFF props, TKA letter glyph off - matching StaffMotionsPage's PICTO_FLAGS
+ *  (showTKA: false). No hand key under the start: which hand it is does not
+ *  matter to a single staff's spin (Austen, 2026-11-26). */
+const RENDER = {
+  propType: PropType.STAFF,
+  showTKA: false,
+  showHandKey: false,
+} as const;
 
 /**
  * The prospin and antispin shifts as standalone strips. The Prospin and Inspin
@@ -149,22 +155,14 @@ export const STAFF_MOTION_SEQUENCE_ITEMS = {
 };
 
 /**
- * Every Staff Motions card (2026-11-12 review): the hand's dot and path in a
- * colour of its own, faint copies of the staff at each quarter, the thumb
- * ring, and Replay / half speed under the player. The default end trail is
- * off on these cards (SequenceShowcase), so the hand path is the one line.
- */
-const CUES: FigureCues = {
-  ghosts: true,
-  handPath: true,
-  thumbRing: true,
-  controls: true,
-};
-
-/**
  * The figure card for one row (2026-11-11): the player over its two-cell
  * strip, Start and step 1, the pictograph's own labels. The strip shows the
  * same two pictographs the player plays. Plays once and stops.
+ *
+ * No teaching marks on the canvas (2026-11-26, Austen: the ghost staffs, the
+ * hand's path and dot, the thumb ring, the Replay and half-speed buttons, the
+ * A / B quiz and the step number were "overwhelming"): the staff and the
+ * hand alone.
  */
 const figure = (
   row: RowDef,
@@ -177,18 +175,13 @@ const figure = (
   figureCard: true,
   numbered: true,
   render: RENDER,
-  cues: CUES,
   ...extra,
 });
 
-/** The tagline. On the web it is the opener's answer (approved 2026-11-12). */
-const TAGLINE =
-  "During a shift, a prop can rotate in one of two directions - Prospin or Antispin.";
-
-// The opener: the two shifts side by side under blind titles, played in
-// turn, and a question. The thumb ring waits for the answer, which names them.
-const OPENER_CUES: FigureCues = { ...CUES, thumbRing: false };
-
+// The opener: the two shifts side by side under their names, played in turn
+// (2026-11-26: the A / B question came off). The tagline, "During a shift, a
+// prop can rotate in one of two directions", is the page's own subtitle
+// (guide-page-seo.ts), so it is not repeated under the cards.
 // Verbatim prose lifted from _pages/StaffMotionsPage.svelte (Austen's words - never AI-written).
 // Three sentences reworded with his approval on 2026-11-11 (the full stops
 // and the dropped bullet labels); the print sheet keeps its own wording.
@@ -196,39 +189,13 @@ export const staffMotionsContent: GuideBlock[] = [
   { kind: "heading", level: 1, text: "Staff Motions" },
 
   { kind: "heading", level: 2, text: "Shift" },
-  figure(ROWS[0]!, {
-    figureTitle: "Prospin",
-    blindTitle: "A",
-    playInTurn: true,
-    cues: OPENER_CUES,
-  }),
-  figure(ROWS[1]!, {
-    figureTitle: "Antispin",
-    blindTitle: "B",
-    playInTurn: true,
-    cues: OPENER_CUES,
-  }),
-  {
-    kind: "figureChoice",
-    id: "staff-motions-opener",
-    // Approved by Austen 2026-11-13
-    lead: "Same hand, same move. Watch the staff.",
-    // Approved by Austen 2026-11-13
-    question: "Which staff spins the same way as the hand?",
-    answer: 0,
-    // Approved by Austen 2026-11-13
-    right:
-      "Yes. A spins with the hand: a prospin. B spins against it: an antispin.",
-    // Approved by Austen 2026-11-13
-    wrong: "Look again. Follow the hand, then the staff.",
-    after: TAGLINE,
-    reveals: { thumbRing: true },
-  },
+  figure(ROWS[0]!, { figureTitle: "Prospin", playInTurn: true }),
+  figure(ROWS[1]!, { figureTitle: "Antispin", playInTurn: true }),
 
   { kind: "heading", level: 3, text: "Prospin", kicker: "Shift" },
   {
     kind: "prose",
-    html: "The prop rotates the same direction as the handpath.<br>A 90 degree isolation is our base unit of a prospin.",
+    html: "The prop rotates the same direction as the handpath.<br>A 90 degree isolation is the base unit of a prospin.",
   },
   figure(ROWS[0]!),
   {
@@ -239,7 +206,7 @@ export const staffMotionsContent: GuideBlock[] = [
   { kind: "heading", level: 3, text: "Antispin", kicker: "Shift" },
   {
     kind: "prose",
-    html: "The prop rotates in the opposite direction of the handpath.<br>A 90 degree antispin is our base unit of antispin.",
+    html: "The prop rotates in the opposite direction of the handpath.<br>A 90 degree antispin is the base unit of antispin.",
   },
   figure(ROWS[1]!),
   {

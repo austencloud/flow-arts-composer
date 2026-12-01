@@ -1,7 +1,7 @@
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import Stripe from "stripe";
-import { defineString } from "firebase-functions/params";
+import { defineSecret, defineString } from "firebase-functions/params";
 import { buildMerchCheckoutParams } from "./checkoutParams";
 import { resolveActivePriceId, isMisauthoredPastCutoff } from "./resolveActivePrice";
 import {
@@ -9,8 +9,9 @@ import {
   SHOP_PROP_TYPES,
   type LoopConfigRequest,
 } from "./loopConfigValidation";
+import { runAsV1 } from "../runtime/runAs";
 
-const stripeSecretKey = defineString("STRIPE_SECRET_KEY");
+const stripeSecretKey = defineSecret("STRIPE_SECRET_KEY");
 const appBaseUrl = defineString("APP_BASE_URL", { default: "https://tkaflowarts.com" });
 
 interface CheckoutRequest {
@@ -23,7 +24,7 @@ interface CheckoutResponse {
   url: string;
 }
 
-export const createMerchCheckout = functions.https.onCall(
+export const createMerchCheckout = runAsV1({ secrets: [stripeSecretKey] }).https.onCall(
   async (data: CheckoutRequest): Promise<CheckoutResponse> => {
     const { productId, propType, loopConfig } = data;
 

@@ -16,6 +16,7 @@
   import DualSourceCrossfade from "#lib/shared/components/DualSourceCrossfade.svelte";
   import { DURATION } from "@austencloud/motion";
   import SegmentedControl from "#lib/shared/ui/components/SegmentedControl.svelte";
+  import { flowerKey, theoryFlowerKey } from "@tka/shape-domain";
   import type { MatrixLabelMode } from "@tka/shape-domain";
   import type { Flower, TheoryFlower } from "@tka/shape-domain";
   import { KINETIC_SHAPE_ENGINE_NAME } from "../shape-engine-identity";
@@ -48,7 +49,11 @@
   import ShapeMatrixTheoryDetail from "./ShapeMatrixTheoryDetail.svelte";
   import ShapeMatrixTheoryPane from "./ShapeMatrixTheoryPane.svelte";
   import { runMandalaMorph } from "../services/shape-matrix-mandala-morph";
-  import { runShapeMatrixDetailReveal } from "../services/shape-matrix-reveal";
+  import {
+    runShapeMatrixDetailReveal,
+    SHAPE_MATRIX_REVEAL,
+  } from "../services/shape-matrix-reveal";
+  import { shapeMatrixRollDrawnAt } from "../../services/shape-matrix-draw-in";
   import { growFade, motionDuration } from "@austencloud/motion";
   import { flightGrowFade } from "../../services/flight-grow-fade";
   import ShapeMatrixFocusWorkspace from "./ShapeMatrixFocusWorkspace.svelte";
@@ -419,6 +424,7 @@
      hero breathes in. Compact layouts fly the tile to the hero instead, so
      only the chip beat applies there. Keyed on the roll, never on an edit. */
   let revealedToken: number | null = null;
+  let cancelDetailReveal: (() => void) | null = null;
   $effect(() => {
     const token = appState.revealToken;
     const previous = revealedToken;
@@ -426,10 +432,48 @@
     if (previous === null || previous === token) return;
     const pane = detailPaneElement;
     if (!pane) return;
+    cancelDetailReveal?.();
+    cancelDetailReveal = null;
     void tick().then(() => {
-      runShapeMatrixDetailReveal(pane, { hero: !appState.compact });
+      cancelDetailReveal = runShapeMatrixDetailReveal(pane, {
+        hero: !appState.compact,
+        shift: chosenShift(),
+      });
     });
   });
+
+  /* Side by side, the result follows the grid: the chip and the stage wait
+     for the grid to draw the crossing it names, wherever in it that is. */
+  function chosenShift(): number {
+    if (appState.compact) return 0;
+    const [row, column] =
+      appState.surface === "theory"
+        ? crossing(
+            appState.theoryRowAxis,
+            appState.theoryColAxis,
+            appState.theoryPair,
+            theoryFlowerKey
+          )
+        : crossing(
+            appState.rowAxis,
+            appState.colAxis,
+            appState.selectedPair,
+            flowerKey
+          );
+    return row < 0 || column < 0
+      ? 0
+      : shapeMatrixRollDrawnAt(row, column) - SHAPE_MATRIX_REVEAL.chosen.at;
+  }
+  function crossing<T>(
+    rows: readonly T[],
+    columns: readonly T[],
+    pair: { left: T; right: T } | null,
+    keyOf: (item: T) => string
+  ): [number, number] {
+    const at = (axis: readonly T[], item: T) =>
+      axis.findIndex((other) => keyOf(other) === keyOf(item));
+    return pair ? [at(rows, pair.left), at(columns, pair.right)] : [-1, -1];
+  }
 
   $effect(() => {
     const request = appState.compactFocusRequest;

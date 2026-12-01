@@ -108,7 +108,7 @@ describe("Hand Motions topic page", () => {
       "Dash",
       "Static",
       "Remain at the same point",
-      "Using these, we can make six combinations, named below.",
+      "From these come six combinations, named below.",
     ]) {
       expect(text).toContain(word);
     }

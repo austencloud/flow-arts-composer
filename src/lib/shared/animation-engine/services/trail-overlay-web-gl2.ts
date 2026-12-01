@@ -335,7 +335,10 @@ export class TrailOverlayWebGL2 implements ITrailOverlayCanvas {
     // out on the GPU while the fresh trail builds from the start position.
     // Seamless loops (end == start) are skipped — their trail flows across the
     // boundary with no teleport.
-    if (params.loopDetected && !params.isSeamlesslyLoopable) {
+    if (
+      (params.loopDetected && !params.isSeamlesslyLoopable) ||
+      params.pathBreak
+    ) {
       this.resetRingsAndTails();
     }
 

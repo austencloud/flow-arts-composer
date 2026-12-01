@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  COMPARED_GAP,
-  comparedRow,
-  madeLayout,
-} from "./loop-card-layout";
+import { COMPARED_GAP, comparedRow, madeLayout } from "./loop-card-layout";
 
 const phone = { width: 360, height: 380 };
 const desktop = { width: 900, height: 780 };
@@ -64,6 +60,26 @@ describe("LOOP card layout", () => {
     expect(rowsOf(phone.steps)).toHaveLength(4);
     const wide = madeLayout({ width: 1880, height: 1380 }, 16, 8);
     expect(rowsOf(wide.steps)).toHaveLength(2);
+  });
+
+  // A Rewound mix can run to sixteen repetitions. On an upright phone
+  // (about 360x467 under the bar) a row each would draw 28px squares.
+  it("lets two long repetitions share a row past eight of them", () => {
+    const room = { width: 360, height: 467 };
+    expect(madeLayout(room, 3 * 8, 3).size).toBeCloseTo(55.4, 1);
+    expect(madeLayout(room, 4 * 8, 4).size).toBeCloseTo(55.4, 1);
+    for (const [part, size] of [
+      [3, 49.2],
+      [4, 42],
+    ] as const) {
+      const card = madeLayout(room, part * 16, part);
+      expect(card.size).toBeCloseTo(size, 1);
+      expect(rowsOf(card.steps)).toHaveLength(8);
+      // The second repetition carries on along the first one's row.
+      expect(card.steps[part]!.y).toBe(card.steps[0]!.y);
+      expect(card.steps[part]!.x).toBeGreaterThan(card.steps[part - 1]!.x);
+      expect(card.steps[part * 2]!.y).toBeGreaterThan(card.steps[0]!.y);
+    }
   });
 
   it.each(rooms)("never stands a short LOOP up as a column (%o)", (room) => {

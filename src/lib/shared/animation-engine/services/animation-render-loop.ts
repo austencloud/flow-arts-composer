@@ -21,6 +21,7 @@ import type { TrailPoint, TrailSettings } from "../domain/types/trail-types";
 import { TrailMode } from "../domain/types/trail-types";
 import type { AnimationPathCache } from "#lib/shared/animation-engine/services/animation-path-cache.js";
 import type { FrameBudgetMonitor } from "#lib/shared/animation-engine/services/frame-budget-monitor.js";
+import { isPausedJump } from "./paused-jump";
 import type { WebGLFireRenderer } from "./fire/web-gl-fire-renderer";
 import type { CharcoalSparkRenderer } from "./charcoal/charcoal-spark-renderer";
 import type { RenderedPropTransform } from "../domain/types/fire-types";
@@ -819,6 +820,17 @@ export class AnimationRenderLoop {
     const previousStep = this.previousStep;
     const previousStepDrawn = this.previousStepDrawn;
     const stepChangedWhilePaused = !isPlaying && currentStep !== previousStep;
+    // A paused scrub to somewhere else: effects must not draw a line across it.
+    const pathBreakThisFrame = isPausedJump({
+      isPlaying,
+      previousStepDrawn,
+      previousStep,
+      currentStep,
+      isSeamlesslyLoopable: params.isSeamlesslyLoopable,
+      totalSteps:
+        this.pathCache?.getCacheInfo()?.totalSteps ??
+        params.motionSampleSource?.totalBeats,
+    });
 
     // Tail length is authored as "visible ring points at ~60fps render rate."
     // The path-cache pipeline uses fadeDurationMs for both read window and
@@ -1080,17 +1092,22 @@ export class AnimationRenderLoop {
         this.previousLeftTrailPropType = leftTrailPropType;
         this.previousRightTrailPropType = rightTrailPropType;
 
+        // A per-hand glide (Fuse's redraw) pauses only the hand that moves,
+        // so the other hand's trail flows on through the swap.
+        const leftPoseGlide = params.poseGlideHands?.left ?? !!params.poseGlide;
+        const rightPoseGlide =
+          params.poseGlideHands?.right ?? !!params.poseGlide;
         const leftPropSwapSuppressed =
           leftPropIdentityChanged ||
           !!params.trailsSuppressedUntilTextureLoad ||
           !!params.gridJoinSlide ||
-          !!params.poseGlide ||
+          leftPoseGlide ||
           (this.renderer?.isLeftPropCrossfadeInProgress() ?? false);
         const rightPropSwapSuppressed =
           rightPropIdentityChanged ||
           !!params.trailsSuppressedUntilTextureLoad ||
           !!params.gridJoinSlide ||
-          !!params.poseGlide ||
+          rightPoseGlide ||
           (this.renderer?.isRightPropCrossfadeInProgress() ?? false);
 
         trailOverlay.renderFrame({
@@ -1122,6 +1139,7 @@ export class AnimationRenderLoop {
           tipEffectMap: params.tipEffectMap,
           loopDetected: this.loopDetectedThisFrame,
           isSeamlesslyLoopable: params.isSeamlesslyLoopable ?? false,
+          pathBreak: pathBreakThisFrame,
           leftPropSwapSuppressed,
           rightPropSwapSuppressed,
           motionSamples:
@@ -1418,6 +1436,7 @@ export class AnimationRenderLoop {
         propImages: this.renderer?.getPropImages?.(),
         loopDetectedThisFrame: this.loopDetectedThisFrame,
         isSeamlesslyLoopable: params.isSeamlesslyLoopable ?? false,
+        pathBreakThisFrame,
       };
       for (const entry of EFFECT_DISPATCH_REGISTRY) {
         this.dispatchEffect(entry, ctx);
@@ -1542,6 +1561,8 @@ export class AnimationRenderLoop {
             canvasWidth: this.canvasFrame.width,
             canvasHeight: this.canvasFrame.height,
             priorSamples,
+            lookScale: params.ledLookScale,
+            pathBreak: pathBreakThisFrame,
           },
           params.ledConfig
         );

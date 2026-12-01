@@ -199,8 +199,7 @@ export const lt1MpNqOrStuvContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "γ→γ motions can combine with any other γ→γ motion to create lots of words!<br>" +
-      "First let’s look at the compound letters (<em>Quarter-Opp</em>).",
+      "γ→γ motions can combine with any other γ→γ motion to create lots of words!<br>First come the compound letters (<em>Quarter-Opp</em>).",
   },
   {
     kind: "pictographGroup",

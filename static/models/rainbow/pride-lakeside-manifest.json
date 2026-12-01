@@ -1,0 +1,22 @@
+{
+  "source": "scripts/build-pride-lakeside.py",
+  "built": "2026-11-25",
+  "bytes": 653872,
+  "nodes": 28,
+  "materials": 25,
+  "textures": 0,
+  "vertices": 53744,
+  "triangles": 57006,
+  "deckTop": 0.45,
+  "soloDeckRadius": 4.2,
+  "fixedClearance": 16,
+  "roles": {
+    "push": 6,
+    "mast": 6,
+    "sail": 6,
+    "fixed": 2,
+    "far": 4,
+    "template": 4
+  },
+  "compression": "EXT_meshopt_compression, KHR_mesh_quantization"
+}

@@ -267,7 +267,7 @@
       lh: 17.4,
       left: 310,
       width: 290,
-      html: "This is the simplest and least disruptive reversal. We’ve already used it in the previous examples.",
+      html: "This is the simplest and least disruptive reversal. The previous examples already use it.",
     },
     {
       y: 432,

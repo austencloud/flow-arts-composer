@@ -21,11 +21,16 @@ import { EffectRenderer } from "./effects/effect-renderer";
 export class BloomOverlayRenderer extends EffectRenderer {
   private renderer = new Bloom2DRenderer();
 
-  renderFrame(params: Bloom2DParams, tips: BloomTipInput[], dt: number): void {
+  renderFrame(
+    params: Bloom2DParams,
+    tips: BloomTipInput[],
+    dt: number,
+    pathBreak = false
+  ): void {
     const ctx = this.ctx;
     if (!ctx) return;
     ctx.clearRect(0, 0, this.width, this.height);
-    this.renderer.render(ctx, params, tips, dt, this.scale);
+    this.renderer.render(ctx, params, tips, dt, this.scale, pathBreak);
   }
 
   protected override onDispose(): void {
