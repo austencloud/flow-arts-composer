@@ -62,18 +62,9 @@
   }
 </script>
 
-<div
-  class="prop-nav-button-wrapper"
-  onclick={handleClick}
-  onpointerdown={startLongPress}
-  onpointerup={clearLongPress}
-  onpointerleave={clearLongPress}
-  onpointercancel={clearLongPress}
-  oncontextmenu={(e) => e.preventDefault()}
-  onkeydown={(e) => e.key === "Enter" && handleClick()}
-  role="button"
-  tabindex="0"
->
+<!-- The NavButton is the one real button: tap, Enter and long-press all go
+     through it, so screen readers and the keyboard find a single control. -->
+<div class="prop-nav-button-wrapper">
   <div class="prop-button-container">
     <NavButton
       iconContent={propIcon}
@@ -83,6 +74,12 @@
       gradient="var(--theme-accent, #818cf8)"
       ariaLabel={t("nav_change_props_current", { prop: propLabel })}
       active={false}
+      onClick={handleClick}
+      onpointerdown={startLongPress}
+      onpointerup={clearLongPress}
+      onpointerleave={clearLongPress}
+      onpointercancel={clearLongPress}
+      oncontextmenu={(e) => e.preventDefault()}
     />
   </div>
 </div>

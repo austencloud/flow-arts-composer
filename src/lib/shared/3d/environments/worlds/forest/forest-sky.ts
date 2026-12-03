@@ -190,6 +190,11 @@ export function createForestSky(options: {
   moon?: MoonConfig | null;
   sun?: SkySunConfig | null;
   moonTexture?: Texture | null;
+  /**
+   * The scene's one moon vector. When given, the disc reads this exact
+   * uniform object, so the moonlight and the disc can never disagree.
+   */
+  moonDirection?: { value: Vector3 };
 }): ForestSky {
   const { sky, moon = null, sun = null, moonTexture = null } = options;
   const top = new Color(sky.topColor);
@@ -208,7 +213,7 @@ export function createForestSky(options: {
       uGradientEnd: { value: 1 },
       uMoonEnabled: { value: moon?.enabled && moonTexture ? 1 : 0 },
       uMoonTexture: { value: moonTexture },
-      uMoonDirection: { value: moonDirection(moon) },
+      uMoonDirection: options.moonDirection ?? { value: moonDirection(moon) },
       uMoonAngularRadius: {
         value: MathUtils.degToRad(moonAngularDiameter(moon) * 0.5),
       },

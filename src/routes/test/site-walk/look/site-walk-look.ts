@@ -73,6 +73,19 @@ export interface LookRecipe {
   occlusion: number;
   /** How much of each surface's own painted-on glow is kept. */
   selfGlow: number;
+  /**
+   * A faint light from the whole sky above and the ground below, on top of the
+   * sky's own lighting, so that a body turned from every lamp is still not black.
+   */
+  fill: { sky: Radiance; ground: Radiance };
+  /**
+   * The light each fire performer's flames throw: how strong at a metre, how
+   * fast it falls off with distance (2 is a bare flame; less spreads it, the way
+   * the stage floor and the canopy throw it on), and how far it reaches at all (m).
+   */
+  fire: { intensity: number; falloff: number; reach: number };
+  /** The street lamps' and lot lamps' own light: how strong, and how far it reaches (m). */
+  lamps: { intensity: number; reach: number };
 }
 
 export const LOOKS: Record<LookName, LookRecipe> = {
@@ -126,13 +139,16 @@ export const LOOKS: Record<LookName, LookRecipe> = {
     },
     occlusion: 1.15,
     selfGlow: 0.08,
+    fill: { sky: ["#000000", 0], ground: ["#000000", 0] },
+    fire: { intensity: 6, falloff: 1.45, reach: 30 },
+    lamps: { intensity: 7, reach: 16 },
   },
   night: {
     key: {
       azimuth: 205,
       elevation: 42,
       colour: "#a9c0f2",
-      intensity: 1.05,
+      intensity: 0.85,
       softness: 3.2,
     },
     sky: {
@@ -177,6 +193,11 @@ export const LOOKS: Record<LookName, LookRecipe> = {
     },
     occlusion: 1,
     selfGlow: 0.38,
+    // A cool sky over everything, a little of the warm ground under it.
+    fill: { sky: ["#7088bd", 0.42], ground: ["#3a2a1c", 0.16] },
+    // The fire is the night's main light: warm on the front rows, still an edge on heads 60 ft back.
+    fire: { intensity: 40, falloff: 1.2, reach: 45 },
+    lamps: { intensity: 28, reach: 26 },
   },
 };
 

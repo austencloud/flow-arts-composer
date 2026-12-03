@@ -54,6 +54,19 @@ describe("which photographed surfaces a site needs", () => {
     expect(new Set(needed).size).toBe(needed.length);
     expect(needed).toContain("brick-brown");
   });
+
+  it("dresses raised stone in the stone photograph and a flat roof's deck in the slab's", () => {
+    const ledge = neededScans({ canopies: 0, streets: 0 }, around({ raised: [{ of: "top", heightFt: 3 }] }));
+    expect(ledge).toContain("stone");
+    expect(ledge).not.toContain("concrete");
+    const roofed = neededScans(
+      { canopies: 0, streets: 0 },
+      around({
+        buildings: [{ id: "shed", parts: [{ shape: "rect", at: [0, 0], w: 10, d: 10, wall: "brick-brown", roof: { type: "flat" } }] }],
+      }),
+    );
+    expect(roofed).toContain("concrete");
+  });
 });
 
 describe("the picture files", () => {

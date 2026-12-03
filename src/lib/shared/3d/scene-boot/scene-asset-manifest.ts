@@ -1,6 +1,5 @@
 import { BackgroundType } from "@austencloud/backgrounds";
 
-import { oceanFloraSceneUrl } from "../environments/scenes/ocean/authored/ocean-flora-url";
 import { CELESTIAL_SHELL_URL } from "../environments/worlds/celestial/celestial-shell-url";
 
 /**
@@ -17,12 +16,9 @@ import { CELESTIAL_SHELL_URL } from "../environments/worlds/celestial/celestial-
  *   `fish-species.ts` and fetched by FishBoids). It reports into no scene
  *   feature, so it streams in after the reveal — warming it would compete for
  *   bandwidth with the models the curtain is waiting on.
- * - `?flora=composed`, a dev-only comparison build of the reef.
  *
- * The ocean's flora scene is the one asset not written literally below. It is
- * the bulk of that scene's boot download and it blocks the curtain, but its URL
- * is environment-dependent, so `sceneAssetUrls` appends it from the owner that
- * the renderer reads too.
+ * The ocean no longer loads its old seabed or flora scene: since the 2026-12-02
+ * lift it is one small plaza model (`worlds/ocean/ocean-plaza-assets.ts`).
  *
  * `tests/unit/scene-boot/scene-asset-manifest-contract.test.ts` reads the scene
  * sources and fails when this list drifts from them in either direction.
@@ -38,22 +34,15 @@ export const SCENE_ASSET_MANIFEST: Readonly<
   // `cosmic-stage.glb` (5 MB) is not listed: only CosmicStage.svelte names
   // it, and nothing mounts that component (2026-11-14).
   [BackgroundType.COSMIC]: ["/models/cosmic/moon-outpost.glb"],
-  [BackgroundType.EMBER]: [
-    "/models/ember/ember-production-slice.glb",
-    "/models/camping/tree-log.glb",
-    "/models/camping/tree-log-small.glb",
-    "/models/camping/campfire-pit.glb",
-  ],
+  [BackgroundType.EMBER]: ["/models/ember/ember-basalt-shelf.glb"],
   [BackgroundType.FOREST]: [
     "/models/forest/forest-environment.glb",
-    "/models/forest/forest-near-frame.glb",
-    "/models/forest/forest-campsite.glb",
-    "/models/forest/forest-stage.glb",
+    "/models/forest/forest-clearing.glb",
   ],
-  [BackgroundType.OCEAN]: ["/models/ocean/ocean-environment.glb"],
+  [BackgroundType.OCEAN]: ["/models/ocean/ocean-plaza.glb"],
   [BackgroundType.PRIDE]: ["/models/rainbow/pride-lakeside.glb"],
   [BackgroundType.VOID]: [],
-  [BackgroundType.WINTER]: ["/models/winter/blue-hour-lodge.glb"],
+  [BackgroundType.WINTER]: ["/models/winter/blue-hour-pond.glb"],
 };
 
 /**
@@ -80,6 +69,5 @@ export const DECODER_RUNTIME_URLS: readonly string[] = [
 export function sceneAssetUrls(background: BackgroundType): readonly string[] {
   const listed = SCENE_ASSET_MANIFEST[background] ?? [];
   const textures = SCENE_TEXTURE_PREFETCH[background] ?? [];
-  if (background !== BackgroundType.OCEAN) return [...listed, ...textures];
-  return [...listed, ...textures, oceanFloraSceneUrl()];
+  return [...listed, ...textures];
 }

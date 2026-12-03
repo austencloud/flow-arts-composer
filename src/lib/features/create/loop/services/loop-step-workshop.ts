@@ -20,15 +20,15 @@ import {
   type StepLocations,
 } from "../domain/loop-families";
 import {
+  canCloseFrom,
   closesFromAnyEnd,
+  closingStartGroups,
   formAt,
   type LoopForm,
   type LoopRecipe,
+  type StartGroup,
 } from "../domain/loop-recipe";
 import { toLOOPType } from "../domain/loop-type";
-
-/** Where a person's hands start, in the words the picker uses. */
-export type StartGroup = "apart" | "together" | "adjacent";
 
 /** One step a person could add next. */
 export interface LoopOption {
@@ -114,6 +114,16 @@ export class LoopStepWorkshop {
   /** True when any next step would let these steps become this LOOP. */
   closesFromAnyEnd(sequence: SequenceData, chosen: LoopRecipe): boolean {
     return closesFromAnyEnd(chosen, startOf(sequence));
+  }
+
+  /** False when no steps at all from this start can become this LOOP. */
+  canClose(sequence: SequenceData, chosen: LoopRecipe): boolean {
+    return canCloseFrom(chosen, startOf(sequence));
+  }
+
+  /** The start groups, on this start's grid, this LOOP can close from. */
+  closingStartGroups(sequence: SequenceData, chosen: LoopRecipe): StartGroup[] {
+    return closingStartGroups(chosen, startOf(sequence));
   }
 
   /** True when adding this step would let these steps become this LOOP. */

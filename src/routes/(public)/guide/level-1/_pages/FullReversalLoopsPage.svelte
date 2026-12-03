@@ -193,9 +193,11 @@
       startLetter: Letter.BETA,
       startLeft: SO_,
       startRight: SO_,
-      startX: 5.6,
-      rowX: 93,
-      cell: 87.4,
+      // Seven cells across must stay inside the 612pt sheet (87.4 ran 7px off
+      // the right edge); 85.6pt is still 114px a pictograph.
+      startX: 9,
+      rowX: 94.6,
+      cell: 85.6,
       rowYs: [591.2, 688.5],
       perRow: 6,
       steps: [

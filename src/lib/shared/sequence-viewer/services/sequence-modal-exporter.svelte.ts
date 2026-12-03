@@ -25,6 +25,14 @@ import {
 import { settingsService } from "#lib/shared/settings/state/settings-state.svelte.js";
 import type { CameraKeyframeBuffer } from "#lib/shared/video-export/domain/camera-keyframe.js";
 import { reportImageExportDelivery } from "./image-export-delivery";
+import { holdAutomaticReloads } from "#lib/shared/offline/services/reload-hold.js";
+
+/**
+ * Longest a finished video holds the app's own reloads while it waits for the
+ * person. Dismissing it or leaving the viewer ends the hold sooner; this only
+ * bounds a hold nothing ended.
+ */
+const FILE_HOLD_MAX_MS = 30 * 60_000;
 
 export interface VideoExportEffectOverrides {
   fire?: boolean;
@@ -189,6 +197,25 @@ export class SequenceModalExporter {
   private _videoExportOrchestrator: IVideoExportOrchestrator | null = null;
   private _sequenceRenderer: SequenceRenderer | null = null;
   private _activeExporter: Offline3DExporter | null = null;
+  /**
+   * Open from the start of a video export until its file is dismissed or the
+   * viewer goes away. A reload the app starts in that time (stale chunk,
+   * service-worker update) is offered afterwards instead of running, so it can
+   * neither cut the render short nor throw the finished file away before it
+   * is saved. Released at once when the export ends without a file.
+   */
+  private _releaseFileHold: (() => void) | null = null;
+
+  private holdForFile(): void {
+    this._releaseFileHold?.();
+    this._releaseFileHold = holdAutomaticReloads({ maxMs: FILE_HOLD_MAX_MS });
+  }
+
+  private releaseFileHold(): void {
+    const release = this._releaseFileHold;
+    this._releaseFileHold = null;
+    release?.();
+  }
 
   private async resolveVideoExportOrchestrator(): Promise<IVideoExportOrchestrator> {
     // Registration happens in deferred-registrations.ts via idle callback, so
@@ -227,6 +254,7 @@ export class SequenceModalExporter {
     this._error = null;
     this._progress = { progress: 0, stage: "capturing" };
     this.revokePreviewUrl();
+    this.holdForFile();
 
     const exportStartTime = performance.now();
     let capturedFrameCount = 0;
@@ -318,6 +346,7 @@ export class SequenceModalExporter {
       }
     } finally {
       if (exportVersion !== this._exportVersion) return;
+      if (!this._previewBlobUrl) this.releaseFileHold();
       this._isExporting = false;
       this._progress = null;
     }
@@ -331,9 +360,8 @@ export class SequenceModalExporter {
     const exportVersion = ++this._exportVersion;
     // The 3D exporter brings three.js and the video encoder; the viewer only
     // needs them once someone actually exports a 3D film.
-    const { getOffline3DExporter } = await import(
-      "#lib/shared/3d/get-offline-3d-exporter.js"
-    );
+    const { getOffline3DExporter } =
+      await import("#lib/shared/3d/get-offline-3d-exporter.js");
     if (exportVersion !== this._exportVersion) return;
     const exporter = getOffline3DExporter() as Offline3DExporter;
     if (!exporter) {
@@ -346,6 +374,7 @@ export class SequenceModalExporter {
     this._error = null;
     this._progress = { progress: 0, stage: "capturing" };
     this.revokePreviewUrl();
+    this.holdForFile();
 
     try {
       const blob = await exporter.exportOffline(
@@ -391,6 +420,7 @@ export class SequenceModalExporter {
       }
     } finally {
       if (exportVersion !== this._exportVersion) return;
+      if (!this._previewBlobUrl) this.releaseFileHold();
       this._activeExporter = null;
       this._isExporting = false;
       this._progress = null;
@@ -520,6 +550,8 @@ export class SequenceModalExporter {
     this._activeExporter = null;
     this._isExporting = false;
     this._progress = null;
+    // A canceled export's finally returns early, so its hold ends here.
+    if (!this._previewBlobUrl) this.releaseFileHold();
   }
 
   dismissPreview(): void {
@@ -537,6 +569,7 @@ export class SequenceModalExporter {
   }
 
   private revokePreviewUrl(): void {
+    this.releaseFileHold();
     if (this._previewBlobUrl) {
       URL.revokeObjectURL(this._previewBlobUrl);
       this._previewBlobUrl = null;

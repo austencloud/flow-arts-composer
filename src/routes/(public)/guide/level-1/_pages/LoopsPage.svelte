@@ -394,7 +394,7 @@
   /* Side section heads reuse the calligraphic face at a sub-title size,
      anchored at the proof's own x instead of centred. */
   .side-head {
-    font-size: 42px;
+    font-size: calc(42px * var(--guide-script-scale, 1));
     text-align: left;
   }
 

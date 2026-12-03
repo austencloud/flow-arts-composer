@@ -485,6 +485,7 @@
       >
         <PictographContainer
           pictographData={RESOLVED_BOX[key]![1]}
+          stepNumberOverride={false}
           gridMode={GridMode.DIAMOND}
           leftPropTypeOverride={PropType.STAFF}
           rightPropTypeOverride={PropType.STAFF}

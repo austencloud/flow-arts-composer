@@ -6,195 +6,289 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   ShaderMaterial,
+  Vector3,
+  type DirectionalLight,
+  type Object3D,
 } from "three";
 
-import { createDefaultCelestialConfig } from "#lib/shared/3d/environments/domain/models/scene-configs.js";
-import { CLOUDBREAK_LAYOUT } from "#lib/shared/3d/environments/scenes/celestial/cloudbreak-layout.js";
 import {
   CELESTIAL_AUTHORED_RESOURCE_URLS,
   createCelestialEnvironmentWorld,
   type CelestialEnvironmentAssets,
 } from "#lib/shared/3d/environments/worlds/celestial/celestial-environment-world.js";
-import { CELESTIAL_AUTHORED_RESOURCE_COUNT } from "#lib/shared/3d/environments/worlds/celestial/celestial-cloudbreak-world.js";
+import {
+  CELESTIAL_SUN_DIRECTION,
+  CLOUD_DECK_Y,
+  TERRACE_FLOOR_TOP,
+  terraceRadius,
+} from "#lib/shared/3d/environments/worlds/celestial/celestial-terrace-layout.js";
 
+function mesh(name: string, materialName: string): Mesh {
+  const material = new MeshStandardMaterial();
+  material.name = materialName;
+  const node = new Mesh(new BoxGeometry(1, 1, 1), material);
+  node.name = name;
+  return node;
+}
+
+/** A stand-in for sky-terrace.glb with the names the world looks for. */
 function assets(): CelestialEnvironmentAssets {
   const shell = new Group();
-  const ground = new Mesh(
-    new BoxGeometry(40, 0.2, 50),
-    new MeshStandardMaterial()
-  );
-  ground.userData.sunwardRole = "ground";
-  const court = new Mesh(
-    new BoxGeometry(12.16, 0.045, 12.16),
-    new MeshStandardMaterial()
-  );
-  court.name = "authored-court";
-  court.userData.sunwardRole = "court";
-  court.position.set(0, 0.2025, -1);
-  shell.add(ground, court);
+  const palace = new Group();
+  palace.name = "CT_Palace";
+  palace.add(mesh("CT_PalaceWalls", "CT_Stone"), mesh("CT_PalaceLamp", "CT_Lamp"));
+  palace.position.set(-9, -0.6, -36);
+  const compass = mesh("CT_Compass", "CT_Brass");
+  const balustrade = new Group();
+  balustrade.name = "CT_TemplateBalustrade";
+  balustrade.add(mesh("CT_BalustradeStone", "CT_Marble"));
+  const parapet = new Group();
+  parapet.name = "CT_TemplateParapet";
+  parapet.add(mesh("CT_ParapetStone", "CT_Marble"));
+  const brazier = new Group();
+  brazier.name = "CT_TemplateBrazier";
+  brazier.add(mesh("CT_BrazierBowl", "CT_Brass"));
+  const bastion = new Group();
+  bastion.name = "CT_TemplateBastion";
+  bastion.add(mesh("CT_BastionStone", "CT_Stone"));
+  const armillary = new Group();
+  armillary.name = "CT_TemplateArmillary";
+  const rotor = new Group();
+  rotor.name = "CT_ArmillaryRotor";
+  rotor.add(mesh("CT_ArmillaryRings", "CT_Brass"));
+  armillary.add(mesh("CT_ArmillaryStand", "CT_Brass"), rotor);
+  const lamp = new Group();
+  lamp.name = "CT_LampMount_0";
+  const pennant = new Group();
+  pennant.name = "CT_PennantMount_0";
+  shell.add(palace, compass, balustrade, parapet, brazier, bastion, armillary, lamp, pennant);
   return { shell };
 }
 
-describe("Celestial renderer-neutral world", () => {
-  it("loads the citadel without a photographic cloud dependency", () => {
-    expect(CELESTIAL_AUTHORED_RESOURCE_COUNT).toBe(1);
+function worldPosition(object: Object3D): Vector3 {
+  object.updateWorldMatrix(true, false);
+  return new Vector3().setFromMatrixPosition(object.matrixWorld);
+}
+
+function visibleNamed(root: Object3D, prefix: string): Object3D[] {
+  const found: Object3D[] = [];
+  root.traverse((node) => {
+    if (node.name.startsWith(prefix) && node.visible) found.push(node);
+  });
+  return found;
+}
+
+function shadowCasters(root: Object3D): number {
+  let count = 0;
+  root.traverse((node) => {
+    const light = node as DirectionalLight;
+    if (light.isLight && light.castShadow) count += 1;
+  });
+  return count;
+}
+
+describe("Celestial sky terrace world", () => {
+  it("loads the one terrace model and nothing from the old citadel", () => {
     expect(CELESTIAL_AUTHORED_RESOURCE_URLS).toEqual([
-      expect.stringContaining("sky-citadel.glb"),
+      expect.stringContaining("/models/celestial/sky-terrace.glb"),
     ]);
+    expect(CELESTIAL_AUTHORED_RESOURCE_URLS.join()).not.toContain("sky-citadel");
   });
 
-  it("builds the complete production graph, stage, lighting, and globals", () => {
+  it("drives the light, sky, clouds and shadow from one sun vector", () => {
     const world = createCelestialEnvironmentWorld(
-      {
-        groundY: -1.5,
-        worldYOffset: 1.275,
-        stageRadius: 3,
-        stageRadiusGrowth: 0,
-      },
+      { groundY: -1.5, worldYOffset: 1.275 },
       assets()
     );
-    const names: string[] = [];
-    world.root.traverse((object) => names.push(object.name));
+    const sun = world.root.getObjectByName("celestial-sun-light") as DirectionalLight;
+    const toSun = sun.position.clone().sub(sun.target.position).normalize();
+    expect(toSun.distanceTo(CELESTIAL_SUN_DIRECTION)).toBeLessThan(1e-6);
+    expect(world.sunDirection).toBe(CELESTIAL_SUN_DIRECTION);
+    // Low and on the far side, so the long shadow runs toward the camera.
+    const elevation = Math.asin(CELESTIAL_SUN_DIRECTION.y) * (180 / Math.PI);
+    expect(elevation).toBeGreaterThanOrEqual(8);
+    expect(elevation).toBeLessThanOrEqual(12);
+    expect(CELESTIAL_SUN_DIRECTION.z).toBeLessThan(0);
 
-    expect(names).toContain("celestial-sky-gradient");
-    expect(names).toContain("celestial-volume-clouds");
-    expect(names).toContain("celestial-sun");
-    expect(names).toContain("celestial-cloudbreak-world");
-    expect(names).toContain("celestial-authored-citadel");
+    const sky = world.root.getObjectByName("celestial-sky") as Mesh;
+    const clouds = world.root.getObjectByName("celestial-cloud-sea") as Mesh;
+    const skySun = (sky.material as ShaderMaterial).uniforms.uSunDir!;
+    const cloudSun = (clouds.material as ShaderMaterial).uniforms.uSunDir!;
+    // One shared uniform, not copies that could drift apart.
+    expect(skySun).toBe(cloudSun);
+    expect(skySun.value.distanceTo(CELESTIAL_SUN_DIRECTION)).toBeLessThan(1e-6);
+
+    expect(sun.castShadow).toBe(true);
+    expect(shadowCasters(world.root)).toBe(1);
+    world.dispose();
+  });
+
+  it("turns shadows and the floor reflection off on the low tier", () => {
+    const world = createCelestialEnvironmentWorld(
+      { groundY: -1.5, contentTier: "low", shadows: false },
+      assets()
+    );
+    expect(shadowCasters(world.root)).toBe(0);
+    expect(world.root.getObjectByName("celestial-terrace-reflection")).toBeUndefined();
+    world.dispose();
+  });
+
+  it("moves every grounded part with setGroundY", () => {
+    const world = createCelestialEnvironmentWorld(
+      { groundY: -1.5, worldYOffset: 0.25, stageRadius: 3 },
+      assets()
+    );
+    const parts = [
+      "celestial-terrace-floor",
+      "celestial-terrace-drum",
+      "CT_Palace",
+      "CT_Compass",
+      "celestial-armillary",
+      "celestial-armillary-bastion",
+      "celestial-cloud-sea",
+      "celestial-brazier-flames",
+      "celestial-brazier-fill-0",
+      "celestial-sun-light",
+    ];
+    const before = parts.map((name) => {
+      const part = world.root.getObjectByName(name);
+      expect(part, name).toBeDefined();
+      return worldPosition(part!).y;
+    });
+    const rails = [
+      ...visibleNamed(world.root, "celestial-Balustrade"),
+      ...visibleNamed(world.root, "celestial-Parapet"),
+    ];
+    expect(rails.length).toBeGreaterThanOrEqual(4);
+    const railBefore = worldPosition(rails[0]!).y;
+
+    world.setGroundY(-2.25);
+    parts.forEach((name, index) => {
+      expect(worldPosition(world.root.getObjectByName(name)!).y, name).toBeCloseTo(
+        before[index]! - 0.75,
+        6
+      );
+    });
+    expect(worldPosition(rails[0]!).y).toBeCloseTo(railBefore - 0.75, 6);
+    // The floor top meets the feet plane's frame.
     expect(
-      names.filter((name) => name === "cloudbreak-waterfall")
-    ).toHaveLength(1);
-    expect(names).toContain("celestial-lighting");
-    expect(names).toContain("celestial-sun-light");
-    expect(names).toContain("celestial-cold-fill");
-    expect(world.fog.color.getHexString()).toBe("b7c9d7");
-    expect(world.fog.density).toBe(0.002);
-    expect(world.background.getHexString()).toBe("6797cf");
-    expect(world.reflector.name).toBe("cloudbreak-reflective-lagoon");
-    expect(world.reflector.position.y).toBeCloseTo(-0.05, 6);
-    expect(world.reflector.rotation.x).toBeCloseTo(-Math.PI / 2, 6);
-
+      worldPosition(world.root.getObjectByName("celestial-terrace-floor")!).y
+    ).toBeCloseTo(-2.25 + 0.25 + TERRACE_FLOOR_TOP, 6);
+    expect(
+      worldPosition(world.root.getObjectByName("celestial-cloud-sea")!).y
+    ).toBeCloseTo(-2.25 + 0.25 + CLOUD_DECK_Y, 6);
+    const clouds = world.root.getObjectByName("celestial-cloud-sea") as Mesh;
+    expect(
+      (clouds.material as ShaderMaterial).uniforms.uWorldBase!.value
+    ).toBeCloseTo(-2, 6);
     world.dispose();
   });
 
-  it("expands only the authored court while retaining its height and center", () => {
-    const bundle = assets();
+  it("grows the terrace and moves its rim pieces out with the stage", () => {
     const world = createCelestialEnvironmentWorld(
-      { groundY: 0, stageRadius: 7, stageRadiusGrowth: 3.5 },
-      bundle
-    );
-    const court = world.root.getObjectByName("authored-court")!;
-    expect(court.scale.x).toBeCloseTo(9.58 / 6.08);
-    expect(court.scale.z).toBeCloseTo(9.58 / 6.08);
-    expect(court.scale.y).toBe(1);
-    expect(court.position.toArray()).toEqual([0, 0.2025, -1]);
-    expect(bundle.shell.children[1]!.scale.toArray()).toEqual([1, 1, 1]);
-    world.setStageBounds(3, 0);
-    expect(court.scale.toArray()).toEqual([1, 1, 1]);
-    world.setStageBounds(7, 3.5);
-    expect(court.scale.x).toBeCloseTo(9.58 / 6.08);
-    world.dispose();
-  });
-
-  it("keeps volumetric clouds in world space while the distant sky follows the camera", () => {
-    const world = createCelestialEnvironmentWorld(
-      { groundY: -1.5, motionScale: 1 },
+      { groundY: 0, stageRadius: 3 },
       assets()
     );
+    const smallRim = world.terraceRadius;
+    expect(smallRim).toBeCloseTo(terraceRadius(3), 6);
+    const smallRails = visibleNamed(world.root, "celestial-Balustrade").length;
+    const smallParapets = visibleNamed(world.root, "celestial-Parapet").length;
+    // The back of the terrace drops to a knee-high parapet.
+    expect(smallParapets).toBeGreaterThan(0);
+    for (const parapet of visibleNamed(world.root, "celestial-Parapet")) {
+      expect(worldPosition(parapet).z).toBeLessThan(0);
+    }
+    const armillaryBefore = worldPosition(world.root.getObjectByName("celestial-armillary")!);
+
+    world.setStageBounds(12, 0);
+    const bigRim = world.terraceRadius;
+    expect(bigRim).toBeCloseTo(terraceRadius(12), 6);
+    // More runs, never stretched ones.
+    const rails = visibleNamed(world.root, "celestial-Balustrade");
+    expect(rails.length).toBeGreaterThan(smallRails);
+    for (const rail of rails) expect(rail.scale.toArray()).toEqual([1, 1, 1]);
+    const armillary = worldPosition(world.root.getObjectByName("celestial-armillary")!);
+    expect(
+      Math.hypot(armillary.x, armillary.z) -
+        Math.hypot(armillaryBefore.x, armillaryBefore.z)
+    ).toBeCloseTo(bigRim - smallRim, 6);
+    const braziers = visibleNamed(world.root, "celestial-Brazier");
+    expect(braziers.length).toBeGreaterThan(3);
+    for (const brazier of braziers) {
+      const at = worldPosition(brazier);
+      expect(Math.hypot(at.x, at.z)).toBeCloseTo(bigRim - 0.25, 6);
+    }
+    // The palace stays where it was built.
+    expect(worldPosition(world.root.getObjectByName("CT_Palace")!).z).toBeCloseTo(-36, 6);
+
+    world.setStageBounds(3, 0);
+    expect(world.terraceRadius).toBeCloseTo(smallRim, 6);
+    expect(visibleNamed(world.root, "celestial-Balustrade")).toHaveLength(smallRails);
+    expect(visibleNamed(world.root, "celestial-Parapet")).toHaveLength(smallParapets);
+    world.dispose();
+  });
+
+  it("keeps the sky on the camera and freezes motion when asked", () => {
     const camera = new PerspectiveCamera();
     camera.position.set(3, 7, 11);
-    const sky = world.root.getObjectByName("celestial-sky-gradient")!;
-    const clouds = world.root.getObjectByName(
-      "celestial-volume-clouds"
-    ) as Mesh;
-    const cloudPosition = clouds.position.clone();
-    const cloudMaterial = clouds.material as ShaderMaterial;
-    const sun = world.root.getObjectByName("celestial-sun")!;
-    const halo = world.root.getObjectByName("celestial-sun-halo") as Mesh;
-    const beforeOpacity = (halo as unknown as { material: { opacity: number } })
-      .material.opacity;
+    const cloudTime = (world: ReturnType<typeof createCelestialEnvironmentWorld>) =>
+      (
+        (world.root.getObjectByName("celestial-cloud-sea") as Mesh)
+          .material as ShaderMaterial
+      ).uniforms.uTime!.value as number;
 
-    world.update(0.25, 0.25, camera);
-    expect(sky.position.toArray()).toEqual([3, 7, 11]);
-    expect(clouds.position.equals(cloudPosition)).toBe(true);
-    expect(cloudMaterial.uniforms.uTime!.value).toBeCloseTo(0.25);
-    camera.position.set(50, 20, -30);
-    world.update(0.25, 0.5, camera);
-    expect(clouds.position.equals(cloudPosition)).toBe(true);
-    expect(cloudMaterial.uniforms.uTime!.value).toBeCloseTo(0.5);
-    expect(sun.children[0]!.position.distanceTo(camera.position)).toBeCloseTo(
-      145,
-      5
+    const moving = createCelestialEnvironmentWorld(
+      { groundY: 0, motionScale: 1 },
+      assets()
     );
-    world.pulse();
-    world.update(0.01, 0.26, camera);
-    const afterOpacity = (halo as unknown as { material: { opacity: number } })
-      .material.opacity;
-    expect(afterOpacity).toBeGreaterThan(beforeOpacity);
-    world.dispose();
-  });
+    moving.update(0.5, 0.5, camera);
+    expect(moving.root.getObjectByName("celestial-sky")!.position.toArray()).toEqual([3, 7, 11]);
+    expect(cloudTime(moving)).toBeCloseTo(0.5);
+    moving.dispose();
 
-  it("freezes clouds, lagoon, and waterfalls when reduced motion is requested", () => {
-    const world = createCelestialEnvironmentWorld(
+    const still = createCelestialEnvironmentWorld(
       { groundY: 0, motionScale: 0 },
       assets()
     );
-    const water = world.reflector.material as import("three").ShaderMaterial;
-    world.update(1, 1, new PerspectiveCamera());
-    expect(water.uniforms.uTime!.value).toBe(0);
-    const clouds = world.root.getObjectByName(
-      "celestial-volume-clouds"
-    ) as Mesh;
-    expect((clouds.material as ShaderMaterial).uniforms.uTime!.value).toBe(0);
-    const fall = world.root.getObjectByName("cloudbreak-waterfall")!
-      .children[0] as Mesh;
-    expect(
-      (fall.material as import("three").ShaderMaterial).uniforms.uTime!.value
-    ).toBe(0);
-    world.dispose();
+    const rotor = still.root.getObjectByName("CT_ArmillaryRotor")!;
+    const turn = rotor.rotation.y;
+    still.update(1, 1, camera);
+    still.update(1, 2, camera);
+    expect(cloudTime(still)).toBe(0);
+    expect(rotor.rotation.y).toBe(turn);
+    still.dispose();
   });
 
-  it("updates performer grounding, retained visibility, and disposes once", () => {
+  it("hides with setActive and frees what it made, once", () => {
     const bundle = assets();
-    const world = createCelestialEnvironmentWorld(
-      { groundY: -1.5, worldYOffset: 0.25 },
-      bundle
-    );
-    const clouds = world.root.getObjectByName(
-      "celestial-volume-clouds"
-    ) as Mesh;
-    const noise = (clouds.material as ShaderMaterial).uniforms.uNoise!.value;
-    const cloudTextureDispose = vi.spyOn(noise, "dispose");
-    world.setGroundY(-2);
-    expect(
-      world.root.getObjectByName("celestial-cloudbreak-world")!.position.y
-    ).toBe(-1.75);
-    expect(world.reflector.position.y).toBeCloseTo(
-      -2 + 0.25 + CLOUDBREAK_LAYOUT.lagoon.surfaceY + 0.035,
-      6
-    );
+    const walls = bundle.shell.getObjectByName("CT_PalaceWalls") as Mesh;
+    const authoredMaterial = walls.material as MeshStandardMaterial;
+    const authoredGeometry = vi.spyOn(walls.geometry, "dispose");
+    const authoredMaterialDispose = vi.spyOn(authoredMaterial, "dispose");
+    const world = createCelestialEnvironmentWorld({ groundY: 0 }, bundle);
+    // The authored stone was swapped for the world's own shaded stone.
+    expect(walls.material).not.toBe(authoredMaterial);
+    const shadedDispose = vi.spyOn(walls.material as MeshStandardMaterial, "dispose");
+    const sky = world.root.getObjectByName("celestial-sky") as Mesh;
+    const skyGeometry = vi.spyOn(sky.geometry, "dispose");
+    const clouds = world.root.getObjectByName("celestial-cloud-sea") as Mesh;
+    const cloudMaterial = vi.spyOn(clouds.material as ShaderMaterial, "dispose");
+    const floor = world.root.getObjectByName("celestial-terrace-floor") as Mesh;
+    const floorGeometry = vi.spyOn(floor.geometry, "dispose");
+
     world.setActive(false);
     expect(world.root.visible).toBe(false);
-    expect(world.reflector.visible).toBe(false);
     world.setActive(true);
     expect(world.root.visible).toBe(true);
-    expect(world.reflector.visible).toBe(true);
 
     world.dispose();
     world.dispose();
-    expect(cloudTextureDispose).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps disabled optional atmosphere out of the default graph", () => {
-    const config = createDefaultCelestialConfig();
-    const world = createCelestialEnvironmentWorld(
-      { config, groundY: -1.5 },
-      assets()
-    );
-    expect(
-      world.root.getObjectByName("celestial-cloud-sky-dome")
-    ).toBeDefined();
-    expect(world.root.getObjectByName("celestial-god-rays")).toBeUndefined();
-    world.dispose();
+    expect(authoredGeometry).toHaveBeenCalledTimes(1);
+    expect(authoredMaterialDispose).toHaveBeenCalledTimes(1);
+    expect(shadedDispose).toHaveBeenCalled();
+    expect(skyGeometry).toHaveBeenCalledTimes(1);
+    expect(cloudMaterial).toHaveBeenCalledTimes(1);
+    expect(floorGeometry).toHaveBeenCalled();
+    expect(world.root.children).toHaveLength(0);
   });
 });

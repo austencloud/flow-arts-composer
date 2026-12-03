@@ -69,6 +69,24 @@ describe("fitTimelineRows", () => {
     expect(fit).toBeNull();
   });
 
+  it("fits a made LOOP down to the touch floor when its host asks for it", () => {
+    // 12 steps in 3-step repeats on a 360px phone, a 260px grid host.
+    const host = {
+      ...FOLD,
+      sizingWidth: 360 - 32,
+      containerHeight: 260,
+      isNarrow: true,
+      steps: steps(12),
+      beatsPerRow: 3,
+      partLength: 3,
+    };
+    expect(fitTimelineRows(host)).toBeNull();
+    const fit = fitTimelineRows({ ...host, minUnit: TIMELINE_TOUCH_FLOOR });
+    expect(fit?.rows).toHaveLength(4);
+    expect(fit!.unitSize).toBeGreaterThanOrEqual(TIMELINE_TOUCH_FLOOR);
+    expect(4 * fit!.unitSize + 3 + 8 + 32).toBeLessThanOrEqual(260);
+  });
+
   describe("shrinkToFit, the save view's card on a 375px phone", () => {
     // The band left above the save form once the room under it has shrunk.
     const PHONE_SAVE_CARD = {

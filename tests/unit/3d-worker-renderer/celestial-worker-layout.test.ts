@@ -33,7 +33,7 @@ describe("Celestial worker layout", () => {
     })) as unknown as WorkerWorldContext["performers"];
     const world = await createCelestialPrototypeWorld({
       camera: new PerspectiveCamera(),
-      renderer: {} as WebGLRenderer,
+      renderer: { shadowMap: { enabled: true } } as WebGLRenderer,
       performers: performers.slice(0, 1),
       requestId: 1,
       reducedMotion: true,
@@ -44,6 +44,8 @@ describe("Celestial worker layout", () => {
         worldYOffset: getStageCoordinateFrame(BackgroundType.CELESTIAL, true)
           .environmentYOffset,
         motionScale: 0,
+        contentTier: "standard",
+        shadows: true,
       })
     );
     world.setPerformers!(performers);
@@ -53,6 +55,30 @@ describe("Celestial worker layout", () => {
       3.5
     );
     expect(mocks.setStageBounds.mock.lastCall![0]).toBeGreaterThan(7);
+    world.dispose();
+  });
+
+  it("drops shadows and reflections when the worker runs the low tier", async () => {
+    mocks.load.mockResolvedValue({
+      fog: null,
+      background: null,
+      setGroundY: mocks.setGroundY,
+      setStageBounds: mocks.setStageBounds,
+      dispose: vi.fn(),
+    });
+    const world = await createCelestialPrototypeWorld({
+      camera: new PerspectiveCamera(),
+      renderer: { shadowMap: { enabled: false } } as WebGLRenderer,
+      performers: [
+        { groundY: -1.5, position: [0, 0, 0] },
+      ] as unknown as WorkerWorldContext["performers"],
+      requestId: 2,
+      reducedMotion: false,
+      reportProgress: vi.fn(),
+    });
+    expect(mocks.load).toHaveBeenLastCalledWith(
+      expect.objectContaining({ contentTier: "low", shadows: false, motionScale: 1 })
+    );
     world.dispose();
   });
 });

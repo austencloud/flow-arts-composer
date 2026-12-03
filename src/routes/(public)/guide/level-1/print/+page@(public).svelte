@@ -19,6 +19,7 @@
   import GuidePage from "../_components/GuidePage.svelte";
   import GuideDocument from "../_components/GuideDocument.svelte";
   import GuideDevBar from "../_components/GuideDevBar.svelte";
+  import { pageNumberPrefs } from "../_data/page-number-prefs.svelte";
   import CoordsPanel from "../_components/CoordsPanel.svelte";
   import type { GuidePageMeta } from "../_data/guide-manifest";
   import { BUILT } from "../_data/built-pages";
@@ -51,11 +52,13 @@
 <!-- Each page = one stacked GuidePage sheet. Page content + order come from the
      shared GuideDocument so /print and /book never drift. -->
 {#snippet printPage({ title, pageNumber, fullBleed, label, content }: GuidePageMeta)}
-  <GuidePage {title} {pageNumber} {fullBleed} {label}>{@render content()}</GuidePage>
+  <GuidePage {title} {pageNumber} {fullBleed} {label} numbered={pageNumberPrefs.print}
+    >{@render content()}</GuidePage
+  >
 {/snippet}
 
 <div class="guide-content guide-print-mode print-doc" class:editing={guideEdit.on}>
-  <GuideDocument {coverTheme} built={BUILT} page={printPage} />
+  <GuideDocument {coverTheme} built={BUILT} page={printPage} printExtras />
 </div>
 
 <GuideDevBar bind:coverTheme />

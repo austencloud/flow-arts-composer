@@ -19,6 +19,7 @@
   import { JAM_HUMAN_AVATARS } from "../flow-fest-jam/flow-fest-jam-people";
   import { coarseShape } from "./look/site-walk-coarse-shape";
   import type { GuestFigure } from "./site-walk-plan";
+  import { guestFacings, idleFor } from "./site-walk-guest-poses";
 
   interface Props {
     figures: readonly GuestFigure[];
@@ -37,7 +38,8 @@
 
   function loadKinds(): Promise<unknown> {
     kindsReady ??= Promise.allSettled(
-      JAM_HUMAN_AVATARS.map((id) => crowd.addKind(`standing:${id}`, getAvatarModelPath(id), "standing", undefined, DRIVERS)),
+      // Each character plays one of three standing idles, so neighbours, who wear different characters, move differently.
+      JAM_HUMAN_AVATARS.map((id, k) => crowd.addKind(`standing:${id}`, getAvatarModelPath(id), "standing", undefined, DRIVERS, undefined, idleFor(k))),
     );
     return kindsReady;
   }
@@ -77,6 +79,7 @@
   async function apply(list: readonly GuestFigure[]): Promise<void> {
     const mine = ++version;
     if (list.length > 0) await loadKinds();
+    const facings = guestFacings(list);
     for (let i = 0; i < list.length; i++) {
       if (disposed || mine !== version) return;
       const figure = list[i]!;
@@ -93,7 +96,7 @@
           // On the floor where it stands: a platform's top, or the lawn.
           y: (figure.y ?? 0) - measure.minY * scale,
           z: figure.z,
-          rotationY: figure.yaw + jitter * 0.14,
+          rotationY: facings[i]! + jitter * 0.14,
           lean: jitter * 0.035,
           scale,
           tint: ((i * 53) % 100) / 100,

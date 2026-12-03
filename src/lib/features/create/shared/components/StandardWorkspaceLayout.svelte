@@ -58,7 +58,7 @@
     USUAL_WORKSPACE_SHARE,
     workspaceFloorHeight,
   } from "../services/workspace-split";
-  import { sequenceActionsFit } from "./sequence-actions/sequence-actions-fit.svelte";
+  import { toolPanelFit } from "./sequence-actions/sequence-actions-fit.svelte";
   import { hasOpenModalLayer } from "#lib/shared/keyboard/domain/shortcut-target-resolution.js";
   import { pictographDrawState } from "#lib/shared/pictograph/shared/utils/pictograph-draw-state.js";
   import SavePreviewSwitch from "./SavePreviewSwitch.svelte";
@@ -441,12 +441,13 @@
           : 0,
     });
   });
-  // While Sequence Actions shows its root actions over the tool panel, the
-  // panel shrinks to the height those actions fill and the step grid takes
-  // the rest (sequence-actions-fit). It never grows the panel.
+  // While Sequence Actions shows its root actions over the tool panel, or a
+  // made LOOP's panel shows on a phone, the panel shrinks to the height that
+  // content fills and the step grid takes the rest (sequence-actions-fit).
+  // It never grows the panel.
   const stackedSizes = $derived.by((): [number, number] | null => {
     const usual = usualStackedSizes;
-    const fit = sequenceActionsFit.toolPanelHeight;
+    const fit = toolPanelFit.toolPanelHeight;
     if (!usual || fit <= 0 || fit >= usual[1]) return usual;
     return [layoutHeight - fit, fit];
   });

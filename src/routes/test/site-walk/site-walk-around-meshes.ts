@@ -27,9 +27,12 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { SURROUND_SIZES, type PatchSurface, type SiteSurroundings, type WallKind } from "./site-walk-around";
 import {
   AROUND_TILE,
+  cutStoneTexture,
+  fasciaTexture,
   grassTexture,
   mulchTexture,
   poolTexture,
+  roofDeckTexture,
   shingleTexture,
   slabTexture,
   walkTexture,
@@ -44,6 +47,7 @@ import { floorAlong, siteFloor, type SiteFloor } from "./site-walk-floor";
 import { drape, liftOnto, risenBounds } from "./site-walk-raised";
 import { asphaltMaps, paverMaps, TILE } from "./site-walk-textures";
 import { bareTreeGeometry, evergreenGeometry } from "./site-walk-trees";
+import { LOOKS } from "./look/site-walk-look";
 
 export type AroundLight = "day" | "dusk" | "night";
 
@@ -138,11 +142,14 @@ export function buildAroundMeshes(around: SiteSurroundings, world: SiteWalkWorld
     glow: 0.22,
     flat: true,
   });
+  // A kerb stands proud of the road only; the verge behind it is drawn at the
+  // road's level, so a kerb that threw shadows laid a long dark band along the
+  // grass on the lot's side whenever the sun was low across the street (Dusk).
   const kerb = slot("#a3a8b0", {
     roughness: 0.85,
     emissive: "#a3adbd",
     glow: 0.14,
-    cast: true,
+    cast: false,
   });
   const walk = slot("#ffffff", {
     map: walkTexture(),
@@ -300,16 +307,22 @@ export function buildAroundMeshes(around: SiteSurroundings, world: SiteWalkWorld
     glowMap: true,
     cast: true,
   });
-  const roofTop = slot("#6a6a66", {
+  // A flat roof's gravel deck, and the painted metal board round its edge with its drip lip and seams.
+  const roofTop = slot("#a4a29c", {
+    map: roofDeckTexture(),
     roughness: 0.95,
-    emissive: "#6a6a66",
+    emissive: "#a4a29c",
     glow: 0.12,
+    glowMap: true,
     cast: true,
   });
-  const fascia = slot("#2e2a28", {
-    roughness: 0.8,
-    emissive: "#2e2a28",
+  const fascia = slot("#5a524c", {
+    map: fasciaTexture(),
+    roughness: 0.55,
+    metalness: 0.25,
+    emissive: "#5a524c",
     glow: 0.25,
+    glowMap: true,
     cast: true,
   });
   const glassDark = slot("#27313c", {
@@ -349,8 +362,24 @@ export function buildAroundMeshes(around: SiteSurroundings, world: SiteWalkWorld
     emissive: "#b8995a",
     glow: 0.25,
   });
+  // A stone wall's base course is the same cut stone as a raised block's caps and treads.
+  const dressed = slot("#ffffff", {
+    map: cutStoneTexture(),
+    emissive: "#b4b0a6",
+    glow: 0.16,
+    glowMap: true,
+    cast: true,
+  });
+  const paints = new Map<string, Slot>();
+  const paintSlot = (colour: string) => {
+    let s = paints.get(colour);
+    if (!s) paints.set(colour, (s = slot(colour, { roughness: 0.55, emissive: colour, glow: 0.22 })));
+    return s;
+  };
   for (const building of around.buildings) {
     const g = buildingGeometries(building, floor);
+    addAll(dressed, g.dressed);
+    for (const [colour, list] of g.painted) addAll(paintSlot(colour), list);
     for (const [kind, list] of Object.entries(g.walls) as [WallKind, BufferGeometry[]][]) addAll(wallSlot(kind), list);
     addAll(roof, g.roof);
     addAll(roofTop, g.roofTop);
@@ -588,15 +617,16 @@ export function buildAroundMeshes(around: SiteSurroundings, world: SiteWalkWorld
   });
 
   const GLOW = {
-    day: { lit: 0.08, lamp: 0.05, head: 0.05, tail: 0.12, pool: 0, light: 0 },
-    dusk: { lit: 1.1, lamp: 1.4, head: 0.2, tail: 0.2, pool: 0.32, light: 7 },
+    day: { lit: 0.08, lamp: 0.05, head: 0.05, tail: 0.12, pool: 0, light: 0, reach: 16 },
+    dusk: { lit: 1.1, lamp: 1.4, head: 0.2, tail: 0.2, pool: 0.32, light: LOOKS.dusk.lamps.intensity, reach: LOOKS.dusk.lamps.reach },
     night: {
       lit: 1.9,
       lamp: 2.4,
       head: 0.25,
       tail: 0.3,
       pool: 0.62,
-      light: 12,
+      light: LOOKS.night.lamps.intensity,
+      reach: LOOKS.night.lamps.reach,
     },
   } as const;
 
@@ -615,6 +645,7 @@ export function buildAroundMeshes(around: SiteSurroundings, world: SiteWalkWorld
       for (const child of root.children) if (child instanceof Mesh && child.material === poolMaterial) child.visible = g.pool > 0;
       for (const l of lights) {
         l.intensity = g.light;
+        l.distance = g.reach;
         l.visible = g.light > 0;
       }
     },

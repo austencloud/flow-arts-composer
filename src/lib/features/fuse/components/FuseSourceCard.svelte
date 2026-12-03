@@ -33,6 +33,7 @@
     fuseRowStacksActions,
     resolveFuseRowGrid,
   } from "../services/fuse-row-grid";
+  import { fuseColumnRowChrome } from "../services/fuse-side-by-side";
   import { fuseRowActions } from "../state/fuse-row-actions-width.svelte";
 
   let {
@@ -40,6 +41,7 @@
     compactHero = false,
     toolbarOnly = false,
     rowBudget = 132,
+    column = false,
     onBuildPath,
     onEditPath,
     onOpenSettings,
@@ -55,6 +57,10 @@
      * line. FuseLayout sets it from the room, so the result stays the largest
      * thing on the page. */
     rowBudget?: number;
+    /** The row stands in the right column beside the result: its name, steps
+     * and actions one under the other. `rowBudget` is then the height the whole
+     * row may take. */
+    column?: boolean;
     onBuildPath: (side: FuseSide) => void;
     /** Opens this hand's Edit path screen: changes to the path on screen. */
     onEditPath: (side: FuseSide) => void;
@@ -162,6 +168,7 @@
 
   const ROW_GAP = 4;
   const ACTIONS_FALLBACK_W = 288;
+  const ACTIONS_FLOW_GAP = 6;
   const hostsGrid = $derived(!compactHero && displaySequence !== null);
   let cardW = $state(0);
   let regenerateRowW = $state(0);
@@ -171,13 +178,19 @@
   $effect(() => {
     const natural = Math.max(regenerateRowW, editRowW);
     if (natural > 0) fuseRowActions.width = natural;
+    // The same controls in one line, for the layout's row-height arithmetic.
+    if (regenerateRowW > 0 && editRowW > 0) {
+      fuseRowActions.flow = regenerateRowW + editRowW + ACTIONS_FLOW_GAP;
+    }
   });
   const rowGrid = $derived(
     resolveFuseRowGrid({
       width: stageW,
       steps: stepCount + 1,
       gap: ROW_GAP,
-      maxHeight: rowBudget,
+      maxHeight: column
+        ? rowBudget - fuseColumnRowChrome(cardW, fuseRowActions.flow)
+        : rowBudget,
     })
   );
   const actionsW = $derived(fuseRowActions.width || ACTIONS_FALLBACK_W);
@@ -185,6 +198,7 @@
   // own line under the steps and the steps take the row's whole width.
   const stacked = $derived(
     hostsGrid &&
+      !column &&
       fuseRowStacksActions({
         width: cardW,
         steps: stepCount + 1,
@@ -197,13 +211,17 @@
   // measurement is a starting state, not a change.
   let swap = $state(0);
   let lastStacked: boolean | null = null;
+  let lastColumn = column;
   $effect(() => {
     const now = stacked;
+    const col = column;
     if (cardW <= 0) return;
-    if (lastStacked !== null && lastStacked !== now) {
+    // Moving into or out of the right column is the layout's own transition.
+    if (lastStacked !== null && lastStacked !== now && lastColumn === col) {
       swap = swap === 1 ? 2 : 1;
     }
     lastStacked = now;
+    lastColumn = col;
   });
 
   // Phone cards keep one canonical pictograph renderer mounted. Fuse's shared
@@ -419,6 +437,7 @@
   class:compact-hero={compactHero}
   class:compact-toolbar={toolbarOnly}
   class:path-row={!compactHero}
+  class:column
   class:stacked
   data-swap={swap}
   style:--row-actions-w="{actionsW}px"
@@ -756,6 +775,17 @@
       ". actions";
   }
 
+  /* Beside the result: the name, the steps, then the actions, one under the
+     other, in the column the layout gives the two rows. */
+  .source-card.path-row.column {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "identity"
+      "steps"
+      "actions";
+    align-self: center;
+  }
+
   .left-source {
     grid-area: left;
   }
@@ -951,7 +981,8 @@
     width: max-content;
   }
 
-  .stacked .row-actions {
+  .stacked .row-actions,
+  .column .row-actions {
     justify-self: start;
     max-width: 100%;
   }
@@ -966,7 +997,8 @@
   }
 
   /* Stacked: the same four controls side by side. */
-  .stacked .source-actions {
+  .stacked .source-actions,
+  .column .source-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -980,7 +1012,9 @@
   }
 
   .stacked .regenerate-row,
-  .stacked .edit-row {
+  .stacked .edit-row,
+  .column .regenerate-row,
+  .column .edit-row {
     flex: none;
   }
 
@@ -1058,6 +1092,10 @@
     font-size: var(--font-size-min, 14px);
     font-weight: 600;
     text-align: end;
+  }
+
+  .column .follows-note {
+    text-align: start;
   }
 
   .rule-icon {

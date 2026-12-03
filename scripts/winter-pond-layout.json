@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "note": "Winter blue-hour pond. Three.js ground coordinates in metres (x right, z toward the default camera). Blender (x, y) = Three (x, -z). Angles are degrees from +z toward +x, measured from the stage centre. Fixed items stand clear of a 16 m stage radius; edge items keep their own distance from the ice rim as the stage grows. Read by scripts/build-winter-pond.py and src/lib/shared/3d/environments/worlds/winter/winter-pond-layout.ts.",
+  "fixedClearance": 16,
+  "iceMargin": 1.5,
+  "flatGroundRadius": 21,
+  "keyLight": { "azimuth": -100, "elevation": 21 },
+  "sunset": { "azimuth": 150, "elevation": -4 },
+  "lodge": {
+    "angle": -135,
+    "distance": 28,
+    "sourceFacadeCentre": [-6, 13],
+    "rotationDegrees": 45,
+    "sourceChimney": [-14, 21, 9.1],
+    "facadeHalfWidth": 12,
+    "pathStartOffset": 2.6
+  },
+  "edge": {
+    "snowbank": { "rimOffset": 0.75, "halfWidth": 0.62, "height": 0.3 },
+    "fireBaskets": [
+      { "angle": -66, "rimOffset": 2.0 },
+      { "angle": -114, "rimOffset": 2.0 }
+    ],
+    "lanterns": [
+      { "angle": 34, "rimOffset": 1.7 },
+      { "angle": 78, "rimOffset": 1.7 },
+      { "angle": 132, "rimOffset": 1.7 },
+      { "angle": 176, "rimOffset": 1.7 },
+      { "angle": -150, "rimOffset": 1.7 }
+    ],
+    "benches": [
+      { "angle": 104, "rimOffset": 2.9 },
+      { "angle": 154, "rimOffset": 2.9 }
+    ]
+  },
+  "pines": {
+    "nearRing": [21.2, 34],
+    "nearCount": 26,
+    "skipSectors": [[-152, -112]],
+    "seed": 2512,
+    "middleMinimum": 34,
+    "farRing": [78, 150],
+    "farCount": 120
+  }
+}

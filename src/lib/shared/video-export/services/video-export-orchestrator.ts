@@ -71,6 +71,7 @@ import {
   buildSequenceVideoTags,
   embedSequenceTagsInMp4,
 } from "#lib/shared/share/services/sequence-file-embedder.js";
+import { holdAutomaticReloads } from "#lib/shared/offline/services/reload-hold.js";
 
 export class VideoExportOrchestrator implements IVideoExportOrchestrator {
   private _isExporting = false;
@@ -89,6 +90,29 @@ export class VideoExportOrchestrator implements IVideoExportOrchestrator {
     panelState: AnimationPanelState,
     onProgress: (progress: VideoExportProgress) => void,
     options: VideoExportOrchestratorOptions = {}
+  ): Promise<Blob> {
+    // The app's own reloads (stale-chunk recovery, service worker takeover)
+    // wait while this runs; see reload-hold.ts.
+    const releaseReloads = holdAutomaticReloads();
+    try {
+      return await this.runExport(
+        canvas,
+        playbackController,
+        panelState,
+        onProgress,
+        options
+      );
+    } finally {
+      releaseReloads();
+    }
+  }
+
+  private async runExport(
+    canvas: HTMLCanvasElement,
+    playbackController: AnimationPlaybackController,
+    panelState: AnimationPanelState,
+    onProgress: (progress: VideoExportProgress) => void,
+    options: VideoExportOrchestratorOptions
   ): Promise<Blob> {
     if (this._isExporting) {
       throw new Error("Export already in progress");

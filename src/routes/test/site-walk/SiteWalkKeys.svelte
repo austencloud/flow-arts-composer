@@ -7,6 +7,9 @@
   import { DURATION } from "#lib/shared/transitions/transitions.js";
   import { motionDuration, opaqueFade } from "#lib/shared/transitions/motion.js";
   import KeyboardKeyDisplay from "#lib/shared/keyboard/components/settings/KeyboardKeyDisplay.svelte";
+  import { lookHint, lookMode, type LookState } from "./site-walk-look-mode";
+
+  const { look }: { look: LookState } = $props();
 
   const rows = [
     { keys: ["W", "A", "S", "D"], does: "Move" },
@@ -16,13 +19,14 @@
     { keys: ["Q"], does: "Roll" },
     { keys: ["1", "2", "3", "4", "5"], does: "Wave, point, clap, cheer, bow" },
     { keys: ["V"], does: "View" },
-    { keys: ["Escape"], does: "Free the mouse" },
   ];
+  /** Escape only frees a mouse the page holds. */
+  const shown = $derived(lookMode(look) === "mouse" ? [...rows, { keys: ["Escape"], does: "Free the mouse" }] : rows);
   const duration = motionDuration(DURATION.dramatic);
 </script>
 
 <aside class="legend" aria-label="Controls" transition:opaqueFade={{ duration }}>
-  {#each rows as row (row.does)}
+  {#each shown as row (row.does)}
     <div class="row">
       <span class="caps">
         {#each row.keys as key (key)}
@@ -33,7 +37,7 @@
     </div>
   {/each}
   <div class="row">
-    <span class="does">Click the view, then move the mouse to look.</span>
+    <span class="does">{lookHint(look)}</span>
   </div>
 </aside>
 

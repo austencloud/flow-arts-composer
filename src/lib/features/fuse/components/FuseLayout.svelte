@@ -1,8 +1,12 @@
 <script lang="ts">
-  import { tick, untrack } from "svelte";
+  import { flushSync, tick, untrack } from "svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { growFade, motionDuration } from "#lib/shared/transitions/motion.js";
   import { startMorph } from "#lib/shared/transitions/results-morph.js";
+  import {
+    createLayoutMotion,
+    LAYOUT_MOTION_DURATION_MS,
+  } from "#lib/shared/transitions/layout-flip.js";
   import { holdBackgroundFor } from "#lib/shared/background/shared/state/background-hold.svelte.js";
   import {
     BREAKPOINTS,
@@ -30,6 +34,9 @@
     setEffectsConfigContext,
   } from "#lib/shared/effects/state/effects-config-context.js";
   import { createEffectsConfigState } from "#lib/shared/effects/state/effects-config-state.svelte.js";
+  import { resolveFuseSideBySide } from "../services/fuse-side-by-side";
+  import { fuseRowActions } from "../state/fuse-row-actions-width.svelte";
+  import { fuseStageChrome } from "../state/fuse-stage-chrome.svelte";
   import { getFuseContext } from "../context/fuse-context";
   import type { FuseSettingsDestination } from "../domain/fuse-recipe-destination";
   import { fuseRecipePanel } from "../state/fuse-recipe-panel.svelte";
@@ -107,10 +114,13 @@
   const ROW_BUDGET_SHARE = 0.16;
   const ROW_BUDGET_MIN = 96;
   const ROW_BUDGET_MAX = 150;
+  const ACTIONS_FALLBACK_W = 288;
 
   let containerWidth = $state(0);
   let containerHeight = $state(0);
   let workspaceGridWidth = $state(0);
+  let workspaceGridHeight = $state(0);
+  let headerHeight = $state(0);
   let workspaceColumnGap = $state(0);
   let workspaceEl = $state<HTMLDivElement | null>(null);
   let layoutRecomposing = $state(false);
@@ -288,22 +298,26 @@
   $effect(() => {
     const el = workspaceEl;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const measure = (contentWidth: number) => {
+    const measure = (contentWidth: number, contentHeight: number) => {
       const style = getComputedStyle(el);
       workspaceColumnGap =
         Number.parseFloat(style.columnGap) ||
         Number.parseFloat(style.rowGap) ||
         CARD_GAP;
       workspaceGridWidth = Math.max(0, Math.round(contentWidth));
+      workspaceGridHeight = Math.max(0, Math.round(contentHeight));
     };
     const initialStyle = getComputedStyle(el);
     measure(
       el.clientWidth -
         (Number.parseFloat(initialStyle.paddingLeft) || 0) -
-        (Number.parseFloat(initialStyle.paddingRight) || 0)
+        (Number.parseFloat(initialStyle.paddingRight) || 0),
+      el.clientHeight -
+        (Number.parseFloat(initialStyle.paddingTop) || 0) -
+        (Number.parseFloat(initialStyle.paddingBottom) || 0)
     );
     const ro = new ResizeObserver(([entry]) => {
-      measure(entry?.contentRect.width ?? 0);
+      measure(entry?.contentRect.width ?? 0, entry?.contentRect.height ?? 0);
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -351,6 +365,104 @@
     observer.observe(element);
     return () => observer.disconnect();
   });
+
+  // On a short, wide window the stacked layout leaves the result a strip. When
+  // the result would be clearly bigger with the two paths in a column beside it,
+  // they move there (fuse-side-by-side.ts: arithmetic on the sizes measured, in
+  // the language on screen, not a breakpoint). Phones keep their own layout.
+  let rowsBeside = $state(false);
+  let rowsGliding = $state(false);
+  const recipeRoom = $derived(
+    recipeColumn ? recipeTargetWidth + (workspaceColumnGap || CARD_GAP) : 0
+  );
+  const sideDecision = $derived(
+    compact
+      ? null
+      : resolveFuseSideBySide({
+          width: Math.max(
+            0,
+            (workspaceGridWidth || containerWidth) - recipeRoom
+          ),
+          height: workspaceGridHeight,
+          headerHeight,
+          gap: workspaceColumnGap || CARD_GAP,
+          chrome: fuseStageChrome,
+          steps: [
+            (fuseState.left.sequence?.steps.length ?? 8) + 1,
+            (fuseState.right.sequence?.steps.length ?? 8) + 1,
+          ],
+          rowBudget,
+          actionsWidth: fuseRowActions.width || ACTIONS_FALLBACK_W,
+          flowWidth: fuseRowActions.flow,
+          current: rowsBeside,
+        })
+  );
+  // The first layout is a starting state; only a change after it glides.
+  let rowsMotionReady = false;
+  $effect(() => {
+    if (rowsMotionReady) return;
+    if (
+      !(workspaceGridHeight > 0 && fuseStageChrome.wrapWidth > 0) ||
+      fuseRowActions.flow <= 0
+    )
+      return;
+    const timer = setTimeout(() => {
+      rowsMotionReady = true;
+    }, 600);
+    return () => clearTimeout(timer);
+  });
+  // Moving the paths beside the result, or back under it, is the shared layout
+  // motion: the stage and each row glide from their old boxes to their new ones
+  // (layout-flip.ts) instead of jumping. A view transition cannot carry it, for
+  // the browser drops one when the window is being resized, which is how this
+  // switch is usually reached. The workspace's own track transition steps aside
+  // while it plays.
+  const rowsMotion = createLayoutMotion({
+    getRoot: () => workspaceEl,
+    groups: ["preview", "source-left", "source-right"].map((region) => ({
+      selector: `[data-fuse-layout-region="${region}"]`,
+      datasetKey: "fuseLayoutRegion",
+    })),
+    getDuration: () => motionDuration(LAYOUT_MOTION_DURATION_MS),
+  });
+  $effect(() => () => rowsMotion.cancel());
+  $effect(() => {
+    const want = sideDecision?.sideBySide ?? false;
+    untrack(() => {
+      if (want === rowsBeside) return;
+      if (!rowsMotionReady || !rowsMotion.capture()) {
+        rowsBeside = want;
+        return;
+      }
+      rowsGliding = true;
+      flushSync(() => {
+        rowsBeside = want;
+      });
+      const flights = rowsMotion.play();
+      void Promise.allSettled(flights.map((flight) => flight.finished)).then(
+        () => {
+          rowsGliding = false;
+        }
+      );
+      if (flights.length === 0) rowsGliding = false;
+    });
+  });
+  const rowsColumnWidth = $derived(
+    rowsBeside ? (sideDecision?.columnWidth ?? 0) : 0
+  );
+  // Beside, the two rows split the height under the header between them, so a
+  // row's budget is its half of it.
+  const rowHalf = $derived(
+    Math.max(
+      0,
+      Math.floor(
+        (workspaceGridHeight -
+          headerHeight -
+          2 * (workspaceColumnGap || CARD_GAP)) /
+          2
+      )
+    )
+  );
 
   async function handleOpenViewer(): Promise<void> {
     const sequence = await fuseState.buildFusedSequence();
@@ -532,13 +644,19 @@
     class:wide-workspace={wideWorkspace}
     class:recipe-workspace={recipeColumn}
     class:layout-recomposing={layoutRecomposing}
+    class:rows-beside={rowsBeside && rowsColumnWidth > 0}
+    class:rows-gliding={rowsGliding}
+    style:--fuse-rows-w={`${rowsColumnWidth}px`}
+    style:--fuse-rows-gap={rowsColumnWidth > 0
+      ? `${workspaceColumnGap || CARD_GAP}px`
+      : "0px"}
     style:--fuse-recipe-w={`${recipeColumnWidth}px`}
     style:--fuse-recipe-open-w={`${recipeTargetWidth}px`}
     aria-busy={fuseState.isLoadingLength ||
       fuseState.pendingSide !== null ||
       fuseState.isFusing}
   >
-    <div class="fuse-header-region">
+    <div class="fuse-header-region" bind:clientHeight={headerHeight}>
       <FuseWorkspaceHeader
         onModeChange={changeMode}
         onOpenRule={() => openSettings("pairing")}
@@ -577,14 +695,16 @@
            path is one row under it. -->
       <FuseSourceCard
         side="left"
-        {rowBudget}
+        rowBudget={rowsBeside ? rowHalf : rowBudget}
+        column={rowsBeside}
         onBuildPath={openPathBuilder}
         onEditPath={openEditPath}
         onOpenSettings={openHandSettings}
       />
       <FuseSourceCard
         side="right"
-        {rowBudget}
+        rowBudget={rowsBeside ? rowHalf : rowBudget}
+        column={rowsBeside}
         onBuildPath={openPathBuilder}
         onEditPath={openEditPath}
         onOpenSettings={openHandSettings}
@@ -663,14 +783,14 @@
     --fuse-col-gap: clamp(8px, 1.2cqw, 14px);
     display: grid;
     grid-template-columns:
-      minmax(0, 1fr) var(--fuse-recipe-seam, 0px)
-      var(--fuse-recipe-w, 0px);
+      minmax(0, 1fr) var(--fuse-rows-gap, 0px) var(--fuse-rows-w, 0px)
+      var(--fuse-recipe-seam, 0px) var(--fuse-recipe-w, 0px);
     grid-template-rows: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
-      "header header header"
-      "preview . recipe"
-      "left . recipe"
-      "right . recipe";
+      "header header header header header"
+      "preview . . . recipe"
+      "left . . . recipe"
+      "right . . . recipe";
     column-gap: 0;
     row-gap: var(--fuse-col-gap);
     align-content: stretch;
@@ -689,6 +809,21 @@
   }
 
   .fuse-workspace.layout-recomposing {
+    transition: none;
+  }
+
+  /* A short, wide window: the result takes the left column at the height that
+     is left, and the two paths stack in a column beside it, each in its half.
+     The column's width is the layout script's (fuse-side-by-side.ts). */
+  .fuse-workspace.rows-beside {
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "header header header header header"
+      "preview . left . recipe"
+      "preview . right . recipe";
+  }
+
+  .fuse-workspace.rows-gliding {
     transition: none;
   }
 

@@ -6,4 +6,4 @@
  * pulling in the world's three.js code.
  */
 export const CELESTIAL_SHELL_URL =
-  "/models/celestial/sky-citadel.glb?v=citadel-polish-r1";
+  "/models/celestial/sky-terrace.glb?v=terrace-r3";

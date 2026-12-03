@@ -17,14 +17,14 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the worker's Ocean seabed comes from the registry", () => {
+describe("the Ocean's registry entry drives a loader", () => {
   it("loads the URL and decoders static/models/ocean/scene.json names", () => {
     const ocean = requireRegisteredEnvironment(BackgroundType.OCEAN);
     const { loader, url, dispose } = createRegistryGltfLoader(ocean, renderer);
-    // The values the worker hard-coded before it read the manifest.
-    expect(url).toBe("https://app.test/models/ocean/ocean-environment.glb");
+    // The sunken plaza: meshopt geometry, no textures.
+    expect(url).toBe("https://app.test/models/ocean/ocean-plaza.glb");
     expect(loader.meshoptDecoder).not.toBeNull();
-    expect(loader.ktx2Loader).not.toBeNull();
+    expect(loader.ktx2Loader).toBeNull();
     expect(loader.dracoLoader).toBeNull();
     dispose();
   });

@@ -44,6 +44,14 @@
     "create_loop_stage_repeat",
   ] as const;
 
+  /** What a kind of LOOP needs when this start can never close it. */
+  const NEEDS = {
+    together: "create_loop_say_needs_together",
+    apart: "create_loop_say_needs_apart",
+    adjacent: "create_loop_say_needs_adjacent",
+    other: "create_loop_say_needs_other",
+  } as const;
+
   const info = $derived(recipeLook(loop.recipe, loop.form));
   const icon = $derived(info.icon);
   const away = $derived(loop.view !== "tools");
@@ -106,6 +114,7 @@
     if (loop.stage === "ready" && loop.form)
       return t(readyKey(loop.recipe, loop.form));
     if (loop.stage === "start") return t("create_loop_say_start");
+    if (loop.needs) return t(NEEDS[loop.needs]);
     if (!loop.marks) return t("create_loop_say_any");
     if (loop.closing) return t(pickKey(loop.closers));
     if (loop.noneClose) return t("create_loop_say_none");
@@ -114,7 +123,12 @@
   const parts = $derived(line.split(MARK));
   /** A LOOP put back to being steps: one tap undoes that. */
   const wayBack = $derived(!away && loop.setAside && !loop.closing);
-  const showsStages = $derived(!wayBack && !away && !loop.broken && at < 3);
+  /** This start can never close the kind: the line says what it needs, and
+   *  one button goes back to the start picker. */
+  const needsStart = $derived(!away && !wayBack && loop.needs !== null);
+  const showsStages = $derived(
+    !wayBack && !needsStart && !away && !loop.broken && at < 3
+  );
   let lineWidth = $state(0);
 
   function handleNameKey(event: KeyboardEvent): void {
@@ -234,14 +248,24 @@
       style:width={quiet ? "0px" : lineWidth > 0 ? `${lineWidth}px` : null}
       aria-live="polite"
     >
-      <Crossfade key={wayBack ? "back" : line} mode="swap">
+      <Crossfade
+        key={wayBack ? "back" : needsStart ? `needs ${line}` : line}
+        mode="swap"
+      >
         <!-- Words that were out of sight stay so as they leave. -->
         <div
           class="line-size"
           class:unseen={quiet}
+          class:needs={needsStart}
           bind:offsetWidth={lineWidth}
         >
-          {#if wayBack}
+          {#if needsStart}
+            <p class="needs-words">{line}</p>
+            <button type="button" class="way" onclick={loop.changeStart}>
+              <i class="fas fa-chevron-left" aria-hidden="true"></i>
+              <span>{t("create_loop_change_start")}</span>
+            </button>
+          {:else if wayBack}
             <button type="button" class="way" onclick={loop.backToMade}>
               <i class="fas fa-chevron-left" aria-hidden="true"></i>
               <span>{t("create_loop_done_back")}</span>
@@ -497,6 +521,31 @@
 
   .unseen {
     opacity: 0;
+  }
+
+  /* The words and the way back to the start picker on one row where they
+     fit; on a phone the button goes under the words, and long words wrap
+     onto two balanced lines inside the bar. */
+  .line-size.needs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem 0.75rem;
+    max-width: calc(100cqi - 1.5rem);
+    padding-block: 0.125rem;
+  }
+
+  .needs-words {
+    display: block;
+    line-height: 1.35;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  .needs .way {
+    margin-inline: 0;
   }
 
   p {

@@ -51,6 +51,10 @@ export interface OceanFishBoidsOptions {
   fogNear?: number;
   fogFar?: number;
   ambient?: number;
+  /** The host's sun, as a unit vector towards it. */
+  lightDirection?: Readonly<Vector3>;
+  /** How strongly a fish's flank flashes when it faces the sun. */
+  flash?: number;
 }
 
 export type OceanFishBoidsMode =
@@ -199,6 +203,12 @@ export function createOceanFishBoids(
     }
     if (options.ambient !== undefined) {
       material.uniforms.uAmbient!.value = options.ambient;
+    }
+    if (options.lightDirection !== undefined) {
+      material.uniforms.uLightDir?.value.copy(options.lightDirection);
+    }
+    if (options.flash !== undefined && material.uniforms.uFlash) {
+      material.uniforms.uFlash.value = options.flash;
     }
   }
 

@@ -122,6 +122,7 @@ import {
 } from "#lib/shared/animation-engine/domain/video-export-calculations.js";
 import { interpolateKeyframes } from "#lib/shared/video-export/services/camera-keyframe-interpolator.js";
 import { ExportDiagnostics } from "#lib/shared/video-export/domain/export-diagnostics.js";
+import { holdAutomaticReloads } from "#lib/shared/offline/services/reload-hold.js";
 
 const KEYFRAME_INTERVAL = 30;
 const FALLBACK_ASPECT_RATIO = 16 / 9;
@@ -369,6 +370,9 @@ export class Offline3DExporter {
     const frameDurationMs = 1000 / fps;
     let monotonicTime = performance.now();
 
+    // The app's own reloads (stale-chunk recovery, service worker takeover)
+    // wait while this runs; see reload-hold.ts.
+    const releaseReloads = holdAutomaticReloads();
     try {
       if (totalFrames <= 0) {
         throw new Error(`Cannot export: 0 frames (fps=${fps})`);
@@ -471,10 +475,14 @@ export class Offline3DExporter {
       }
       throw err;
     } finally {
-      deps.beforeResume?.();
-      // Always resume the native loop last, once the caller has put the
-      // renderer back to its live size.
-      deps.resumeAutoLoop();
+      try {
+        deps.beforeResume?.();
+        // Always resume the native loop last, once the caller has put the
+        // renderer back to its live size.
+        deps.resumeAutoLoop();
+      } finally {
+        releaseReloads();
+      }
     }
   }
 

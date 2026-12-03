@@ -572,6 +572,57 @@
     }
   }
 
+  /* The two-hands board beside the grids grows with its column's width, and
+     at 30rem its two rows of pictures stood taller than a 720px window (Next
+     sat 56px below it). Its width follows the window's height instead, so
+     the column ends inside the screen: under about 790px it is narrow enough
+     to be the board's names-only form, and from 900px it keeps its 30rem. */
+  @container hand-pairs (min-width: 52rem) {
+    .motions-experience :global(.pairs-stage .results) {
+      width: min(
+        100%,
+        max(18rem, calc((100 * var(--lesson-vh) - 33.25rem) * 1.5))
+      );
+      justify-self: center;
+    }
+  }
+
+  /* A short, wide window (a laptop browser under its toolbars, 1280x554).
+     The phone fill below does not reach it, and each stage's floor kept the
+     lesson taller than the screen, so Next or Done sat below the window with
+     nothing saying to scroll. The heading moves up into the row of Back and
+     Read, the gaps close, and the pictures follow the window's height,
+     never under what a phone shows. */
+  @media (min-width: 768px) and (max-height: 700px) {
+    .motions-experience :global(.lesson-stage-frame.workshop) {
+      gap: 0.5rem;
+      padding-top: 1.25rem;
+    }
+
+    /* The board's pictures held to a size, not to their whole tiles. */
+    .board-stage :global(.combination-board .art) {
+      width: min(100%, var(--board-art-short));
+      margin-inline: auto;
+    }
+
+    .board-stage:not(.quiz) {
+      --board-art-short: max(6rem, calc(100 * var(--lesson-vh) - 26rem));
+    }
+
+    /* The picture to name keeps a phone's 8rem. */
+    .board-stage.quiz :global(.quiz-stage) {
+      --board-art: max(5rem, calc((100 * var(--lesson-vh) - 21.5rem) / 2.6));
+      --board-art-short: var(--board-art);
+      --quiz-picture: max(8rem, calc(1.4 * var(--board-art)));
+    }
+
+    @container hand-pairs (min-width: 52rem) {
+      .motions-experience :global(.pairs-layout) {
+        --tall: clamp(17rem, calc(100 * var(--lesson-vh) - 16.5rem), 20rem);
+      }
+    }
+  }
+
   /* Phone: each stage fits the space between the lesson's strip and its
      controls (LessonStageFrame makes that space a size container, so 100cqh
      is its height). The map keeps its three slots on screen as small cards

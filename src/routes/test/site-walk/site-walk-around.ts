@@ -96,9 +96,16 @@ export interface WindowRow {
 }
 export interface DoorSpec {
   at: number;
+  /** The leaves' width together, without any side glass. */
   w: number;
   h: number;
   glass: boolean;
+  /** Painted leaves of this colour; null keeps the plain wood or glass. */
+  colour: string | null;
+  /** One leaf or a pair. */
+  leaves: 1 | 2;
+  /** A pane of glass this wide on each side of the leaves (m); 0 for none. */
+  sideGlass: number;
 }
 export interface GarageSpec {
   at: number;
@@ -715,6 +722,9 @@ function readFace(face: Record<string, unknown>, skip: (name: string) => void): 
       w: sizeFt(d.wFt, SURROUND_SIZES.door.width),
       h: sizeFt(d.hFt, SURROUND_SIZES.door.height),
       glass: d.glass === true,
+      colour: typeof d.colour === "string" && HEX.test(d.colour) ? d.colour : null,
+      leaves: d.leaves === 2 ? 2 : 1,
+      sideGlass: finite(d.sideGlassFt) && d.sideGlassFt > 0 ? ft(Math.min(d.sideGlassFt, 6)) : 0,
     };
   } else if (face.door !== undefined) skip("door");
   let garage: GarageSpec | null = null;

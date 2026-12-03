@@ -36,10 +36,10 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildProceduralJamMesh, type JamMeshKind } from "../flow-fest-jam/flow-fest-jam-meshes";
 import { peakedTent } from "../flow-fest-jam/flow-fest-jam-structures";
-import { AROUND_TILE, grassTexture, mulchTexture, slabTexture, wallTexture } from "./site-walk-around-textures";
+import { AROUND_TILE, cutStoneTexture, grassTexture, mulchTexture, slabTexture, wallTexture } from "./site-walk-around-textures";
 import { WALL_TILE } from "./site-walk-buildings";
 import { floorAlong, siteFloor, type SiteFloor } from "./site-walk-floor";
-import { drape, groundPatch, liftOnto, raisedGeometry, risenBounds } from "./site-walk-raised";
+import { drape, groundPatch, liftOnto, raisedLook, risenBounds } from "./site-walk-raised";
 import { drawnStreets, fenceHeightOf, ironFence, type SiteSurroundings } from "./site-walk-around";
 import { ironFenceParts } from "./site-walk-furniture";
 import { LAYER, bar3, closedRing, flat, poleParts, post, recolour, run, sheet, strip, tube, wireSpan } from "./site-walk-mesh-parts";
@@ -352,7 +352,10 @@ export function buildSiteWalkMeshes(
     add(patio, flat(area, LAYER.area, concretePatio ? AROUND_TILE.slab : TILE.pavers));
     outlineArea(area);
   }
-  // Raised areas: solid stone blocks, the top and the faces down to the ground in the stone photograph.
+  // Raised areas as built stone: coursed faces in the stone photograph, cut tops,
+  // cap stones on a platform's open edges and a nosing on every step, each with
+  // its thin line of shade (`raisedLook`).
+  const built = raisedLook(floor, WALL_TILE.stone, AROUND_TILE.cutStone);
   addOnFloor(
     bucket("#ffffff", {
       cast: true,
@@ -360,7 +363,23 @@ export function buildSiteWalkMeshes(
       emissiveIntensity: 0.1,
       maps: { albedo: wallTexture("stone") },
     }),
-    raisedGeometry(floor, WALL_TILE.stone),
+    built.faces,
+  );
+  const cutStone = bucket("#ffffff", {
+    cast: true,
+    emissive: "#b4b0a6",
+    emissiveIntensity: 0.16,
+    maps: { albedo: cutStoneTexture() },
+  });
+  addOnFloor(cutStone, built.tops);
+  addOnFloor(cutStone, built.trim);
+  addOnFloor(
+    bucket("#1d1916", {
+      roughness: 1,
+      emissive: "#1d1916",
+      emissiveIntensity: 0.05,
+    }),
+    built.shade,
   );
   if (world.guestArea) {
     // A faint warm tint over the lot's own surface; the outline marks the edge.

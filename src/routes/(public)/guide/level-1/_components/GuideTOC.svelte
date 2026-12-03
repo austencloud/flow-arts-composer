@@ -10,27 +10,39 @@
    * the eye left→right→left. Fraunces section heads with big navy numerals + a
    * gold rule, dot leaders to recto/verso page numbers.
    */
-  import { bodyPagesByGroup, GROUP_TITLES, type GuideGroup } from "../_data/guide-manifest";
+  import { bodyPagesByGroup, GROUP_TITLES } from "../_data/guide-manifest";
+  import type { TocGroup } from "../_data/print-sequence";
 
-  type Group = { group: GuideGroup; entries: { entry: { title: string; level: 0 | 1 }; page: number }[] };
-  const groups = bodyPagesByGroup() as Group[];
-  const byId = (g: GuideGroup) => groups.find((x) => x.group === g);
+  // The printed book passes its own rows (dividers and Compound Words shift
+  // its numbers); every other host lists the manifest as numbered there.
+  let { groups }: { groups?: TocGroup[] } = $props();
+
+  const manifestGroups = (): TocGroup[] =>
+    bodyPagesByGroup().map((b) => ({
+      group: b.group,
+      title: GROUP_TITLES[b.group],
+      rows: b.entries.map(({ entry, page }) => ({
+        title: entry.title,
+        level: entry.level,
+        page,
+      })),
+    }));
 
   // Single source-ordered flow; CSS columns balance it + break it across two
   // columns while keeping reading order 1.0 → 1.1 → 1.2.
-  const ordered = [byId("1.0"), byId("1.1"), byId("1.2")].filter(Boolean) as Group[];
+  const ordered = $derived(groups ?? manifestGroups());
 </script>
 
-{#snippet section(g: Group)}
+{#snippet section(g: TocGroup)}
   <section class="toc-sec">
     <h3 class="toc-sec-h">
       <span class="toc-num">{g.group}</span>
-      <span class="toc-sec-title">{GROUP_TITLES[g.group]}</span>
+      <span class="toc-sec-title">{g.title}</span>
     </h3>
     <ul class="toc-list">
-      {#each g.entries as row}
-        <li class="toc-row" class:sub={row.entry.level === 1}>
-          <span class="toc-label">{row.entry.title}</span>
+      {#each g.rows as row (row.page)}
+        <li class="toc-row" class:sub={row.level === 1}>
+          <span class="toc-label">{row.title}</span>
           <span class="toc-lead" aria-hidden="true"></span>
           <span class="toc-pg">{row.page}</span>
         </li>
@@ -41,7 +53,7 @@
 
 <div class="toc">
   <div class="toc-flow">
-    {#each ordered as g}{@render section(g)}{/each}
+    {#each ordered as g (g.group)}{@render section(g)}{/each}
   </div>
 </div>
 
@@ -69,7 +81,7 @@
      top-to-bottom path; rows stay whole and headers keep their first rows. */
   .toc-sec {
     break-inside: auto;
-    margin-bottom: 0.55in;
+    margin-bottom: 0.4in;
   }
   .toc-sec:last-child {
     margin-bottom: 0;
@@ -109,7 +121,8 @@
     display: flex;
     align-items: baseline;
     gap: 0.4em;
-    line-height: 1.95;
+    /* 1.6, not 1.95: at 1.95 the sheet ran 86px past the paper (2026-12-01). */
+    line-height: 1.6;
     break-inside: avoid; /* never split one entry across the column gap */
   }
   .toc-label {

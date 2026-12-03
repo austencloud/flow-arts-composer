@@ -731,12 +731,16 @@
     position: absolute;
     left: 0;
     right: 0;
-    margin: 0;
+    /* Shrink to the text, centred, so a nudged block does not push an empty
+       full-width box past the paper edge. */
+    width: fit-content;
+    margin: 0 auto;
     text-align: center;
     font-family: "Cambria", Georgia, "Times New Roman", serif;
   }
   .para.left {
     right: auto;
+    margin: 0;
     text-align: left;
   }
   .para.i {

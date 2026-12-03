@@ -553,7 +553,7 @@
 
   /* Section heads reuse the shared script face at a sub-title size. */
   .section-head {
-    font-size: 48px;
+    font-size: calc(48px * var(--guide-script-scale, 1));
   }
 
   .mini {

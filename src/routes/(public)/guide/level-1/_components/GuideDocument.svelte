@@ -17,6 +17,10 @@
   import PagePlaceholder from "./PagePlaceholder.svelte";
   import ProofTextPage from "../_pages/ProofTextPage.svelte";
   import { GUIDE_BODY_PAGES, type GuidePageMeta } from "../_data/guide-manifest";
+  import { printSheets, printTocGroups, COMPOUND_WORDS_TITLE } from "../_data/print-sequence";
+  import ChapterDivider from "./ChapterDivider.svelte";
+  import GuideBackCover from "./GuideBackCover.svelte";
+  import CompoundWordsPage from "../_pages/CompoundWordsPage.svelte";
   import { PROOF_TEXT } from "../_data/proof-text";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { guideEdit, ptDrag, pt, editText, registerEditSource } from "../_data/guide-edit.svelte";
@@ -28,6 +32,7 @@
     coverTheme = "navy",
     built = {},
     frame = "sheet",
+    printExtras = false,
   }: {
     page: Snippet<[GuidePageMeta]>;
     coverTheme?: "navy" | "light";
@@ -35,6 +40,13 @@
     built?: Record<string, Component>;
     /** Which frame the body pages render in. Flow only affects slugs in GUIDE_CONTENT. */
     frame?: "sheet" | "flow";
+    /**
+     * Printed book only: adds the chapter dividers, Compound Words and the back
+     * cover from the original book, and numbers every sheet to match the
+     * Contents. Off for the book view and the website reader, whose navigation
+     * counts manifest pages.
+     */
+    printExtras?: boolean;
   } = $props();
 
   // ONE QR → the support page Austen owns (handles/methods can change without a
@@ -47,7 +59,6 @@
   type Off = { x: number; y: number };
   const zero = (): Off => ({ x: 0, y: 0 });
   let FM = $state({
-    ripple: zero(),
     drink: zero(),
     supportText: zero(),
     supportQr: zero(),
@@ -61,9 +72,11 @@
   // support legend + sign-off keep their spans; edited via the editText action.
   let TX = $state({
     drink: "drink water",
+    // His note from the original book (p3), kept word for word.
     support:
-      "<span class=\"ln\">If this guide helps you, you can support its development.</span>" +
-      "<span class=\"ln\">Any amount is genuinely appreciated.</span>",
+      "<span class=\"ln\">I hope the information within this book gives you a thorough understanding and greater confidence in forging your own choreographed sequences!</span>" +
+      "<span class=\"ln\">Your support plays an essential role in this system's development.</span>" +
+      "<span class=\"ln\">A donation of any amount is deeply appreciated.</span>",
     readme: [
       t("guide_welcome_greeting"),
       t("guide_welcome_what"),
@@ -79,7 +92,6 @@
   $effect(() =>
     registerEditSource("Front matter", () => {
       const flat: [string, Off][] = [
-        ["ripple", FM.ripple],
         ["drink", FM.drink],
         ["supportText", FM.supportText],
         ["supportQr", FM.supportQr],
@@ -100,17 +112,8 @@
 {/snippet}
 
 {#snippet drinkContent()}
+  <!-- As the original: one tiny line, alone in the middle of the sheet. -->
   <div class="frontmatter">
-    <div
-      class="ripple drag"
-      class:edit={guideEdit.on}
-      class:selected={guideEdit.selectedId === "fm-ripple"}
-      style={tf(FM.ripple)}
-      aria-hidden="true"
-      use:ptDrag={pt("fm-ripple", "Ripple rings", FM.ripple)}
-    >
-      <span></span><span></span><span></span>
-    </div>
     <p
       class="drink drag"
       class:edit={guideEdit.on}
@@ -175,7 +178,7 @@
     style={tf(FM.toc)}
     use:ptDrag={pt("fm-toc", "Table of Contents", FM.toc)}
   >
-    <GuideTOC />
+    <GuideTOC groups={printExtras ? printTocGroups() : undefined} />
   </div>
 {/snippet}
 
@@ -185,7 +188,7 @@
 {@render page({ kind: "support", title: "Support the work", label: "p3: Support", content: supportContent })}
 {@render page({ kind: "readme", title: "Read Me First", label: "p4: Read Me First", content: readmeContent })}
 {@render page({ kind: "toc", title: "Table of Contents", label: "p5: Table of Contents", content: tocContent })}
-{#each GUIDE_BODY_PAGES as entry, i}
+{#snippet bodyPage(entry: (typeof GUIDE_BODY_PAGES)[number], num: number)}
   {@const isBuilt = !!built[entry.id]}
   {@const hasProof = !isBuilt && !!PROOF_TEXT[entry.id]}
   {#snippet bodyContent()}
@@ -207,12 +210,43 @@
     kind: "body",
     title: entry.selfTitled ? undefined : entry.title,
     fullBleed: isBuilt || hasProof,
-    pageNumber: i + 1,
-    label: `body p${i + 1}: ${entry.title}`,
+    pageNumber: num,
+    label: `body p${num}: ${entry.title}`,
     content: bodyContent,
     reflowable: hasReflowContent(entry.id),
   })}
-{/each}
+{/snippet}
+
+{#snippet compoundWordsContent()}<CompoundWordsPage />{/snippet}
+{#snippet backCoverContent()}<GuideBackCover />{/snippet}
+
+{#if printExtras}
+  <!-- Printed book: every sheet from the first chapter divider on carries the
+       number the Contents lists (print-sequence.ts). Dividers take a number
+       but print none, as in the original. -->
+  {#each printSheets() as sheet (sheet.page)}
+    {#if sheet.kind === "divider"}
+      {#snippet dividerContent()}<ChapterDivider group={sheet.group} />{/snippet}
+      {@render page({ kind: "body", label: `divider ${sheet.group}`, content: dividerContent })}
+    {:else if sheet.kind === "compound-words"}
+      {@render page({
+        kind: "body",
+        title: COMPOUND_WORDS_TITLE,
+        fullBleed: true,
+        pageNumber: sheet.page,
+        label: `body p${sheet.page}: ${COMPOUND_WORDS_TITLE}`,
+        content: compoundWordsContent,
+      })}
+    {:else}
+      {@render bodyPage(sheet.entry, sheet.page)}
+    {/if}
+  {/each}
+  {@render page({ kind: "body", fullBleed: true, label: "back cover", content: backCoverContent })}
+{:else}
+  {#each GUIDE_BODY_PAGES as entry, i}
+    {@render bodyPage(entry, i + 1)}
+  {/each}
+{/if}
 
 <style>
   /* Cover - full-bleed GuideCover. aspect-ratio gives the box a concrete height
@@ -236,100 +270,80 @@
     text-align: center;
     gap: 2.2rem;
   }
+  /* As the original: a whisper of plain text in the middle of an empty sheet. */
   .drink {
-    font-family: "Fraunces", Georgia, serif;
-    font-style: italic;
-    font-variation-settings: "opsz" 144, "wght" 600, "WONK" 1;
-    font-size: 2.8rem;
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 8px;
     color: #1a1a1a;
     margin: 0;
   }
-  .ripple {
-    position: relative;
-    width: 120px;
-    height: 120px;
-  }
-  .ripple span {
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    border: 1px solid #b9b3cf;
-    border-radius: 50%;
-  }
-  .ripple span:nth-child(1) { width: 40px; height: 40px; }
-  .ripple span:nth-child(2) { width: 80px; height: 80px; opacity: 0.6; }
-  .ripple span:nth-child(3) { width: 120px; height: 120px; opacity: 0.35; }
 
+  /* Support: his original note, then the one code, set close together near
+     the top rather than floating in the middle of the sheet. */
+  .frontmatter.support {
+    justify-content: flex-start;
+    gap: 0;
+    padding-top: 0.55in;
+  }
   .support p {
-    max-width: 5.2in;
+    max-width: 6in;
     font-family: "Cormorant Garamond", Georgia, serif;
-    font-size: 1.3rem;
-    line-height: 1.6;
-    color: #2a2a2a;
+    font-size: 1.62rem;
+    line-height: 1.4;
+    color: #1f1f1f;
     margin: 0;
   }
-  /* One QR → the support page Austen owns. No box, no per-method clutter. */
   .donate {
-    margin: 1.1rem 0 0;
+    margin: 0.6in 0 0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.6rem;
   }
   .support-qr {
-    width: 1.9in;
-    height: 1.9in;
+    width: 2.1in;
+    height: 2.1in;
   }
   .support-url {
     font-family: "Cormorant Garamond", Georgia, serif;
     font-style: italic;
-    font-size: 1.3rem;
+    font-size: 1.4rem;
     letter-spacing: 0.01em;
     color: #2a2a2a;
   }
-  /* Support page: centred sentence-per-line. :global - the .ln spans now live in
-     an {@html} string, which Svelte's scoped CSS does not reach. */
+  /* One sentence group per line block, with air between them as in the
+     original. :global - the .ln spans live in an {@html} string, which
+     Svelte's scoped CSS does not reach. */
   .support :global(.ln) {
     display: block;
   }
+  .support :global(.ln + .ln) {
+    margin-top: 0.9rem;
+  }
 
-  /* ── Read Me First (authored letter, not a textbook block) ─────────────
-     A framed column: margin:auto centres it in the page body so there's even
-     breathing room top, bottom, and both sides - intentionally placed. */
+  /* ── Read Me First: large type across the full text width, as the original
+     letter (first lines indented, ragged right, no drop cap). The original's
+     signature was a handwritten image; none exists in the repo, so the name
+     stays typed. */
   .read-me {
-    max-width: 5.4in;
-    margin: auto;
-    padding: 0.2in 0.25in;
+    padding: 0.1in 0 0;
   }
   .read-me p {
     font-family: "Cormorant Garamond", Georgia, serif;
-    font-size: 1.06rem;
-    line-height: 1.56;
-    color: #20202a;
-    margin: 0 0 0.7rem;
-    text-align: justify;
+    font-size: 1.5rem;
+    line-height: 1.36;
+    color: #1c1c24;
+    margin: 0 0 0.95rem;
+    text-indent: 0.5in;
+    text-align: left;
     hyphens: auto;
   }
-  .rm-greeting {
-    text-align: left !important;
-    font-style: italic;
-    margin-bottom: 0.9rem !important;
-  }
-  /* Fraunces drop cap on the opening paragraph. */
-  .rm-lead::first-letter {
-    font-family: "Fraunces", Georgia, serif;
-    font-style: italic;
-    font-variation-settings: "opsz" 144, "wght" 620, "WONK" 1;
-    font-size: 3.6em;
-    line-height: 0.74;
-    float: left;
-    margin: 0.04em 0.1em 0 0;
-    color: #2342c9;
-  }
   .sign-off {
-    text-align: right;
-    margin-top: 0.3in !important;
-    line-height: 1.4;
+    text-indent: 0 !important;
+    text-align: right !important;
+    margin-top: 0.35in !important;
+    padding-right: 0.4in;
+    line-height: 1.3;
   }
   /* :global - the sign-off .rm-sig span lives in an {@html} string (unscoped). */
   .read-me :global(.rm-sig) {

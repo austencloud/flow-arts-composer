@@ -419,6 +419,72 @@ export function closesFromAnyEnd(chosen: LoopRecipe, start: string): boolean {
   );
 }
 
+/** Where a person's hands start, in the words the start picker uses. */
+export type StartGroup = "apart" | "together" | "adjacent";
+
+export const START_GROUPS: readonly StartGroup[] = [
+  "apart",
+  "together",
+  "adjacent",
+];
+
+const GROUP_LETTER: Readonly<Record<StartGroup, string>> = {
+  apart: "alpha",
+  together: "beta",
+  adjacent: "gamma",
+};
+
+/**
+ * The starts of one group on one grid: the diamond grid's placements are the
+ * odd-numbered ones, the box grid's the even ones. Adjacent hands have
+ * sixteen placements, the others eight.
+ */
+export function startsOf(group: StartGroup, diamond: boolean): string[] {
+  const count = group === "adjacent" ? 16 : 8;
+  const letter = GROUP_LETTER[group];
+  return Array.from({ length: count / 2 }, (_, index) => {
+    const number = index * 2 + (diamond ? 1 : 2);
+    return `${letter}${number}`;
+  });
+}
+
+function groupOf(start: string): StartGroup | null {
+  return (
+    START_GROUPS.find((group) => start.startsWith(GROUP_LETTER[group])) ?? null
+  );
+}
+
+/**
+ * Whether steps from this start can ever close this recipe, whatever steps
+ * follow: true exactly when some ending gives `formAt` a form. Rewound alone
+ * closes from anywhere.
+ */
+export function canCloseFrom(chosen: LoopRecipe, start: string): boolean {
+  if (!start) return false;
+  if (chosen.changes.length === 1 && chosen.changes[0] === "rewound")
+    return true;
+  if (!keepsNameFrom(chosen, start)) return false;
+  return formsFor(chosen).some(
+    (candidate) => endsFor(candidate, start).length > 0
+  );
+}
+
+/**
+ * The start groups that hold at least one start this recipe can close from,
+ * on the same grid as this start, in the start picker's order.
+ */
+export function closingStartGroups(
+  chosen: LoopRecipe,
+  start: string
+): StartGroup[] {
+  const number = Number(/\d+$/.exec(start)?.[0] ?? NaN);
+  if (!groupOf(start) || Number.isNaN(number)) return [];
+  const diamond = number % 2 === 1;
+  return START_GROUPS.filter((group) =>
+    startsOf(group, diamond).some((each) => canCloseFrom(chosen, each))
+  );
+}
+
 /** A remembered recipe is only used when it is one the tab still offers. */
 export function readRecipe(raw: unknown): LoopRecipe | null {
   if (!raw || typeof raw !== "object") return null;

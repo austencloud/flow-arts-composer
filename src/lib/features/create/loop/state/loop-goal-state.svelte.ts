@@ -8,6 +8,7 @@ import {
   recipeKey,
   sameRecipe,
   type LoopRecipe,
+  type StartGroup,
 } from "../domain/loop-recipe";
 import type {
   LoopStepWorkshop,
@@ -34,6 +35,8 @@ export interface LoopSequenceSource {
   apply(next: SequenceData): void;
   /** Puts a sequence in place of the last one; Undo still skips past both. */
   replace(next: SequenceData): void;
+  /** Construct's own clear: back to the start picker, one Undo away. */
+  startOver(): void;
 }
 
 export interface LoopGoalDeps {
@@ -85,6 +88,10 @@ export function createLoopGoalState({
   let listed = $state.raw<readonly PictographData[]>([]);
   let compared = $state.raw<readonly ComparedLoop[]>([]);
   let explaining = $state(!memory.hasSeenExplainer());
+  // The steps of the LOOP a press of Make just put on the grid, until its
+  // news has taken the keyboard. Nothing else that shows a made LOOP (a
+  // reload, Undo, Redo, coming back from another tab) moves the focus.
+  let pressedIds = "";
   let prepareRun = 0;
   let compareRun = 0;
   let chooseRun = 0;
@@ -139,11 +146,27 @@ export function createLoopGoalState({
           : "start"
   );
 
+  // Some kinds of LOOP can never close from some starts, whatever steps are
+  // added. Then the bar says what the kind needs instead of asking for one
+  // more step, and no step in the list is marked.
+  const stuck = $derived(
+    hasStart &&
+      !standing &&
+      sequence !== null &&
+      !workshop.canClose(sequence, wanted)
+  );
+  const needs = $derived.by((): StartGroup | "other" | null => {
+    if (!stuck || !sequence) return null;
+    const groups = workshop.closingStartGroups(sequence, wanted);
+    return groups.length === 1 ? groups[0]! : "other";
+  });
+
   // Where every step closes the LOOP (going backwards works from anywhere),
   // no step is special. A LOOP that mixes in Rewound still marks its steps.
   const marks = $derived(
     hasStart &&
       !standing &&
+      !stuck &&
       !(sequence !== null && workshop.closesFromAnyEnd(sequence, wanted))
   );
 
@@ -225,6 +248,12 @@ export function createLoopGoalState({
     if (closing && (stage !== "steps" || noneClose)) closing = false;
   });
 
+  // Undo after Make takes these steps away again; Redo brings the LOOP back
+  // without a press, so its news doesn't take the keyboard then.
+  $effect(() => {
+    if (ids !== pressedIds) pressedIds = "";
+  });
+
   // The film plays a LOOP that stands on the grid.
   $effect(() => {
     if (view === "watch" && !standing) view = "tools";
@@ -293,7 +322,7 @@ export function createLoopGoalState({
       return;
     }
     if (stage !== "ready" || !ready || !prepared) return;
-    place(prepared, "apply");
+    if (place(prepared, "apply")) pressedIds = stepIdsKey(source.sequence);
   }
 
   function pick(next: LoopRecipe): void {
@@ -395,6 +424,14 @@ export function createLoopGoalState({
     get noneClose() {
       return noneClose;
     },
+    /**
+     * This start can never close the chosen kind: the one start group the
+     * kind needs when exactly one has a start that works, otherwise "other".
+     * Null while the steps can still close, or once a LOOP is made.
+     */
+    get needs() {
+      return needs;
+    },
     get nextPart() {
       return nextPart;
     },
@@ -415,6 +452,16 @@ export function createLoopGoalState({
     get explaining() {
       return explaining;
     },
+    /**
+     * True once, when the LOOP on screen was just made by a press of Make,
+     * so the news that it is made can take the keyboard from the button.
+     */
+    takeMadeNews(): boolean {
+      const fresh =
+        pressedIds !== "" && standing !== null && pressedIds === ids;
+      pressedIds = "";
+      return fresh;
+    },
     make,
     chooseRecipe,
     compareAll,
@@ -430,6 +477,10 @@ export function createLoopGoalState({
     },
     showAllSteps() {
       closing = false;
+    },
+    /** Back to the start picker, for a start this kind of LOOP can close from. */
+    changeStart() {
+      source.startOver();
     },
     addMore() {
       dismissed = ids;

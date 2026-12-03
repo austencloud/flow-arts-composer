@@ -43,20 +43,6 @@ Replaces the old GenerationModeCard (Freeform/Spell toggle).
 
   const hasWord = $derived(wordValue.trim().length > 0);
 
-  function handleFocus(event: FocusEvent) {
-    if (isMobile && onOpenOverlay) {
-      // Prevent the inline input from actually focusing on mobile - open the overlay instead
-      (event.target as HTMLInputElement).blur();
-      onOpenOverlay();
-    }
-  }
-
-  function handleCardTap() {
-    if (isMobile && onOpenOverlay) {
-      onOpenOverlay();
-    }
-  }
-
   function handleInput(event: Event) {
     const target = event.target as HTMLInputElement;
     const uppercased = uppercasePreservingGreek(target.value);
@@ -93,7 +79,6 @@ Replaces the old GenerationModeCard (Freeform/Spell toggle).
   }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
   class="word-input-card"
   class:has-word={hasWord}
@@ -103,29 +88,41 @@ Replaces the old GenerationModeCard (Freeform/Spell toggle).
     --card-shadow-color: {shadowColor};
     animation-delay: {cardIndex * 60}ms;
   "
-  onclick={handleCardTap}
-  role={isMobile ? "button" : undefined}
-  tabindex={isMobile ? 0 : undefined}
-  aria-label={isMobile ? t("create_deep_enter_word_aria") : undefined}
 >
   <CardHeader title={t("create_ui_word")} {headerFontSize} />
 
   <div class="input-row">
-    <input
-      name="generation-word"
-      type="text"
-      class="word-field"
-      placeholder="A-Z"
-      value={wordValue}
-      oninput={handleInput}
-      onkeydown={handleKeydown}
-      onfocus={handleFocus}
-      autocomplete="off"
-      autocapitalize="off"
-      spellcheck="false"
-      {disabled}
-      readonly={isMobile}
-    />
+    {#if isMobile && onOpenOverlay}
+      <!-- Phones type in the overlay, so the card holds one real button that
+           opens it. Its tap area stretches over the whole card. -->
+      <button
+        type="button"
+        class="word-field word-button"
+        onclick={onOpenOverlay}
+        aria-label={t("create_deep_enter_word_aria")}
+        {disabled}
+      >
+        {#if hasWord}
+          {wordValue}
+        {:else}
+          <span class="word-placeholder" aria-hidden="true">A-Z</span>
+        {/if}
+      </button>
+    {:else}
+      <input
+        name="generation-word"
+        type="text"
+        class="word-field"
+        placeholder="A-Z"
+        value={wordValue}
+        oninput={handleInput}
+        onkeydown={handleKeydown}
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        {disabled}
+      />
+    {/if}
   </div>
 </div>
 
@@ -150,9 +147,26 @@ Replaces the old GenerationModeCard (Freeform/Spell toggle).
     cursor: pointer;
   }
 
-  .word-input-card.mobile .word-field {
+  .word-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    white-space: nowrap;
     cursor: pointer;
-    pointer-events: none;
+  }
+
+  /* The whole card takes the tap, as it did before the button. */
+  .word-button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .word-placeholder {
+    color: rgba(255, 255, 255, 0.35);
+    font-weight: 500;
+    letter-spacing: 2px;
   }
 
   .input-row {

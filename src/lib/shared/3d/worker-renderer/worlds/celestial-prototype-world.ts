@@ -16,7 +16,7 @@ import type {
   WorkerWorldContext,
 } from "./worker-environment-world";
 
-/** Worker shell around the exact production Olive Cloudbreak world. */
+/** Worker shell around the production Celestial sky terrace world. */
 export async function createCelestialPrototypeWorld(
   context: WorkerWorldContext
 ): Promise<WorkerEnvironmentWorld> {
@@ -28,7 +28,10 @@ export async function createCelestialPrototypeWorld(
     stageRadiusGrowth: 0,
     worldYOffset: getStageCoordinateFrame(BackgroundType.CELESTIAL, true)
       .environmentYOffset,
-    contentTier: "standard",
+    // The worker's low tier runs without a shadow map; it also gets the
+    // lighter cloud grid, fewer motes and no floor reflection.
+    contentTier: context.renderer.shadowMap.enabled ? "standard" : "low",
+    shadows: context.renderer.shadowMap.enabled,
     motionScale: context.reducedMotion ? 0 : 1,
     onProgress: (fraction) => context.reportProgress("assets", fraction),
   });

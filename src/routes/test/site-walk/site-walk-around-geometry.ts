@@ -71,7 +71,8 @@ export class MeshBuilder {
   }
 
   /** An axis-aligned box. */
-  box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): this {
+  /** An axis-aligned box; with `tile`, each face's UVs are its own metres over the tile, so a picture lies on it at true size. */
+  box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, tile?: number): this {
     const c = [
       [x0, y0, z0],
       [x1, y0, z0],
@@ -82,12 +83,20 @@ export class MeshBuilder {
       [x1, y1, z1],
       [x0, y1, z1],
     ] as const satisfies readonly V3[];
-    this.face([c[0], c[1], c[2], c[3]], [0, 0, -1]);
-    this.face([c[4], c[5], c[6], c[7]], [0, 0, 1]);
-    this.face([c[0], c[3], c[7], c[4]], [-1, 0, 0]);
-    this.face([c[1], c[2], c[6], c[5]], [1, 0, 0]);
-    this.face([c[0], c[1], c[5], c[4]], [0, -1, 0]);
-    this.face([c[3], c[2], c[6], c[7]], [0, 1, 0]);
+    const uv = (pick: (p: V3) => UV) => (ids: readonly number[]) => (tile ? ids.map((i) => pick(c[i]!)) : undefined);
+    const xy = uv((p) => [p[0] / tile!, p[1] / tile!]);
+    const zy = uv((p) => [p[2] / tile!, p[1] / tile!]);
+    const xz = uv((p) => [p[0] / tile!, p[2] / tile!]);
+    const quad = (ids: readonly [number, number, number, number], out: V3, map: (ids: readonly number[]) => UV[] | undefined) => {
+      const m = map(ids);
+      this.face(ids.map((i) => c[i]!), out, m && [m[0]!, m[1]!, m[2]!, m[3]!]);
+    };
+    quad([0, 1, 2, 3], [0, 0, -1], xy);
+    quad([4, 5, 6, 7], [0, 0, 1], xy);
+    quad([0, 3, 7, 4], [-1, 0, 0], zy);
+    quad([1, 2, 6, 5], [1, 0, 0], zy);
+    quad([0, 1, 5, 4], [0, -1, 0], xz);
+    quad([3, 2, 6, 7], [0, 1, 0], xz);
     return this;
   }
 

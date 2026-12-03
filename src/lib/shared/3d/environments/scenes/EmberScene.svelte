@@ -8,11 +8,7 @@
   import { onMount, untrack } from "svelte";
   import { tryGetAdaptiveQualityContext } from "../../context/adaptive-quality-context";
   import { getSceneFeatureContext } from "../../scene-features/context/scene-feature-context";
-  import {
-    createDefaultEmberConfig,
-    isEmberAtmosphereLookId,
-    type EmberSceneConfig,
-  } from "../domain/models/scene-configs";
+  import type { EmberSceneConfig } from "../domain/models/scene-configs";
   import { prefersReducedMotion } from "../primitives/motion-preference";
   import {
     createLoadedEmberEnvironmentWorld,
@@ -20,34 +16,17 @@
   } from "../worlds/ember/ember-environment-world";
 
   interface Props {
+    /**
+     * The Scene Lab still passes its Ember knobs. The lifted basalt shelf
+     * (2026-12-02) is authored rather than configured, so they no longer apply.
+     */
     config?: EmberSceneConfig;
     stageRadius?: number;
     stageRadiusGrowth?: number;
   }
 
-  let { config, stageRadius = 3, stageRadiusGrowth = 0 }: Props = $props();
+  let { stageRadius = 3, stageRadiusGrowth = 0 }: Props = $props();
 
-  const requestedLook = (() => {
-    if (
-      typeof window === "undefined" ||
-      !import.meta.env.DEV ||
-      !window.location.pathname.startsWith("/test/")
-    ) {
-      return undefined;
-    }
-    const requested = new URLSearchParams(window.location.search).get(
-      "emberLook"
-    );
-    return isEmberAtmosphereLookId(requested) ? requested : undefined;
-  })();
-  const activeConfig = $derived(
-    config ?? createDefaultEmberConfig(requestedLook)
-  );
-  const groundDetailEnabled =
-    !import.meta.env.DEV ||
-    typeof window === "undefined" ||
-    new URLSearchParams(window.location.search).get("emberGroundDetail") !==
-      "off";
   const { camera, renderer: rendererValue, scene: sceneValue } = useThrelte();
   const scene = resolveThrelteScene(sceneValue);
   const renderer = resolveThrelteRenderer(rendererValue);
@@ -58,11 +37,10 @@
   } catch {
     // Ember can render in isolated scene harnesses without the boot curtain.
   }
-  let world: EmberEnvironmentWorld | null = null;
+  let world: EmberEnvironmentWorld | null = $state.raw(null);
   let elapsed = 0;
 
   $effect(() => {
-    const nextConfig = activeConfig;
     const nextGroundY = untrack(() => userProportionsState.groundY);
     let cancelled = false;
     let attached: EmberEnvironmentWorld | null = null;
@@ -72,15 +50,15 @@
     void createLoadedEmberEnvironmentWorld({
       renderer,
       groundY: nextGroundY,
-      config: nextConfig,
-      stageRadius,
-      stageRadiusGrowth,
+      // The shelf regrows in place when the cast changes (below); a new cast
+      // must not reload the whole world.
+      stageRadius: untrack(() => stageRadius),
+      stageRadiusGrowth: untrack(() => stageRadiusGrowth),
       // Sampled per load: a tier step under frame pressure must not reload
       // the whole world (CelestialScene documents the flash that caused).
       qualityTier: untrack(() => adaptiveQuality?.contentTier),
       shadows: untrack(() => adaptiveQuality?.config.enableShadows ?? true),
       reducedMotion: prefersReducedMotion(),
-      groundDetailEnabled,
       onProgress: (fraction) => {
         if (!cancelled) {
           sceneFeatures?.reportProgress("environment", fraction);
@@ -93,12 +71,12 @@
           return;
         }
         attached = next;
-        world = next;
         elapsed = 0;
         next.setGroundY(userProportionsState.groundY);
         scene.add(next.root);
         scene.fog = next.fog;
         scene.background = next.background;
+        world = next;
         sceneFeatures?.reportProgress("environment", 1);
         sceneFeatures?.reportReady("environment");
       })
@@ -107,14 +85,14 @@
         console.error("[EmberScene] environment failed to load", error);
         sceneFeatures?.reportFailed(
           "environment",
-          "The Ember environment couldn't load."
+          "The Ember environment could not load."
         );
       });
 
     return () => {
       cancelled = true;
       if (!attached) return;
-      if (world === attached) world = null;
+      if (untrack(() => world) === attached) world = null;
       scene.remove(attached.root);
       if (scene.fog === attached.fog) scene.fog = previousFog;
       if (scene.background === attached.background) {
@@ -126,6 +104,10 @@
 
   $effect(() => {
     world?.setGroundY(userProportionsState.groundY);
+  });
+
+  $effect(() => {
+    world?.setStageBounds(stageRadius, stageRadiusGrowth);
   });
 
   useTask((delta) => {

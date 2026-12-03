@@ -1,0 +1,19 @@
+{
+  "source": "scripts/build-winter-pond.py (opens blender/winter/blue-hour-lodge.blend read-only)",
+  "layout": "scripts/winter-pond-layout.json",
+  "bytes": 3044816,
+  "textureBytes": 562900,
+  "compression": "EXT_meshopt_compression; quantized positions (16 bit)",
+  "textureFormat": "WebP, maximum 512 square",
+  "sha256": "46a91871ce723ffe931bf49771bf8618834c1808cac526e2df9e796bafdc1cf4",
+  "meshes": 26,
+  "fixedClearance": {
+    "lodge": 27.27,
+    "lantern": 32.75,
+    "window": 28.67,
+    "roof": 27.4,
+    "midConifer": 32.05,
+    "spruce": 17.06,
+    "farSpruce": 76.01
+  }
+}

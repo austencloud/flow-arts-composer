@@ -135,6 +135,22 @@ describe("guide-overrides", () => {
       expect(hasOverride("t1l-djii")).toBe(true);
     });
 
+    it("loadOverrides converts a legacy blue/red override so it draws its hands", async () => {
+      // ex-v2 was saved in the old shape and printed as empty grids (2026-12-01).
+      const legacy = JSON.parse(JSON.stringify([makeStep(1)]));
+      for (const st of legacy) {
+        st.motions = { blue: st.motions.left, red: st.motions.right };
+      }
+      mockGetDocs.mockResolvedValue({
+        forEach: (cb: (d: unknown) => void) =>
+          cb({ id: "ex-v2", data: () => ({ steps: legacy }) }),
+      });
+
+      const steps = (await loadOverrides()).get("ex-v2")!;
+      expect(steps[0]!.motions.left?.startLocation).toBe("n");
+      expect(steps[0]!.motions.right?.startLocation).toBe("s");
+    });
+
     it("saveOverride writes plain-JSON (no class instances / undefined) to Firestore", async () => {
       const strip = [makeStep(0), makeStep(1)];
       // No existing doc — snapshotRevision sees "not found".

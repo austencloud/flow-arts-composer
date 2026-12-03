@@ -24,11 +24,11 @@
   </button>
   <button
     class="tgl"
-    aria-pressed={pageNumberPrefs.show}
-    onclick={() => (pageNumberPrefs.show = !pageNumberPrefs.show)}
+    aria-pressed={pageNumberPrefs.print}
+    onclick={() => (pageNumberPrefs.print = !pageNumberPrefs.print)}
   >
-    <span class="dot" class:on={pageNumberPrefs.show} aria-hidden="true"></span>
-    Page numbers · {pageNumberPrefs.show ? "On" : "Off"}
+    <span class="dot" class:on={pageNumberPrefs.print} aria-hidden="true"></span>
+    Page numbers · {pageNumberPrefs.print ? "On" : "Off"}
   </button>
   <button
     class="tgl"

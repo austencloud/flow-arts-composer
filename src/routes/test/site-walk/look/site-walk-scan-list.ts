@@ -56,7 +56,8 @@ export const SCANS = {
     sharp: true,
     normalOf: "brick-red",
   },
-  stone: { wide: 2, high: 2, albedo: true, sharp: false },
+  // Raised a little: from a low sun the coursed stone of a ledge or a wall should stand out from its mortar.
+  stone: { wide: 2, high: 2, albedo: true, sharp: false, relief: 1.6 },
   siding: {
     wide: 16 * LAP,
     high: 8 * LAP,
@@ -121,6 +122,8 @@ export function neededScans(
     if (ground.base === "grass") needed.add("lawn");
     if (ground.lot === "mulch") needed.add("mulch");
     if (ground.patio === "concrete" || walks.length) needed.add("concrete");
+    // A raised block's cut tops, caps and nosings are the stone photograph at slab scale.
+    if (around.raised.length) needed.add("stone");
     if (roads.length) needed.add("street");
     for (const patch of patches) {
       if (patch.surface === "asphalt") needed.add("street");
@@ -131,6 +134,8 @@ export function neededScans(
       for (const part of building.parts) {
         const scan = WALL_SCAN[part.wall];
         if (scan) needed.add(scan);
+        // A flat roof's gravel deck lies on the poured slab's photograph.
+        if (part.roof.type === "flat") needed.add("concrete");
       }
     }
     if (trees.some((tree) => tree.kind === "bare")) needed.add("bark");

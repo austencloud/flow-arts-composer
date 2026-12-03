@@ -23,7 +23,7 @@ import {
   warmSelectedSceneAssets,
 } from "#lib/shared/3d/scene-boot/scene-prefetch.js";
 
-const OCEAN_URLS = sceneAssetUrls(BackgroundType.OCEAN);
+const FOREST_URLS = sceneAssetUrls(BackgroundType.FOREST);
 
 function setNavigatorProperty(key: "onLine" | "connection", value: unknown): void {
   Object.defineProperty(navigator, key, {
@@ -67,43 +67,43 @@ function fetchedUrls(): string[] {
 
 describe("warmSceneAssets", () => {
   it("requests the selected environment's models at low priority", async () => {
-    warmSceneAssets(BackgroundType.OCEAN);
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(OCEAN_URLS.length));
-    expect(fetchedUrls()).toEqual([...OCEAN_URLS]);
+    warmSceneAssets(BackgroundType.FOREST);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(FOREST_URLS.length));
+    expect(fetchedUrls()).toEqual([...FOREST_URLS]);
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ priority: "low" });
   });
 
   it("fetches nothing the second time — a remount must not re-download a scene", async () => {
-    warmSceneAssets(BackgroundType.OCEAN);
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(OCEAN_URLS.length));
+    warmSceneAssets(BackgroundType.FOREST);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(FOREST_URLS.length));
 
     fetchMock.mockClear();
-    warmSceneAssets(BackgroundType.OCEAN);
+    warmSceneAssets(BackgroundType.FOREST);
     await Promise.resolve();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("retries a URL whose warm fetch failed", async () => {
     fetchMock.mockRejectedValueOnce(new Error("offline mid-flight"));
-    warmSceneAssets(BackgroundType.OCEAN);
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(OCEAN_URLS.length));
+    warmSceneAssets(BackgroundType.FOREST);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(FOREST_URLS.length));
 
     fetchMock.mockClear();
-    warmSceneAssets(BackgroundType.OCEAN);
+    warmSceneAssets(BackgroundType.FOREST);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(fetchedUrls()).toEqual([OCEAN_URLS[0]]);
+    expect(fetchedUrls()).toEqual([FOREST_URLS[0]]);
   });
 
   it("spends nothing when the user has asked for Data Saver", async () => {
     setNavigatorProperty("connection", { saveData: true });
-    warmSceneAssets(BackgroundType.OCEAN);
+    warmSceneAssets(BackgroundType.FOREST);
     await Promise.resolve();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("spends nothing while offline", async () => {
     setNavigatorProperty("onLine", false);
-    warmSceneAssets(BackgroundType.OCEAN);
+    warmSceneAssets(BackgroundType.FOREST);
     await Promise.resolve();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -185,7 +185,7 @@ describe("cancelling a warm-up", () => {
   });
 
   it("stops a warm-up part way and lets the next one fetch those models", async () => {
-    expect(OCEAN_URLS.length).toBeGreaterThan(1);
+    expect(FOREST_URLS.length).toBeGreaterThan(1);
     const leave = new AbortController();
     // The first model is still downloading when the visitor leaves.
     fetchMock.mockImplementationOnce(
@@ -196,7 +196,7 @@ describe("cancelling a warm-up", () => {
           );
         })
     );
-    warmSceneAssets(BackgroundType.OCEAN, leave.signal);
+    warmSceneAssets(BackgroundType.FOREST, leave.signal);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ signal: leave.signal });
 
@@ -205,9 +205,9 @@ describe("cancelling a warm-up", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
 
     fetchMock.mockClear();
-    warmSceneAssets(BackgroundType.OCEAN);
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(OCEAN_URLS.length));
-    expect(fetchedUrls()).toEqual([...OCEAN_URLS]);
+    warmSceneAssets(BackgroundType.FOREST);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(FOREST_URLS.length));
+    expect(fetchedUrls()).toEqual([...FOREST_URLS]);
   });
 });
 

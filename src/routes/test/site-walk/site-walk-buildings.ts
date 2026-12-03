@@ -25,6 +25,7 @@ import {
   type WindowRow,
 } from "./site-walk-around";
 import { seededRandom, turned, type Pt } from "./site-walk-plan";
+import { AROUND_TILE } from "./site-walk-around-textures";
 import type { SiteFloor } from "./site-walk-floor";
 
 /** Metres one repeat of each wall picture covers (brick: sixteen courses). */
@@ -52,6 +53,10 @@ export interface BuildingGeometries {
   /** Window and door frames, sills. */
   trim: BufferGeometry[];
   door: BufferGeometry[];
+  /** Painted doors, by colour. */
+  painted: Map<string, BufferGeometry[]>;
+  /** Cut stone: the base course under a stone wall. */
+  dressed: BufferGeometry[];
   garage: BufferGeometry[];
   groove: BufferGeometry[];
   emblem: BufferGeometry[];
@@ -71,6 +76,8 @@ const FRAME = {
   trimOut: 0.03,
 } as const;
 const FASCIA_BOARD = 0.2;
+/** The cut stone a stone wall stands on: how high above the floor in front of it, and how far it stands out (m). */
+const BASE_COURSE = { height: 0.45, out: 0.035 } as const;
 
 function emptyGeometries(): BuildingGeometries {
   return {
@@ -82,6 +89,8 @@ function emptyGeometries(): BuildingGeometries {
     glassLit: [],
     trim: [],
     door: [],
+    painted: new Map(),
+    dressed: [],
     garage: [],
     groove: [],
     emblem: [],
@@ -99,6 +108,10 @@ class PartBuilders {
   drain(key: string): BufferGeometry | null {
     return this.by.get(key)?.build() ?? null;
   }
+  /** Every key in use that starts with `prefix`. */
+  keys(prefix: string): string[] {
+    return [...this.by.keys()].filter((k) => k.startsWith(prefix));
+  }
 }
 
 /** The face a rect part's wall stands on, in the part's own frame. */
@@ -108,7 +121,8 @@ interface FaceFrame {
   outward: V3;
   at(u: number, y: number, out?: number): V3;
   /** A box from offset u0 to u1, height y0 to y1, standing out o0 to o1 from the wall. */
-  slab(b: MeshBuilder, u0: number, u1: number, y0: number, y1: number, o0: number, o1: number): void;
+  /** A box on the face; with `tile`, its picture lies on it at true size. */
+  slab(b: MeshBuilder, u0: number, u1: number, y0: number, y1: number, o0: number, o1: number, tile?: number): void;
 }
 
 function faceFrame(part: RectPart, side: FaceSide): FaceFrame {
@@ -123,10 +137,10 @@ function faceFrame(part: RectPart, side: FaceSide): FaceFrame {
     length: side === "n" || side === "s" ? part.w : part.d,
     outward,
     at,
-    slab(b, u0, u1, y0, y1, o0, o1) {
+    slab(b, u0, u1, y0, y1, o0, o1, tile) {
       const p = at(u0, y0, o0);
       const q = at(u1, y1, o1);
-      b.box(Math.min(p[0], q[0]), Math.max(p[0], q[0]), y0, y1, Math.min(p[2], q[2]), Math.max(p[2], q[2]));
+      b.box(Math.min(p[0], q[0]), Math.max(p[0], q[0]), y0, y1, Math.min(p[2], q[2]), Math.max(p[2], q[2]), tile);
     },
   };
 }
@@ -172,18 +186,43 @@ function addFace(part: RectPart, id: string, side: FaceSide, b: PartBuilders, ow
     const h = Math.min(sill + d.h, H - 0.2);
     const u0 = d.at - d.w / 2;
     const u1 = d.at + d.w / 2;
-    b.get(d.glass ? "glassDark" : "door").face(
+    const trim = b.get("trim");
+    const leaf = d.colour ? b.get(`paint:${d.colour}`) : b.get(d.glass ? "glassDark" : "door");
+    leaf.face(
       [frame.at(u0, sill + 0.05, FRAME.leaf), frame.at(u1, sill + 0.05, FRAME.leaf), frame.at(u1, h, FRAME.leaf), frame.at(u0, h, FRAME.leaf)],
       frame.outward,
     );
-    const trim = b.get("trim");
+    // Glass either side of the leaves, each pane in its own frame.
+    const g = d.sideGlass;
+    if (g > 0) {
+      for (const [a, c] of [
+        [u0 - FRAME.width - g, u0 - FRAME.width],
+        [u1 + FRAME.width, u1 + FRAME.width + g],
+      ] as const) {
+        b.get("glassDark").face(
+          [frame.at(a, sill + 0.05, FRAME.glassOut), frame.at(c, sill + 0.05, FRAME.glassOut), frame.at(c, h, FRAME.glassOut), frame.at(a, h, FRAME.glassOut)],
+          frame.outward,
+        );
+        frame.slab(trim, a - FRAME.width, a, sill, h + FRAME.width, 0, FRAME.depth);
+        frame.slab(trim, a, c, h, h + FRAME.width, 0, FRAME.depth);
+        frame.slab(trim, a, c, sill, sill + 0.05, 0, FRAME.depth);
+      }
+    }
     frame.slab(trim, u0 - FRAME.width, u0, sill, h + FRAME.width, 0, FRAME.depth);
     frame.slab(trim, u1, u1 + FRAME.width, sill, h + FRAME.width, 0, FRAME.depth);
     frame.slab(trim, u0, u1, h, h + FRAME.width, 0, FRAME.depth);
+    if (d.colour) {
+      // Painted leaves: the meeting stile of a pair, and a long pull on each leaf beside it.
+      const handle = sill + 0.95;
+      if (d.leaves === 2) {
+        frame.slab(trim, d.at - 0.012, d.at + 0.012, sill + 0.05, h, FRAME.leaf, FRAME.leaf + 0.01);
+        for (const u of [d.at - 0.09, d.at + 0.07]) frame.slab(trim, u, u + 0.02, handle - 0.2, handle + 0.2, FRAME.leaf, FRAME.leaf + 0.05);
+      } else frame.slab(trim, u1 - 0.12, u1 - 0.1, handle - 0.2, handle + 0.2, FRAME.leaf, FRAME.leaf + 0.05);
+    } else if (d.glass) frame.slab(trim, d.at - 0.015, d.at + 0.015, sill + 0.05, h, 0, FRAME.depth * 0.6);
     // A small light on a solid door, and a handle.
-    if (d.glass) frame.slab(trim, d.at - 0.015, d.at + 0.015, sill + 0.05, h, 0, FRAME.depth * 0.6);
     else frame.slab(trim, u1 - 0.18, u1 - 0.12, sill + 0.95, sill + 1.1, FRAME.leaf, FRAME.leaf + 0.05);
-    keepClear.push({ from: u0 - FRAME.width, to: u1 + FRAME.width });
+    const wide = g > 0 ? g + FRAME.width * 2 : FRAME.width;
+    keepClear.push({ from: u0 - wide, to: u1 + wide });
   }
   if (own?.garage) {
     const g = own.garage;
@@ -245,6 +284,17 @@ function addFace(part: RectPart, id: string, side: FaceSide, b: PartBuilders, ow
     }
   }
 
+  if (part.wall === "stone") {
+    // Stone stands on a base course of cut stone, a little proud of the wall, up from the floor in front.
+    const base = (floor ? floor.highestNear(onPlan(part, frame.at(0, 0, 0.3)), 0.45) : 0) + BASE_COURSE.height;
+    let from = -L / 2 - BASE_COURSE.out;
+    const gaps = [...keepClear].sort((p, q) => p.from - q.from);
+    for (const gap of [...gaps, { from: L / 2 + BASE_COURSE.out, to: Infinity }]) {
+      if (gap.from > from + 0.05) frame.slab(b.get("dressed"), from, gap.from, 0, Math.min(base, H), 0, BASE_COURSE.out, AROUND_TILE.cutStone);
+      from = Math.max(from, gap.to);
+    }
+  }
+
   if (own?.emblem) {
     const e = own.emblem;
     const star = starSegments(e.points, e.skip, e.size / 2);
@@ -284,7 +334,10 @@ function flatRoof(part: RectPart, b: PartBuilders): void {
     { p: [-hw, hd], q: [-hw, -hd], out: [-1, 0, 0] },
   ];
   const fascia = b.get("fascia");
-  for (const { p, q, out } of edges)
+  // The board's picture runs along it a seam every `AROUND_TILE.fascia`, and its whole depth up.
+  let run = 0;
+  for (const { p, q, out } of edges) {
+    const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
     fascia.face(
       [
         [p[0], y0, p[1]],
@@ -293,7 +346,15 @@ function flatRoof(part: RectPart, b: PartBuilders): void {
         [p[0], y1, p[1]],
       ],
       out,
+      [
+        [run / AROUND_TILE.fascia, 1],
+        [(run + length) / AROUND_TILE.fascia, 1],
+        [(run + length) / AROUND_TILE.fascia, 0],
+        [run / AROUND_TILE.fascia, 0],
+      ],
     );
+    run += length;
+  }
   fascia.face(
     [
       [-hw, y0, -hd],
@@ -303,6 +364,7 @@ function flatRoof(part: RectPart, b: PartBuilders): void {
     ],
     [0, -1, 0],
   );
+  const deck = AROUND_TILE.roofDeck;
   b.get("roofTop").face(
     [
       [-hw, y1, -hd],
@@ -311,6 +373,12 @@ function flatRoof(part: RectPart, b: PartBuilders): void {
       [-hw, y1, hd],
     ],
     [0, 1, 0],
+    [
+      [-hw / deck, -hd / deck],
+      [hw / deck, -hd / deck],
+      [hw / deck, hd / deck],
+      [-hw / deck, hd / deck],
+    ],
   );
 }
 
@@ -447,16 +515,45 @@ function buildRect(out: BuildingGeometries, id: string, part: RectPart, floor: S
   collect(out, b, part.wall, m, shingles);
 }
 
-function buildPoly(out: BuildingGeometries, part: PolyPart): void {
+function buildPoly(out: BuildingGeometries, part: PolyPart, floor: SiteFloor | null): void {
   const b = new PartBuilders();
   const H = part.height;
   const tile = WALL_TILE[part.wall];
   const wall = b.get(`wall:${part.wall}`);
   const sign = Math.sign(ringArea(part.points)) || 1;
+  // The courses run on round the corners of a curved wall, so a round end reads as one wall.
+  let run = 0;
   part.points.forEach((p, i) => {
     const q = part.points[(i + 1) % part.points.length]!;
     const n = edgeOutward(p, q, sign);
     const length = Math.hypot(q.x - p.x, q.z - p.z);
+    if (part.wall === "stone" && length > 1e-6) {
+      // The base course, up from the floor in front of this stretch of wall.
+      const mid = { x: (p.x + q.x) / 2 + n.x * 0.3, z: (p.z + q.z) / 2 + n.z * 0.3 };
+      const top = Math.min((floor ? floor.highestNear(mid, 0.45) : 0) + BASE_COURSE.height, H);
+      const o = BASE_COURSE.out;
+      const a: V3 = [p.x + n.x * o, 0, p.z + n.z * o];
+      const c: V3 = [q.x + n.x * o, 0, q.z + n.z * o];
+      const dressed = b.get("dressed");
+      dressed.face([a, c, [c[0], top, c[2]], [a[0], top, a[2]]], [n.x, 0, n.z], [
+        [run / tile, 0],
+        [(run + length) / tile, 0],
+        [(run + length) / tile, top / tile],
+        [run / tile, top / tile],
+      ]);
+      dressed.face(
+        [
+          [p.x, top, p.z],
+          [q.x, top, q.z],
+          [c[0], top, c[2]],
+          [a[0], top, a[2]],
+        ],
+        [0, 1, 0],
+      );
+    }
+    const u0 = run / tile;
+    const u1 = (run + length) / tile;
+    run += length;
     wall.face(
       [
         [p.x, 0, p.z],
@@ -466,19 +563,21 @@ function buildPoly(out: BuildingGeometries, part: PolyPart): void {
       ],
       [n.x, 0, n.z],
       [
-        [0, 0],
-        [length / tile, 0],
-        [length / tile, H / tile],
-        [0, H / tile],
+        [u0, 0],
+        [u1, 0],
+        [u1, H / tile],
+        [u0, H / tile],
       ],
     );
   });
   const ring = offsetRing(part.points, part.roof.overhang);
   const y1 = H + SURROUND_SIZES.fasciaDepth;
   const fascia = b.get("fascia");
+  let along = 0;
   ring.forEach((p, i) => {
     const q = ring[(i + 1) % ring.length]!;
     const n = edgeOutward(p, q, sign);
+    const length = Math.hypot(q.x - p.x, q.z - p.z);
     fascia.face(
       [
         [p.x, H, p.z],
@@ -487,10 +586,17 @@ function buildPoly(out: BuildingGeometries, part: PolyPart): void {
         [p.x, y1, p.z],
       ],
       [n.x, 0, n.z],
+      [
+        [along / AROUND_TILE.fascia, 1],
+        [(along + length) / AROUND_TILE.fascia, 1],
+        [(along + length) / AROUND_TILE.fascia, 0],
+        [along / AROUND_TILE.fascia, 0],
+      ],
     );
+    along += length;
   });
   fascia.cap(ring, H, false);
-  b.get("roofTop").cap(ring, y1, true);
+  b.get("roofTop").cap(ring, y1, true, AROUND_TILE.roofDeck);
   collect(out, b, part.wall, new Matrix4(), null);
 }
 
@@ -508,6 +614,13 @@ function collect(out: BuildingGeometries, b: PartBuilders, wallKind: WallKind, m
   put(out.glassLit, "glassLit");
   put(out.trim, "trim");
   put(out.door, "door");
+  put(out.dressed, "dressed");
+  for (const key of b.keys("paint:")) {
+    const colour = key.slice("paint:".length);
+    let list = out.painted.get(colour);
+    if (!list) out.painted.set(colour, (list = []));
+    put(list, key);
+  }
   put(out.garage, "garage");
   put(out.groove, "groove");
   put(out.emblem, "emblem");
@@ -520,7 +633,7 @@ export function buildingGeometries(building: BuildingShape, floor: SiteFloor | n
   building.parts.forEach((part, index) => {
     const id = `${building.id}:${index}`;
     if (part.shape === "rect") buildRect(out, id, part, floor);
-    else buildPoly(out, part);
+    else buildPoly(out, part, floor);
   });
   return out;
 }

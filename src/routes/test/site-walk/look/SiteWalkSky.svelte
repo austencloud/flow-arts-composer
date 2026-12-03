@@ -11,6 +11,8 @@
   import { T, useTask, useThrelte } from "@threlte/core";
   import {
     BackSide,
+    Color,
+    HemisphereLight,
     Mesh,
     PMREMGenerator,
     Scene,
@@ -27,7 +29,7 @@
   import Starfield from "#lib/shared/3d/environments/primitives/Starfield.svelte";
   import { reducedMotion } from "#lib/shared/transitions/motion.js";
   import { JAM_MOON_DIRECTION } from "../../flow-fest-jam/flow-fest-jam-light";
-  import type { LookRecipe } from "./site-walk-look";
+  import { radiance, type LookRecipe } from "./site-walk-look";
   import {
     SKY_BASE_GLSL,
     SKY_CLOUD_GLSL,
@@ -190,11 +192,19 @@
     captured = next;
   }
 
+  /** The recipe's faint fill light. */
+  const fill = new HemisphereLight(new Color(0, 0, 0), new Color(0, 0, 0), 0);
+
   $effect(() => {
     const look = props.look;
     applySky(uniforms, look);
     domeMaterial.uniforms.uMoon!.value = look.sky.moon;
     scene.environmentIntensity = look.environment;
+    // The recipe's faint fill: a cool sky over, a little warm ground under. Always in
+    // the scene (at nothing by day) so changing the hour never rebuilds a shader.
+    radiance(look.fill.sky, fill.color);
+    radiance(look.fill.ground, fill.groundColor);
+    fill.intensity = Math.PI;
     untrack(capture);
   });
 
@@ -235,6 +245,7 @@
 </script>
 
 <!-- Group order: the dome, the stars on it, the clouds in front of both, then the site. -->
+<T is={fill} />
 <T.Group renderOrder={-3}><T is={dome} /></T.Group>
 <T.Group renderOrder={-2}><Starfield config={stars} /></T.Group>
 <T.Group renderOrder={-1}><T is={clouds} /></T.Group>

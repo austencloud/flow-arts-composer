@@ -1,13 +1,13 @@
 {
   "id": "ocean",
   "label": "Ocean",
-  "glbUrl": "/models/ocean/ocean-environment.glb",
+  "glbUrl": "/models/ocean/ocean-plaza.glb",
   "license": "first-party",
   "attribution": null,
-  "source": "scripts/blender-export-ocean-seabed.py",
-  "compression": { "geometry": "meshopt", "texture": "ktx2" },
+  "source": "scripts/build-ocean-plaza.py",
+  "compression": { "geometry": "meshopt", "texture": "none" },
   "requiresAsyncLoad": true,
   "featureKey": "environment",
-  "glbProgressWeight": 0.4,
+  "glbProgressWeight": 1,
   "runtime": "ocean"
 }

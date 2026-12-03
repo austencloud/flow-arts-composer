@@ -38,6 +38,10 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uMoonGlowOpacity;
   uniform float uMoonSurfaceLift;
   uniform float uMoonHorizonWarmth;
+  uniform vec3 uSunsetDirection;
+  uniform vec3 uAfterglowRose;
+  uniform vec3 uAfterglowAmber;
+  uniform float uAfterglow;
   varying vec3 vSkyDirection;
 
   void main() {
@@ -53,6 +57,20 @@ const FRAGMENT_SHADER = /* glsl */ `
       }
     } else {
       color = mix(uBottomColor, uTopColor, h);
+    }
+
+    // Just after sunset: a band of fading rose and amber low over the
+    // mountains, strongest where the sun went down, rose above amber.
+    if (uAfterglow > 0.0) {
+      vec2 flatDir = normalize(skyDirection.xz + vec2(1e-5));
+      vec2 sunFlat = normalize(uSunsetDirection.xz);
+      float toward = dot(flatDir, sunFlat) * 0.5 + 0.5;
+      float side = pow(toward, 2.2);
+      float elevation = skyDirection.y;
+      float amberBand = exp(-pow((elevation - 0.03) / 0.07, 2.0)) * side;
+      float roseBand = exp(-pow((elevation - 0.13) / 0.12, 2.0)) * (0.35 + 0.65 * side);
+      color = mix(color, uAfterglowRose, clamp(roseBand * 0.55 * uAfterglow, 0.0, 1.0));
+      color = mix(color, uAfterglowAmber, clamp(amberBand * 0.7 * uAfterglow, 0.0, 1.0));
     }
 
     if (uMoonEnabled > 0.5) {
@@ -135,10 +153,18 @@ function moonAngularDiameter(config: MoonConfig): number {
   return 0.52;
 }
 
+export interface WinterAfterglow {
+  sunsetDirection: Vector3;
+  rose: string;
+  amber: string;
+  strength: number;
+}
+
 export function createWinterSky(
   sky: SkyGradientConfig,
   moon: MoonConfig,
-  moonTexture: Texture
+  moonTexture: Texture | null,
+  afterglow?: WinterAfterglow
 ): WinterSky {
   const geometry = new SphereGeometry(sky.radius ?? 200, 32, 32);
   const material = new ShaderMaterial({
@@ -147,7 +173,7 @@ export function createWinterSky(
       uMidColor: { value: new Color(sky.midColor ?? sky.topColor) },
       uBottomColor: { value: new Color(sky.bottomColor) },
       uHasMid: { value: sky.midColor ? 1 : 0 },
-      uMoonEnabled: { value: moon.enabled ? 1 : 0 },
+      uMoonEnabled: { value: moon.enabled && moonTexture ? 1 : 0 },
       uMoonTexture: { value: moonTexture },
       uMoonDirection: { value: moonDirection(moon) },
       uMoonAngularRadius: {
@@ -158,6 +184,12 @@ export function createWinterSky(
       uMoonGlowOpacity: { value: moon.glowOpacity ?? 0.025 },
       uMoonSurfaceLift: { value: moon.surfaceLift ?? 0 },
       uMoonHorizonWarmth: { value: moon.horizonWarmth ?? 1 },
+      uSunsetDirection: {
+        value: afterglow?.sunsetDirection.clone() ?? new Vector3(0, 0, -1),
+      },
+      uAfterglowRose: { value: new Color(afterglow?.rose ?? '#000000') },
+      uAfterglowAmber: { value: new Color(afterglow?.amber ?? '#000000') },
+      uAfterglow: { value: afterglow?.strength ?? 0 },
     },
     vertexShader: VERTEX_SHADER,
     fragmentShader: FRAGMENT_SHADER,

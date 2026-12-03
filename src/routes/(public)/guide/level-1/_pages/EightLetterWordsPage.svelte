@@ -8,9 +8,10 @@
    * "1.2 - 8-Letter Words" artboard (word 2 reads CΣNZIΘUW - the U is a U, dataset-confirmed) (old p41; CAP→LOOP
    * facelift).
    *
-   * FLAGGED LAYOUT DEVIATION: the original artboard is LANDSCAPE (Start + 8
-   * across). This book is portrait, so each word reflows to the 16-count
-   * layout: Start + 4 rows of 4. Content (every motion) is unchanged.
+   * Layout follows the original: each word reads eight across, one
+   * repetition per row (Start + 1-8, then 9-16 under 1-8), with the word and
+   * its LOOP type centred above. Cells are 66pt (88px), the smallest a row
+   * pictograph may print, so nine columns fill the sheet's width.
    *
    * Two 8-letter words, each repeated twice → 16 counts:
    *   IIΩXKEΣY - Rotated LOOP (second repetition = 180° rotation). Variations
@@ -143,7 +144,7 @@
       key: "el-iixksy",
       word: "IIΩXKEΣY",
       tag: "Rotated LOOP",
-      rowY: 96,
+      rowY: 196,
       startLetter: Letter.BETA,
       startLeft: SO_,
       startRight: SO_,
@@ -240,23 +241,24 @@
     Object.fromEntries(SEQS.map((q) => [q.key, resolvedStrip(q)]))
   );
 
-  // ── Geometry (portrait reflow - Start + 4 rows of 4 per word) ──────────────
-  const CELL = 80;
-  const START_X = 128;
-  const ROW_X = 208;
-  const RULES = [84, 436];
+  // ── Geometry (the original's rows: Start + 8 across, one repetition per row)
+  const CELL = 66; // pt; ×S = 88px, the row-pictograph floor
+  const PER_ROW = 8;
+  const START_X = (612 - CELL * (PER_ROW + 1)) / 2;
+  const ROW_X = START_X + CELL;
+  const RULES = [118, 370];
   const LABELS = [
-    { word: "IIΩXKEΣY", tag: "Rotated LOOP", y: 210 },
-    { word: "CΣNZIΘUW", tag: "Reflected + Swapped LOOP", y: 562 },
+    { word: "IIΩXKEΣY", tag: "Rotated LOOP", y: 140 },
+    { word: "CΣNZIΘUW", tag: "Reflected + Swapped LOOP", y: 392 },
   ];
 
   // ── Text (LOOP facelift) ────────────────────────────────────────────────────
   type Para = { y: number; fs: number; lh: number; html: string };
   let PARAS: Para[] = $state([
     {
-      y: 44,
+      y: 58,
       fs: 15,
-      lh: 18,
+      lh: 24,
       html:
         "Words can be any length.<br>" +
         "These 8-letter words repeat twice, to create 16-count sequences.",
@@ -293,31 +295,30 @@
     ></div>
   {/each}
 
-  <!-- Word labels + classification tags (left margin). -->
+  <!-- Word + LOOP type, centred above each word. -->
   {#each LABELS as m (m.word)}
     <span
       class="margin-word"
-      style="left:{4 * S}px; top:{m.y * S}px; width:{118 *
-        S}px; font-size:{13.5 * S}px"
+      style="left:0; right:0; top:{m.y * S}px; font-size:{19 * S}px"
       ><span class="tka-font">{m.word}</span></span
     >
     <span
       class="margin-tag"
-      style="left:{4 * S}px; top:{(m.y + 24) * S}px; width:{118 *
-        S}px; font-size:{12.5 * S}px">({localizeLevel1Text(m.tag)})</span
+      style="left:0; right:0; top:{(m.y + 28) * S}px; font-size:{13 *
+        S}px">({localizeLevel1Text(m.tag)})</span
     >
   {/each}
 
-  <!-- The two words: Start + 4 rows of 4, each one clickable strip. -->
+  <!-- The two words: Start + 8 across, then 9-16; each one clickable strip. -->
   {#each SEQS as q (q.key)}
     <div
       class="seq tka-seq-cell"
       class:is-hovered={selection?.isHovered(q.key)}
       class:is-selected={selection?.isSelected(q.key)}
       style="left:{START_X * S}px; top:{q.rowY * S}px; width:{(ROW_X +
-        CELL * 4 -
+        CELL * PER_ROW -
         START_X) *
-        S}px; height:{CELL * 4 * S}px"
+        S}px; height:{CELL * 2 * S}px"
     >
       <div
         class="mini"
@@ -339,8 +340,8 @@
           class="mini"
           class:guide-step-active={activeStep?.key === q.key &&
             activeStep.ringStep === i + 1}
-          style="left:{(ROW_X - START_X + (i % 4) * CELL) *
-            S}px; top:{Math.floor(i / 4) * CELL * S}px; width:{CELL *
+          style="left:{(ROW_X - START_X + (i % PER_ROW) * CELL) *
+            S}px; top:{Math.floor(i / PER_ROW) * CELL * S}px; width:{CELL *
             S}px; height:{CELL * S}px"
         >
           <PictographContainer

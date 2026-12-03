@@ -36,6 +36,36 @@ import type {
   MessageOutboxRecord,
 } from "#lib/shared/inbox/domain/message-delivery-models.js";
 
+/** The two fields of Dexie's private open state this file reads. */
+interface DexieOpenState {
+  isBeingOpened: boolean;
+  dbReadyPromise: PromiseLike<unknown>;
+}
+
+/**
+ * Keeps a database usable when the browser closes it while it is still
+ * opening, which WebKit does when site data is removed ("Database deleted by
+ * request of the user").
+ *
+ * Dexie 4 then finishes that open with no connection but leaves its
+ * "ready" promise already resolved. The next open reuses it, so every query
+ * made during that open re-queues itself on the resolved promise forever: the
+ * page stops responding. Closing again once the interrupted open has settled
+ * gives Dexie a fresh ready promise, so the next query reopens normally, or,
+ * if the database cannot be opened, fails with an error instead of spinning.
+ */
+export function reopenCleanlyAfterCloseMidOpen(database: Dexie): void {
+  const state = (database as unknown as { _state: DexieOpenState })._state;
+  database.on("close", () => {
+    if (!state.isBeingOpened) return;
+    state.dbReadyPromise.then(() => {
+      if (!database.isOpen() && !state.isBeingOpened) {
+        database.close({ disableAutoOpen: false });
+      }
+    });
+  });
+}
+
 /**
  * TKA Database Class
  *
@@ -82,6 +112,7 @@ export class TKADatabase extends Dexie {
 
     // Version 1 schema - this is like a database migration
     this.version(DATABASE_VERSION).stores(TABLE_INDEXES);
+    reopenCleanlyAfterCloseMidOpen(this);
 
     // Optional: Add hooks for automatic timestamps
     this.userWork.hook("creating", function (_primKey, obj, _trans) {

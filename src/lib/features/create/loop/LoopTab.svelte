@@ -24,8 +24,11 @@
 
   let { tools }: { tools: Snippet<[boolean]> } = $props();
 
-  const { CreateModuleState: createModuleState, panelState } =
-    getCreateModuleContext();
+  const {
+    CreateModuleState: createModuleState,
+    panelState,
+    handlers,
+  } = getCreateModuleContext();
 
   /** What the step grid shows of the LOOP being built. */
   function goalOnGrid(loop: LoopGoalState): LoopGoalDisplay {
@@ -81,6 +84,9 @@
           },
           replace(next) {
             shared().setCurrentSequence(next);
+          },
+          startOver() {
+            handlers.requestClearSequence();
           },
         },
         onFailure(_what, error) {

@@ -128,10 +128,18 @@
     min-height: 0;
   }
 
+  /* On the shortest screens the card gives up height before the words do,
+     down to a size its steps can still be read at. */
   .mini {
     position: relative;
     flex: 1;
-    min-height: 0;
+    min-height: 7.5rem;
+  }
+
+  @media (max-height: 26rem) {
+    .lesson {
+      gap: 0.5rem;
+    }
   }
 
   .line {

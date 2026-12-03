@@ -250,6 +250,19 @@ if (-not (Test-WorkspaceInstall $repoRoot)) {
     Clear-Port5173
 }
 Repair-SvelteKitGeneratedState $repoRoot
+# Server routes (phone sign-in, sequence pages, sitemap) need a Google
+# credential. It lives outside the repo and off E: as a blob only this Windows
+# user can open; it is never written to .env or to a file in the checkout.
+$serverCredentialPath = Join-Path $env:USERPROFILE ".composer-secrets\web-credential.xml"
+if ((-not $env:FIREBASE_SERVICE_ACCOUNT_JSON) -and (Test-Path -LiteralPath $serverCredentialPath)) {
+    try {
+        $serverCredential = Import-Clixml -LiteralPath $serverCredentialPath
+        $env:FIREBASE_SERVICE_ACCOUNT_JSON = [System.Net.NetworkCredential]::new("", $serverCredential).Password
+        Write-Status "Loaded the local server credential."
+    } catch {
+        Write-Status "The local server credential could not be read; server routes that need it will fail."
+    }
+}
 Write-Status "Starting Vite dev server..."
 Write-Line ""
 $viteProc = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "pnpm run dev" `

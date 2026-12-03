@@ -1,0 +1,133 @@
+import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
+import {
+  canCloseFrom,
+  closingStartGroups,
+  type LoopRecipe,
+} from "#lib/features/create/loop/domain/loop-recipe.js";
+import type {
+  LoopStepWorkshop,
+  MadeLoop,
+} from "#lib/features/create/loop/services/loop-step-workshop.js";
+import type {
+  LoopTabMemory,
+  MadeRecord,
+} from "#lib/features/create/loop/services/loop-tab-memory.js";
+import {
+  createLoopGoalState,
+  type LoopGoalState,
+} from "#lib/features/create/loop/state/loop-goal-state.svelte.js";
+
+const FORM = { spec: {} } as MadeLoop["form"];
+
+/** A sequence from a start and step ids; "x" steps end where a LOOP closes. */
+export function steps(start: string, ...ids: string[]): SequenceData {
+  return {
+    startPlacement: { endPlacement: start },
+    steps: ids.map((id) => ({ id, letter: "A", endPlacement: id })),
+  } as unknown as SequenceData;
+}
+
+/**
+ * A stand-in for the engine: steps whose last id starts with "x" close the
+ * LOOP, and making it doubles them. Whether a start can close a kind at all
+ * is the tab's own rule.
+ */
+function fakeWorkshop(): LoopStepWorkshop {
+  const start = (sequence: SequenceData) =>
+    String(sequence.startPlacement?.endPlacement ?? "");
+  const describe = (
+    chosen: LoopRecipe,
+    form: MadeLoop["form"],
+    finished: SequenceData,
+    seed: SequenceData
+  ): MadeLoop => ({
+    recipe: chosen,
+    form,
+    seed,
+    sequence: finished,
+    partLength: seed.steps.length,
+    changes: [],
+    backwards: [],
+  });
+  return {
+    formAt: (sequence: SequenceData) =>
+      sequence.steps.at(-1)?.id.startsWith("x") ? FORM : null,
+    closesFromAnyEnd: () => false,
+    closesWith: () => false,
+    follows: () => true,
+    closes: () => true,
+    canClose: (sequence: SequenceData, chosen: LoopRecipe) =>
+      canCloseFrom(chosen, start(sequence)),
+    closingStartGroups: (sequence: SequenceData, chosen: LoopRecipe) =>
+      closingStartGroups(chosen, start(sequence)),
+    describe,
+    async make(sequence: SequenceData, chosen: LoopRecipe) {
+      const twice = {
+        ...sequence,
+        steps: [
+          ...sequence.steps,
+          ...sequence.steps.map((step) => ({ ...step, id: `${step.id}'` })),
+        ],
+      };
+      return describe(chosen, FORM, twice, sequence);
+    },
+  } as unknown as LoopStepWorkshop;
+}
+
+export interface LoopGoalHarness {
+  readonly state: LoopGoalState;
+  /** Shows a sequence the way Undo, Redo or a new step would. */
+  show(next: SequenceData): void;
+  readonly sequence: SequenceData | null;
+  destroy(): void;
+}
+
+export function createLoopGoalHarness(
+  first: SequenceData,
+  {
+    made = null,
+    chosen = null,
+  }: { made?: MadeRecord | null; chosen?: LoopRecipe | null } = {}
+): LoopGoalHarness {
+  let sequence = $state.raw<SequenceData | null>(first);
+  const memory: LoopTabMemory = {
+    loadRecipe: () => chosen,
+    saveRecipe: () => {},
+    loadMade: () => made,
+    saveMade: () => {},
+    hasSeenExplainer: () => true,
+    markExplainerSeen: () => {},
+  };
+  let state!: LoopGoalState;
+  const destroy = $effect.root(() => {
+    state = createLoopGoalState({
+      workshop: fakeWorkshop(),
+      memory,
+      source: {
+        get sequence() {
+          return sequence;
+        },
+        apply(next) {
+          sequence = next;
+        },
+        replace(next) {
+          sequence = next;
+        },
+        startOver() {
+          sequence = null;
+        },
+      },
+      onFailure: () => {},
+    });
+  });
+  return {
+    state,
+    show(next) {
+      sequence = next;
+    },
+    get sequence() {
+      return sequence;
+    },
+    destroy,
+  };
+}

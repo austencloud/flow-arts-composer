@@ -477,6 +477,8 @@ export class JamCrowd {
     driverCount = 2,
     /** Sitting: the chair's seat top above the ground, metres. */
     seatHeight?: number,
+    /** Standing: which Mixamo standing idle the kind plays. */
+    standingClipUrl: string = JAM_STANDING_IDLE_URL,
   ): Promise<Kind> {
     const existing = this.kinds.get(key);
     if (existing) return existing;
@@ -487,7 +489,7 @@ export class JamCrowd {
         const [model, sitting] = await Promise.all([loadGltf(modelUrl), loadSittingClip(seatedClipUrl!)]);
         source = { scene: model.scene, clip: sittingClipFor(model.scene, sitting) };
       } else {
-        const [model, idle] = await Promise.all([loadGltf(modelUrl), loadGltf(JAM_STANDING_IDLE_URL)]);
+        const [model, idle] = await Promise.all([loadGltf(modelUrl), loadGltf(standingClipUrl)]);
         const mesh = firstSkinnedMesh(model.scene);
         if (!mesh || !idle.animations[0]) throw new Error(`[jam crowd] ${modelUrl} has no skin or the idle has no clip`);
         source = { scene: model.scene, clip: standingIdleFor(model.scene, idle.animations[0]) };

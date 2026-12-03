@@ -76,7 +76,7 @@
   // Only the authored config and the world's vertical frame rebuild the place.
   // Everything else is sampled once per load: the adaptive content tier steps
   // down under frame pressure and back up a minute later, and the stage grows
-  // with the crew. Tracking those reloaded the 5 MB citadel each time, and the
+  // with the crew. Tracking those reloaded the terrace model each time, and the
   // scene showed the loading haze (a flat horizon-coloured fog) until it came
   // back. Ground height and stage bounds have live setters below.
   $effect(() => {
@@ -108,6 +108,7 @@
       stageRadiusGrowth: sampled.stageRadiusGrowth,
       worldYOffset,
       contentTier,
+      shadows: renderer.shadowMap.enabled && contentTier !== "low",
       motionScale,
       onProgress(fraction) {
         if (!cancelled && request === generation) {

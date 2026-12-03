@@ -76,6 +76,8 @@
     ask?: { what: BodyAsk; token: number } | null;
     /** True while a walk key is held. */
     onWalking?: (walking: boolean) => void;
+    /** Where the body stands on the plan, each time it has moved a hand's width. */
+    onWhere?: (at: Pt) => void;
     onReady?: () => void;
     onError?: (message: string) => void;
   }
@@ -161,6 +163,13 @@
 
   // The body, as the jam feeds it.
   let playerPosition = $state({ x: 0, y: 0, z: 0 });
+  let reportedAt: Pt | null = null;
+  $effect(() => {
+    const p = playerPosition;
+    if (!props.onWhere || (reportedAt && Math.hypot(p.x - reportedAt.x, p.z - reportedAt.z) < 0.1)) return;
+    reportedAt = { x: p.x, z: p.z };
+    props.onWhere(reportedAt);
+  });
   let playerYaw = $state(opening.spot.yaw);
   let targetYaw = opening.spot.yaw;
   let isMoving = $state(false);

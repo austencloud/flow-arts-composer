@@ -11,8 +11,8 @@
  */
 
 import { BufferGeometry, Float32BufferAttribute } from "three";
-import { MeshBuilder, edgeOutward, ringArea } from "./site-walk-around-geometry";
-import type { SiteFloor } from "./site-walk-floor";
+import { MeshBuilder, edgeOutward, ringArea, upright, type V3 } from "./site-walk-around-geometry";
+import type { RaisedArea, SiteFloor } from "./site-walk-floor";
 import type { Pt } from "./site-walk-plan";
 
 /** How far the faces reach below the ground, so no gap shows where the ground dips. */
@@ -55,6 +55,164 @@ export function raisedGeometry(floor: SiteFloor, tile: number): BufferGeometry |
     });
   }
   return b.build();
+}
+
+// ------------------------------------------------------------------ built stone
+
+/** Sizes of the cut stone dressing a raised block, metres. */
+export const STONE_SIZES = {
+  /** The cap course along a platform's open edge: how tall, how far it runs in, how far it stands out. */
+  capHeight: 0.1,
+  capDepth: 0.3,
+  capOut: 0.04,
+  /** One cap stone's length, and the joint between two. */
+  capLength: 0.9,
+  joint: 0.006,
+  /** A tread's nosing: how thick, how far it runs back over the tread, how far it stands out over the riser. */
+  noseHeight: 0.045,
+  noseDepth: 0.06,
+  noseOut: 0.028,
+  noseLength: 1.2,
+  /** The dark line under a cap or a nosing, where the overhang throws its shade. */
+  shadeLine: 0.02,
+  /** A cut top stands this far above the block's own top, so the two never fight. */
+  lift: 0.004,
+} as const;
+
+/** What an edge of a raised block is: an open edge with a cap, a step's front with a nosing, a step's side, or one against something as high or higher. */
+export type EdgeKind = "cap" | "nosing" | "side" | "inner";
+
+/** How far out from an edge the floor beyond it is read (m): past the cap's overhang. */
+const BEYOND = 0.08;
+/** Less of a drop than this is no edge at all (m). */
+const DROP = 0.06;
+
+/**
+ * The kind of every edge of a raised area, in its ring's order. A step is an
+ * area some edge of which meets a higher floor (the next step up, or the
+ * platform); its front is the open edge across from that, and the open edges
+ * the other way are its sides. A platform's open edge is capped, unless a
+ * lower step meets it there: then it is the top step's front.
+ */
+export function edgeKinds(floor: SiteFloor, area: RaisedArea): EdgeKind[] {
+  const ring = area.points;
+  const sign = Math.sign(ringArea(ring)) || 1;
+  const edges = ring.map((p, i) => {
+    const q = ring[(i + 1) % ring.length]!;
+    const length = Math.hypot(q.x - p.x, q.z - p.z);
+    const n = edgeOutward(p, q, sign);
+    const beyond = { x: (p.x + q.x) / 2 + n.x * BEYOND, z: (p.z + q.z) / 2 + n.z * BEYOND };
+    const dir = length > 1e-9 ? { x: (q.x - p.x) / length, z: (q.z - p.z) / length } : { x: 0, z: 0 };
+    return { length, dir, beyond, outside: floor.heightAt(beyond) };
+  });
+  const backs = edges.filter((e) => e.length > 1e-6 && e.outside > area.height + DROP / 2);
+  const step = !area.guests && backs.length > 0;
+  return edges.map((e) => {
+    if (e.length < 1e-6 || area.height - e.outside < DROP) return "inner";
+    if (step) return backs.some((b) => Math.abs(b.dir.x * e.dir.x + b.dir.z * e.dir.z) > 0.9) ? "nosing" : "side";
+    const below = floor.raisedAt(e.beyond);
+    return below && !below.guests && below.height < area.height - DROP / 2 ? "nosing" : "cap";
+  });
+}
+
+export interface RaisedLook {
+  /** The coursed stone of every block's faces, UVs in metres over the wall tile. */
+  faces: BufferGeometry | null;
+  /** The cut tops of platforms and steps, UVs in metres over the paving tile. */
+  tops: BufferGeometry | null;
+  /** Cap stones and nosings: cut stone standing proud of the edge. */
+  trim: BufferGeometry | null;
+  /** The thin dark line under each cap and nosing. */
+  shade: BufferGeometry | null;
+}
+
+/** A slab of cut stone along an edge p-q: `inside` metres in over the block, `out` metres out past it, y0 to y1, UVs in metres over `tile`. */
+function edgeSlab(b: MeshBuilder, p: Pt, q: Pt, n: Pt, y0: number, y1: number, inside: number, out: number, tile: number): void {
+  const length = Math.hypot(q.x - p.x, q.z - p.z);
+  if (length < 1e-6) return;
+  const at = (pt: Pt, off: number, y: number): V3 => [pt.x + n.x * off, y, pt.z + n.z * off];
+  const [a0, b0, c0, d0] = [at(p, -inside, y0), at(q, -inside, y0), at(q, out, y0), at(p, out, y0)];
+  const [a1, b1, c1, d1] = [at(p, -inside, y1), at(q, -inside, y1), at(q, out, y1), at(p, out, y1)];
+  const L = length / tile;
+  const D = (inside + out) / tile;
+  const H = (y1 - y0) / tile;
+  b.face([a1, b1, c1, d1], [0, 1, 0], [[0, 0], [L, 0], [L, D], [0, D]]);
+  b.face([d0, c0, c1, d1], [n.x, 0, n.z], [[0, 0], [L, 0], [L, H], [0, H]]);
+  b.face([a0, b0, c0, d0], [0, -1, 0], [[0, 0], [L, 0], [L, D], [0, D]]);
+  b.face([a0, d0, d1, a1], [p.x - q.x, 0, p.z - q.z], [[0, 0], [D, 0], [D, H], [0, H]]);
+  b.face([b0, c0, c1, b1], [q.x - p.x, 0, q.z - p.z], [[0, 0], [D, 0], [D, H], [0, H]]);
+}
+
+/** An edge cut into stones about `piece` long with a joint between, each laid by `lay`. */
+function inStones(p: Pt, q: Pt, piece: number, lay: (a: Pt, c: Pt) => void): void {
+  const length = Math.hypot(q.x - p.x, q.z - p.z);
+  if (length < 1e-6) return;
+  const count = Math.max(1, Math.round(length / piece));
+  const half = STONE_SIZES.joint / 2;
+  const point = (t: number): Pt => ({ x: p.x + ((q.x - p.x) * t) / length, z: p.z + ((q.z - p.z) * t) / length });
+  for (let k = 0; k < count; k++) {
+    const t0 = (length * k) / count + (k > 0 ? half : 0);
+    const t1 = (length * (k + 1)) / count - (k < count - 1 ? half : 0);
+    lay(point(t0), point(t1));
+  }
+}
+
+/**
+ * The raised blocks as built stone: coursed faces, a cut top, a cap course
+ * along a platform's open edges, and a nosing with its line of shade on every
+ * step's front. What the walker stands on stays `raisedCollider`'s plain
+ * block; none of this stands more than a few centimetres off it.
+ */
+export function raisedLook(floor: SiteFloor, wallTile: number, topTile: number): RaisedLook {
+  const faces = new MeshBuilder();
+  const tops = new MeshBuilder();
+  const trim = new MeshBuilder();
+  const shade = new MeshBuilder();
+  const S = STONE_SIZES;
+  for (const area of floor.raised) {
+    const ring = area.points;
+    if (ring.length < 3) continue;
+    const top = area.height;
+    tops.cap(ring, top, true, topTile);
+    const sign = Math.sign(ringArea(ring)) || 1;
+    const kinds = edgeKinds(floor, area);
+    let run = 0;
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length]!;
+      const length = Math.hypot(q.x - p.x, q.z - p.z);
+      if (length < 1e-6) return;
+      const n = edgeOutward(p, q, sign);
+      const below = (pt: Pt) => Math.min(top, floor.groundAt(pt)) - SINK;
+      const y0 = below(p);
+      const y1 = below(q);
+      faces.face(
+        [
+          [p.x, y0, p.z],
+          [q.x, y1, q.z],
+          [q.x, top, q.z],
+          [p.x, top, p.z],
+        ],
+        [n.x, 0, n.z],
+        [
+          [run / wallTile, y0 / wallTile],
+          [(run + length) / wallTile, y1 / wallTile],
+          [(run + length) / wallTile, top / wallTile],
+          [run / wallTile, top / wallTile],
+        ],
+      );
+      run += length;
+      const kind = kinds[i]!;
+      if (kind !== "cap" && kind !== "nosing") return;
+      const cap = kind === "cap";
+      const lowest = Math.max(Math.max(y0, y1) + 0.02, top - (cap ? S.capHeight : S.noseHeight));
+      inStones(p, q, cap ? S.capLength : S.noseLength, (a, c) =>
+        edgeSlab(trim, a, c, n, lowest, top + S.lift, cap ? S.capDepth : S.noseDepth, cap ? S.capOut : S.noseOut, topTile),
+      );
+      const line = Math.min(S.shadeLine, lowest - Math.max(y0, y1));
+      if (line > 0.002) shade.face(upright(p, q, lowest - line, lowest, n, 0.0015), [n.x, 0, n.z]);
+    });
+  }
+  return { faces: faces.build(), tops: tops.build(), trim: trim.build(), shade: shade.build() };
 }
 
 /** Lifts every point of a geometry by the height `at` gives under it, in place. */

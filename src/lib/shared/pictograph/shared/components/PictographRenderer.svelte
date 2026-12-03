@@ -988,6 +988,7 @@ Usage:
         class="hand-color-key"
         class:visible={handColorKeyShown}
         transform="translate({expandedWidth / 2}, 0)"
+        role="img"
         aria-label={t("viewer_final_prop_colors")}
         fill={darkMode === undefined
           ? "var(--dm-text-color)"

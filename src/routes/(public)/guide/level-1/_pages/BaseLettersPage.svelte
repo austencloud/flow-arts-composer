@@ -355,7 +355,7 @@
   }
 
   .section-head {
-    font-size: 48px;
+    font-size: calc(48px * var(--guide-script-scale, 1));
   }
   /* Two-tone Type-1 colour code for "Dual-Shift" (same tokens as the Type 1
      α/β page): Dual = cyan, -Shift = purple. */

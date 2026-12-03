@@ -202,8 +202,7 @@
     {
       y: 128, fs: 14.5, lh: 17.4, left: 378, width: 226,
       html:
-        "Here’s an AABB in which both staves execute <strong>prop-reversals</strong> after steps 2 and 4, notated by an " +
-        '“<strong class="cR">R</strong>/<strong class="cB">R</strong>” on the pictographs.',
+        "Here’s an AABB in which both staves execute <strong>prop-reversals</strong> after steps 2 and 4, notated by a <strong class=\"cR\">red</strong> and a <strong class=\"cB\">blue</strong> dot on the pictographs.",
     },
     {
       y: 212, fs: 14.5, lh: 17.4, left: 378, width: 226,

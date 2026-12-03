@@ -21,6 +21,7 @@
     label,
     pageNumber,
     title,
+    numbered,
   }: {
     children: Snippet;
     /** Edge-to-edge content (cover art etc.) - drops the inner page margin. */
@@ -31,11 +32,13 @@
     pageNumber?: number;
     /** Page header title, rendered in the dedicated header region at the top. */
     title?: string;
+    /** Overrides the shared on-screen switch (the printed book passes its own). */
+    numbered?: boolean;
   } = $props();
 
   // Recto/verso: page 1 = recto (right); odd → right, even → left outer corner.
   const recto = $derived(pageNumber !== undefined && pageNumber % 2 === 1);
-  const showNumber = $derived(pageNumber !== undefined && pageNumberPrefs.show);
+  const showNumber = $derived(pageNumber !== undefined && (numbered ?? pageNumberPrefs.show));
   // Body pages carry a page number; front matter (cover/toc/read-me) does not.
   // EVERY body page - built or placeholder - gets the calligraphic .guide-title;
   // only front matter keeps the serif header band + flourish.
@@ -51,7 +54,7 @@
            on purpose - /print wraps the doc in .guide-content, whose `.guide-content
            h1` rule (Inter 750, for the scroll layout) would otherwise outweigh
            .guide-title and force the title to bold sans-serif. Body titles are
-           already divs and render Tangerine correctly inside that same wrapper. -->
+           already divs and render the script face correctly inside that same wrapper. -->
       <div class="guide-title flow">{title}</div>
     {/if}
     <div class="page-content">
@@ -62,7 +65,7 @@
     <!-- Every body page (built or placeholder): the manifest title in the shared
          calligraphic .guide-title, positioned high on the sheet. Rendered HERE
          (from the manifest) so the heading and the TOC row can't drift. -->
-    <div class="guide-title">{title}</div>
+    <div class="guide-title" class:long-title={title.length >= 30}>{title}</div>
   {/if}
   {#if showNumber}
     <span class="page-number" class:recto class:verso={!recto}>{pageNumber}</span>

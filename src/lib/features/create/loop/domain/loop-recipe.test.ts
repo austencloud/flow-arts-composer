@@ -10,6 +10,8 @@ import {
 } from "#lib/shared/create/services/loop-name.js";
 import {
   allRecipes,
+  canCloseFrom,
+  closingStartGroups,
   findForm,
   formAt,
   closesFromAnyEnd,
@@ -18,6 +20,8 @@ import {
   readRecipe,
   recipe,
   recipeKey,
+  START_GROUPS,
+  startsOf,
   timingsFor,
   toggleChange,
   waysFor,
@@ -270,5 +274,60 @@ describe("LOOP recipes", () => {
       ).toEqual(candidate);
     }
     expect(findForm(chosen, { left: null })).toBeNull();
+  });
+});
+
+// A person who picked a start a LOOP can never close from should be told so,
+// not left adding steps toward something that cannot happen.
+describe("whether a start can ever close a LOOP", () => {
+  const starts = [true, false].flatMap((diamond) =>
+    START_GROUPS.flatMap((group) => startsOf(group, diamond))
+  );
+  // Every placement a step could end on, on both grids.
+  const ends = START_GROUPS.flatMap((group) => [
+    ...startsOf(group, true),
+    ...startsOf(group, false),
+  ]);
+
+  it("lists sixteen starts on each grid", () => {
+    expect(new Set(starts).size).toBe(32);
+    expect(startsOf("adjacent", true)).toContain("gamma15");
+    expect(startsOf("apart", false)).toEqual([
+      "alpha2",
+      "alpha4",
+      "alpha6",
+      "alpha8",
+    ]);
+  });
+
+  it("is true exactly when some ending closes the LOOP", () => {
+    for (const chosen of allRecipes()) {
+      for (const start of starts) {
+        const someEnd = ends.some((end) => formAt(chosen, start, end) !== null);
+        expect(
+          canCloseFrom(chosen, start),
+          `${recipeKey(chosen)} ${start}`
+        ).toBe(someEnd);
+      }
+    }
+  });
+
+  it("names the starts a LOOP needs", () => {
+    const thenSwapped = recipe(["rotated", "swapped"], "after");
+    expect(canCloseFrom(thenSwapped, "alpha1")).toBe(false);
+    expect(closingStartGroups(thenSwapped, "alpha1")).toEqual(["together"]);
+    const rewoundSwapped = recipe(["swapped", "rewound"], "with", "with");
+    expect(canCloseFrom(rewoundSwapped, "alpha1")).toBe(false);
+    expect(closingStartGroups(rewoundSwapped, "alpha1")).toEqual(["together"]);
+    for (const start of starts) {
+      expect(canCloseFrom(recipe(["rotated"]), start)).toBe(true);
+      expect(canCloseFrom(recipe(["rewound"]), start)).toBe(true);
+    }
+    expect(closingStartGroups(recipe(["rotated"]), "beta2")).toEqual([
+      "apart",
+      "together",
+      "adjacent",
+    ]);
+    expect(closingStartGroups(recipe(["rotated"]), "")).toEqual([]);
   });
 });

@@ -903,6 +903,9 @@ export function fitTimelineRows(params: {
   shrinkToFit?: boolean;
   /** Steps in one repetition of a LOOP; each repetition starts its own row. */
   partLength?: number | null;
+  /** The smallest cell that still counts as a fit; TIMELINE_FIT_MIN_UNIT
+   *  unless the host has a reason to show every step smaller. */
+  minUnit?: number;
 }): { beatsPerRow: number; rows: TimelineRow[]; unitSize: number } | null {
   const {
     steps,
@@ -914,6 +917,7 @@ export function fitTimelineRows(params: {
     isNarrow,
     shrinkToFit = false,
     partLength = null,
+    minUnit: fitFloor = TIMELINE_FIT_MIN_UNIT,
   } = params;
   if (containerHeight <= 0 || sizingWidth <= 0 || beatsPerRow <= 0) {
     return null;
@@ -928,7 +932,7 @@ export function fitTimelineRows(params: {
   } else if (!isNarrow && steps.length > beatsPerRow) {
     candidates.push(beatsPerRow * 2);
   }
-  const minUnit = shrinkToFit ? 1 : TIMELINE_FIT_MIN_UNIT;
+  const minUnit = shrinkToFit ? 1 : fitFloor;
 
   let best: {
     beatsPerRow: number;

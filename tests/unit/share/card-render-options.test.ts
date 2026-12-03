@@ -49,9 +49,16 @@ vi.mock(
     getVisibilityStateManager: () => vm,
   })
 );
-// The resolver reads auth to gate the guest QR degrade; stub a signed-in user.
+// The resolver reads auth to gate the guest QR degrade; a signed-in full
+// account by default, switchable to an anonymous guest session.
+const auth = {
+  currentUser: { uid: "u", isAnonymous: false } as {
+    uid: string;
+    isAnonymous: boolean;
+  } | null,
+};
 vi.mock("#lib/shared/auth/firebase.js", () => ({
-  getAuthSync: () => ({ currentUser: { uid: "u" } }),
+  getAuthSync: () => auth,
 }));
 
 import { buildCardRenderOptions } from "#lib/shared/share/services/card-render-options.js";
@@ -90,6 +97,32 @@ describe("buildCardRenderOptions", () => {
     ic.showLoopGlyph = true;
     ic.showNotes = false;
     ic.customNotesText = "Created using Flow Arts Composer";
+    auth.currentUser = { uid: "u", isAnonymous: false };
+  });
+
+  // The rules refuse an anonymous guest's short-code mint, so a guest's card
+  // must not ask for a QR (which would attempt that refused write).
+  it("gives an anonymous guest's card no QR, and fills the cell with the mandala", () => {
+    const fourStep = {
+      steps: [
+        { letter: "A" },
+        { letter: "B" },
+        { letter: "C" },
+        { letter: "D" },
+      ],
+    } as never;
+    ic._cols = null;
+    ic._choice = "qr";
+    // A full account keeps the QR it picked for the one info cell...
+    expect(
+      buildCardRenderOptions(fourStep, { darkMode: false }).visibilityOverrides
+        ?.showQRCode
+    ).toBe(true);
+    // ...an anonymous guest session gets the mandala instead.
+    auth.currentUser = { uid: "guest", isAnonymous: true };
+    const o = buildCardRenderOptions(fourStep, { darkMode: false });
+    expect(o.visibilityOverrides?.showQRCode).toBe(false);
+    expect(o.visibilityOverrides?.showMandala).toBe(true);
   });
 
   it("threads every panel toggle into the render options (no hand-path)", () => {

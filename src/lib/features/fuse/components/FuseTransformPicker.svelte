@@ -65,7 +65,14 @@
   // fuse container, so the viewport decides, at the same 480px the composer
   // uses for its phone layout.
   const phoneQuery = new MediaQuery("(max-width: 480px)");
-  const phoneForm = $derived(!inline && phoneQuery.current);
+  // A phone on its side under 400px tall takes the same 36px form in its two
+  // columns, so the rule editor fits there without a scroll too.
+  const sidewaysQuery = new MediaQuery(
+    "(max-height: 400px) and (min-width: 600px)"
+  );
+  const phoneForm = $derived(
+    !inline && (phoneQuery.current || sidewaysQuery.current)
+  );
   const selectedDriver = $derived(driver ?? fuseState.driverSide);
   const selectedRule = $derived(rule ?? fuseState.rule);
 
@@ -943,6 +950,88 @@
   @media (max-height: 620px) {
     .phone-form {
       gap: 6px;
+    }
+  }
+
+  /* A phone held sideways: the sheet fills the screen (FuseSettingsDrawer), so
+     the editor is two columns instead of a tall one. The lead and the options
+     stand on the left, the six rule tiles on the right, and nothing has to
+     scroll. The rule card's own heading goes: the tiles' label and the lead's
+     question already say what they are for. */
+  @media (max-height: 480px) and (min-width: 600px) {
+    .transform-picker:not(.inline) {
+      display: grid;
+      flex: none;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+      grid-template-rows: auto auto 1fr;
+      grid-template-areas:
+        "lead tiles"
+        "options tiles"
+        "offset tiles";
+      align-content: start;
+      gap: 0 10px;
+    }
+
+    .transform-picker:not(.inline) .rule-field {
+      display: contents;
+    }
+
+    .transform-picker:not(.inline) .rule-field > .field-heading {
+      display: none;
+    }
+
+    .transform-picker:not(.inline) > .field {
+      grid-area: lead;
+      margin-bottom: 8px;
+    }
+
+    .transform-picker:not(.inline) .mode-axis,
+    .transform-picker:not(.inline) .offset-axis,
+    .transform-picker:not(.inline) .operations-axis {
+      padding: 8px 10px;
+      border: 1px solid var(--theme-stroke, rgba(255, 255, 255, 0.12));
+      border-radius: var(--settings-radius-md, 14px);
+      background: var(--theme-card-bg, rgba(255, 255, 255, 0.045));
+    }
+
+    .transform-picker:not(.inline) .mode-axis {
+      grid-area: tiles;
+      grid-template-rows: auto auto;
+      align-self: start;
+      margin-bottom: 8px;
+    }
+
+    .transform-picker:not(.inline) .offset-axis {
+      grid-area: offset;
+      align-self: start;
+      margin-bottom: 8px;
+    }
+
+    .transform-picker:not(.inline) .operations-axis {
+      grid-area: options;
+      align-self: start;
+      margin-bottom: 8px;
+    }
+
+    /* The left column is too narrow for two switches side by side: in Russian
+       "Инвертировать" ran under its own switch at 915 x 412. One to a row
+       keeps every name whole; the column has the height for it. */
+    .transform-picker:not(.inline) .operation-list {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .transform-picker:not(.inline) .operation-note {
+      grid-column: 1 / -1;
+      margin: 6px 2px 0;
+    }
+  }
+
+  @media (max-height: 400px) and (min-width: 600px) {
+    .transform-picker:not(.inline) > .field,
+    .transform-picker:not(.inline) .mode-axis,
+    .transform-picker:not(.inline) .offset-axis,
+    .transform-picker:not(.inline) .operations-axis {
+      margin-bottom: 6px;
     }
   }
 

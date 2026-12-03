@@ -34,9 +34,7 @@ describe("Forest shared renderer adapter contract", () => {
   it("pins the complete authored production asset contract", () => {
     expect(FOREST_ENVIRONMENT_ASSET_URLS).toEqual({
       environment: "/models/forest/forest-environment.glb",
-      nearFrame: "/models/forest/forest-near-frame.glb",
-      campsite: "/models/forest/forest-campsite.glb",
-      stage: "/models/forest/forest-stage.glb",
+      clearing: "/models/forest/forest-clearing.glb",
       moon: "/textures/moon.png",
     });
   });

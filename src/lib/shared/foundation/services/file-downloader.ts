@@ -5,6 +5,7 @@ import type {
 } from "./types";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { detectPlatform } from "#lib/shared/mobile/services/platform-detector.js";
+import { importWithoutRecovery } from "#lib/shared/offline/services/reload-hold.js";
 
 /**
  * The Android app's own share sheet (TkaFileSharePlugin.java). Android's
@@ -68,7 +69,11 @@ export interface NativeFileShareOptions {
  * and never awaited: analytics observes delivery and can never fail it.
  */
 function observeDelivery(blob: Blob, delivery: "download" | "share"): void {
-  void import("#lib/shared/analytics/sequence-file-events.js")
+  // Starts the moment the file is handed over; a failed load here must not
+  // reload the page under the person saving it.
+  void importWithoutRecovery(
+    () => import("#lib/shared/analytics/sequence-file-events.js")
+  )
     .then((events) => events.observeSequenceFileDelivery(blob, delivery))
     .catch(() => {});
 }

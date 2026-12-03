@@ -9,8 +9,8 @@ import type {
 import type { TunnelSavedCallback } from "#lib/shared/sequence-viewer/tunnel/tunnel-snapshot.js";
 import { getShortCodeManager } from "#lib/shared/qr/get-short-code-manager.js";
 import { authState } from "#lib/shared/auth/state/auth-state.svelte.js";
-import { getErrorHandler } from "#lib/shared/application/get-error-handler.js";
-import { getShortCodeShareMessage } from "#lib/shared/qr/domain/short-code-error.js";
+import { isFullAccountUser } from "#lib/shared/auth/domain/access-tier.js";
+import { ShortCodeShareError } from "#lib/shared/qr/domain/short-code-error.js";
 import {
   mutateCurrentUrl,
   removeCurrentUrlParams,
@@ -184,8 +184,11 @@ async function mintAndSyncShortCode(
   // Short codes are signed-in only. Guests get no shareable `?v=` code — the
   // dense self-contained "s~..." code that used to fill that gap is gone (it
   // produced unscannable QRs and unwieldy URLs). A guest's URL bar simply
-  // stays clean; signing in unlocks sharing.
-  if (!authState.isAuthenticated) return;
+  // stays clean; signing in unlocks sharing. An anonymous guest session counts
+  // as a guest here: the rules refuse its mint.
+  if (!isFullAccountUser(authState.isAuthenticated, authState.isAnonymous)) {
+    return;
+  }
 
   let code: string | null = null;
   try {
@@ -194,24 +197,11 @@ async function mintAndSyncShortCode(
     });
     code = result.code;
   } catch (firebaseError) {
-    const shareMessage = getShortCodeShareMessage(firebaseError);
-    if (shareMessage && token === _openToken && _isOpen) {
-      const failure =
-        firebaseError instanceof Error
-          ? firebaseError
-          : new Error(String(firebaseError));
-      getErrorHandler().showUserError({
-        message: shareMessage,
-        technicalDetails: failure.message,
-        error: failure,
-        severity: "warning",
-        context: {
-          module: "sequence-viewer",
-          action: "createShareLink",
-        },
-      });
-      return;
-    }
+    // A sequence the short-code format cannot carry (one that switches
+    // between one hand and two, say) simply gets no `?v=` code. Opening the
+    // viewer is not a share request, so no toast and no error report here;
+    // the Share sheet explains the limit when sharing is actually asked for.
+    if (firebaseError instanceof ShortCodeShareError) return;
     // Firestore write failed (offline / transient) — skip URL sync rather
     // than fall back to a dense inline code. The overlay still works; only
     // the shareable `?v=` param is absent.

@@ -195,7 +195,7 @@
     font-weight: 700;
   }
   .combination-topic :global(:is(.cross, .k-dash, .k-cross)) {
-    color: #2f9e44;
+    color: var(--guide-print-green, #2f9e44);
     font-weight: 700;
   }
   .combination-topic :global(.k-dual) {
@@ -210,7 +210,7 @@
     color: #b48cff;
   }
   .dark :global(:is(.cross, .k-dash, .k-cross)) {
-    color: #26e600;
+    color: var(--guide-print-green, #26e600);
   }
   .dark :global(.k-dual) {
     color: #00b3ff;
@@ -238,8 +238,11 @@
   .column-title {
     margin: 0;
     font-family: var(--guide-script, "Cormorant Garamond", Georgia, serif);
-    font-weight: var(--guide-script-weight, 700);
-    font-size: clamp(2.4rem, 1rem + 4.4vh, 4.25rem);
+    font-style: italic;
+    font-weight: var(--guide-script-weight, 400);
+    font-size: calc(
+      clamp(2.4rem, 1rem + 4.4vh, 4.25rem) * var(--guide-script-scale, 1)
+    );
     line-height: 1.1;
     text-align: center;
   }

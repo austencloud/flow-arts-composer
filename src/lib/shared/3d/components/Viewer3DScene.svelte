@@ -689,7 +689,8 @@
   const isNightEnvironment = $derived(
     backgroundType === BackgroundType.FOREST ||
       backgroundType === BackgroundType.COSMIC ||
-      backgroundType === BackgroundType.OCEAN
+      backgroundType === BackgroundType.OCEAN ||
+      backgroundType === BackgroundType.EMBER
   );
   const viewerBaseLighting = $derived(
     resolveViewerBaseLighting(hasEnvironment, isNightEnvironment)

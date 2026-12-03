@@ -454,7 +454,7 @@
   }
 
   .section-head {
-    font-size: 48px;
+    font-size: calc(48px * var(--guide-script-scale, 1));
   }
 
   /* Per-sequence wrapper - carries the shared selection ring (.tka-seq-cell). */

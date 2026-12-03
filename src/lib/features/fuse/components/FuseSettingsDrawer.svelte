@@ -28,6 +28,7 @@
   ariaLabel={t("fuse_settings_new_paths_aria")}
   surface="panel"
   fullHeightOnPhone={destination === "pairing"}
+  fillShortScreen={destination === "pairing"}
   onClose={closeDrawer}
 >
   {#snippet children()}

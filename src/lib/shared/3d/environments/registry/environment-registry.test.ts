@@ -120,15 +120,15 @@ describe("scene.json licence gate", () => {
 describe("Ocean through the registry", () => {
   const ocean = getRegisteredEnvironment(BackgroundType.OCEAN)!;
 
-  // The values OceanScene hard-coded before it read its manifest.
-  it("resolves to the scenery, decoders and curtain slot OceanScene used", () => {
+  // The sunken plaza (2026-12-02 lift): one untextured meshopt model.
+  it("resolves to the plaza model, its decoder and the curtain slot", () => {
     expect(ocean).toMatchObject({
       id: "ocean",
-      glbUrl: "/models/ocean/ocean-environment.glb",
-      compression: { geometry: "meshopt", texture: "ktx2" },
+      glbUrl: "/models/ocean/ocean-plaza.glb",
+      compression: { geometry: "meshopt", texture: "none" },
       requiresAsyncLoad: true,
       featureKey: "environment",
-      glbProgressWeight: 0.4,
+      glbProgressWeight: 1,
       offset: [0, 0, 0],
       runtime: "ocean",
     });
@@ -148,32 +148,18 @@ describe("Ocean through the registry", () => {
     }
   });
 
-  it("folds seabed and flora into the curtain exactly as before", () => {
-    const legacy = (
-      seabed: boolean,
-      floraFraction: number,
-      floraRequired: boolean,
-      floraLoaded: boolean
-    ) => ({
-      fraction: (seabed ? 1 : 0) * 0.4 + floraFraction * 0.6,
-      ready: seabed && (!floraRequired || floraLoaded),
+  it("lifts the curtain on the one plaza model, with no flora share left", () => {
+    // The sunken plaza ships as one GLB; the old 40/60 seabed and flora split
+    // is gone, so the model stands for the whole curtain.
+    expect(ocean.glbProgressWeight).toBe(1);
+    expect(foldEnvironmentProgress(ocean, false, null)).toEqual({
+      fraction: 0,
+      ready: false,
     });
-    for (const seabed of [false, true]) {
-      for (const floraFraction of [0, 0.25, 0.5, 1]) {
-        for (const floraRequired of [false, true]) {
-          for (const floraLoaded of [false, true]) {
-            expect(
-              foldEnvironmentProgress(ocean, seabed, {
-                fraction: floraFraction,
-                ready: !floraRequired || floraLoaded,
-              })
-            ).toEqual(
-              legacy(seabed, floraFraction, floraRequired, floraLoaded)
-            );
-          }
-        }
-      }
-    }
+    expect(foldEnvironmentProgress(ocean, true, null)).toEqual({
+      fraction: 1,
+      ready: true,
+    });
   });
 });
 

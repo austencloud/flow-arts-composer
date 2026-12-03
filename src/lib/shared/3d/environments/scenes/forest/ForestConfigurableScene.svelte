@@ -24,6 +24,9 @@
     createDefaultForestFireflyConfig,
   } from "../../domain/models/scene-configs";
   import { shouldShowForestNearFrame } from "../../domain/models/scene-configs/forest-scene-config";
+  import { BackgroundType } from "@austencloud/backgrounds";
+  import { STAGE } from "@austencloud/scene-3d/worker";
+  import { getNativeStageSurfaceY } from "../../domain/stage-coordinate-frame";
   import { userProportionsState } from "@austencloud/scene-3d";
   import Stage3D from "../../../components/Stage3D.svelte";
   import VolumetricFireComponent from "../../../effects/volumetric-fire/VolumetricFireComponent.svelte";
@@ -138,6 +141,13 @@
   }
 
   const groundY = $derived(userProportionsState.groundY);
+  // Forest's native floor is now the clearing's packed earth, so the viewer
+  // raises the whole scene to put that earth under the performers' soles.
+  // This older composition still builds a deck: sink it by the difference so
+  // its top, not the earth, stays where the performers stand.
+  const deckGroundY = $derived(
+    groundY - (STAGE.STAGE_DECK_HEIGHT - getNativeStageSurfaceY(BackgroundType.FOREST, true))
+  );
   const campsiteGroundY = $derived(
     groundY + (activeConfig.campfire?.groundOffset ?? 0)
   );
@@ -360,13 +370,13 @@
 {#if showStage}
   {#if forestStageFailed}
     <T.Group position.z={stageZOffset}>
-      <Stage3D width={stageWidth} depth={stageDepth} />
+      <Stage3D width={stageWidth} depth={stageDepth} overrideGroundY={deckGroundY} />
     </T.Group>
   {:else}
     <ForestStage
       width={stageWidth}
       depth={stageDepth}
-      {groundY}
+      groundY={deckGroundY}
       zOffset={stageZOffset}
       materialResponse={activeConfig.materialResponse}
       onReady={handleForestStageReady}

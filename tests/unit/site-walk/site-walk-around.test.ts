@@ -270,6 +270,26 @@ describe("reading a surroundings file", () => {
     expect(face.windows!.lit).toBeCloseTo(0.6, 10);
     expect(face.emblem!.points).toBe(5);
     expect(face.emblem!.up).toBeCloseTo(ft(6), 10);
+    // Unpainted, one leaf and no side glass unless the file says so.
+    expect(face.door!.colour).toBeNull();
+    expect(face.door!.leaves).toBe(1);
+    expect(face.door!.sideGlass).toBe(0);
+  });
+
+  it("reads a painted pair of doors with glass either side, and drops a colour it cannot read", () => {
+    const door = (d: object) => {
+      const a = around({ buildings: [{ id: "h", parts: [{ shape: "rect", at: [0, 0], w: 20, d: 20, faces: { n: { door: { atFt: 0, ...d } } } }] }] });
+      const part = a.buildings[0]!.parts[0]!;
+      if (part.shape !== "rect") throw new Error("rect expected");
+      return part.faces.n!.door!;
+    };
+    const pair = door({ wFt: 6, leaves: 2, colour: "#c08890", sideGlassFt: 1.5 });
+    expect(pair.leaves).toBe(2);
+    expect(pair.colour).toBe("#c08890");
+    expect(pair.sideGlass).toBeCloseTo(ft(1.5), 10);
+    expect(door({ colour: "not a colour", sideGlassFt: 40 }).colour).toBeNull();
+    expect(door({ sideGlassFt: 40 }).sideGlass).toBeCloseTo(ft(6), 10);
+    expect(door({ leaves: 3, sideGlassFt: -1 })).toMatchObject({ leaves: 1, sideGlass: 0 });
   });
 });
 

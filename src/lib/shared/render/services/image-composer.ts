@@ -23,6 +23,8 @@ import { drawStepNumber, stepLabelFor } from "./step-number-renderer";
 import { drawHandColorKey } from "./canvas-2d-glyph-renderer";
 import { isVisibleMotion } from "../../pictograph/shared/domain/models/motion-data";
 import type { QRCodeGenerator } from "../../qr/services/qr-code-generator";
+import { ShortCodeShareError } from "../../qr/domain/short-code-error";
+import { IncompleteWordError } from "../../foundation/services/word-deriver";
 import {
   blobToImage,
   canvasToImage,
@@ -1065,6 +1067,16 @@ export class ImageComposer {
       ctx.drawImage(qrImage, x, y, qrSize, qrSize);
     } catch (error) {
       trace?.note("qrFailed", true);
+      // A sequence the short-code format cannot carry (a beat with no letter,
+      // one hand switching to two) has no QR to draw. That is the sequence,
+      // not a fault: the card renders without the code and nothing is logged
+      // as an error.
+      if (
+        error instanceof IncompleteWordError ||
+        error instanceof ShortCodeShareError
+      ) {
+        return;
+      }
       console.error("[ImageComposer] Failed to render QR code:", error);
     }
   }

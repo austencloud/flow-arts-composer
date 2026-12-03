@@ -221,8 +221,7 @@ export const reversalsContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      'Since a prop reversal is less intuitive, an “<strong class="cR">R</strong>/<strong class="cB">R</strong>” is shown in the ' +
-      "corresponding color on the pictograph to indicate it.",
+      "Since a prop reversal is less intuitive, a dot in the hand’s color is shown on the pictograph to indicate it.",
   },
   {
     kind: "pictographGroup",
@@ -252,7 +251,7 @@ export const reversalsContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      'Because this contains a prop reversal, the “<strong class="cR">R</strong>/<strong class="cB">R</strong>” draws attention to it. ' +
+      "Because this contains a prop reversal, the dot draws attention to it. " +
       "This succinctly indicates to the performer that something unusual is happening.",
   },
   {

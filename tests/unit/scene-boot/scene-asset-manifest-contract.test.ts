@@ -83,6 +83,12 @@ function isExcluded(relativePath: string): boolean {
       // Mounted by nothing (2026-11-14); its 5 MB model was warmed for every
       // cosmic visitor and never used.
       "cosmic/CosmicStage.svelte",
+      // Mounted only by ForestConfigurableScene (widened hub layouts and
+      // edited configs). The viewer's forest is the 2026-12-02 clearing,
+      // which no longer shows these 21 MB of models, so they are not warmed.
+      "forest/ForestCampsite.svelte",
+      "forest/ForestNearFrameLayer.svelte",
+      "forest/ForestStage.svelte",
     ].includes(normalized)
   );
 }
@@ -185,13 +191,15 @@ describe("scene asset manifest", () => {
     }
   });
 
-  it("warms the ocean's flora scene, which no literal scan can reach", () => {
+  it("warms the one sunken-plaza GLB, and no longer the flora scene", () => {
+    // The 2026-12-02 plaza carries the reef, its edge pieces, the boat and
+    // the ray in one model; the 24.7 MB flora scene and the old seabed are
+    // no longer shown, so warming them would only cost the visitor bytes.
     const urls = sceneAssetUrls(BackgroundType.OCEAN);
-    expect(
-      urls.some((url) => url.endsWith(`/${OCEAN_FLORA_FILES.authored}`)),
-      "sceneAssetUrls(OCEAN) must include the flora scene — it is the bulk of the ocean boot"
-    ).toBe(true);
-    expect(urls).toContain("/models/ocean/ocean-environment.glb");
+    expect(urls).toEqual(["/models/ocean/ocean-plaza.glb"]);
+    expect(urls.some((url) => url.endsWith(`/${OCEAN_FLORA_FILES.authored}`))).toBe(
+      false
+    );
   });
 
   it("warms the one Autumn clearing GLB, which carries all it needs", () => {

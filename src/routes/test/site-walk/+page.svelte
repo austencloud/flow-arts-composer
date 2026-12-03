@@ -8,12 +8,12 @@
    * way and is shown on the canopy.
    *
    * WASD or the arrow keys walk, Shift runs, the mouse looks (click the view
-   * first), V switches between over the shoulder and eye level. On a touch
+   * to lend it the mouse, or drag where the browser will not), V switches between over the shoulder and eye level. On a touch
    * screen a thumbstick walks and a drag looks.
    */
   import { onDestroy, onMount } from "svelte";
   import { Canvas } from "@threlte/core";
-  import { NoToneMapping, PCFSoftShadowMap, SRGBColorSpace, TextureLoader, WebGLRenderer, type Texture } from "three";
+  import { NoToneMapping, PCFShadowMap, SRGBColorSpace, TextureLoader, WebGLRenderer, type Texture } from "three";
   import ScenePreparationSurface from "#lib/shared/3d/scene-features/components/ScenePreparationSurface.svelte";
   import { createLoadingSession, type LoadingSession } from "#lib/shared/loading/loading-session.svelte.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
@@ -26,10 +26,12 @@
   import SiteWalkScene, { type SiteView } from "./SiteWalkScene.svelte";
   import { LOOKS } from "./look/site-walk-look";
   import SiteWalkKeys from "./SiteWalkKeys.svelte";
-  import { placeGuests, readSitePlanText, type SiteWalkWorld, type Stand } from "./site-walk-plan";
+  import { placeGuests, readSitePlanText, type Pt, type SiteWalkWorld, type Stand } from "./site-walk-plan";
   import { forgetAround, forgetPlan, recallAround, recallBanner, recallPlan, rememberAround, rememberBanner, rememberPlan } from "./site-walk-storage";
   import { readSurroundingsText, type SiteSurroundings } from "./site-walk-around";
   import { guestMayStand, siteFloor } from "./site-walk-floor";
+  import { lookAfter, type LookState } from "./site-walk-look-mode";
+  import { stageReadout } from "./site-walk-readout";
 
   const GUEST_SEED = 20260;
 
@@ -58,6 +60,11 @@
   let walking = $state(false);
   let walkedSeconds = $state(0);
   let pointerLocked = $state(false);
+  /** Where the body stands, for the distance line at eye level. */
+  let standingAt = $state.raw<Pt | null>(null);
+  const readout = $derived(view === "eye" && world?.stage && standingAt ? stageReadout(standingAt, world.stage) : "");
+  /** Whether the mouse looks by moving (the page holds it) or by dragging (the browser would not lend it). */
+  let look = $state<LookState>({ locked: false, refused: false });
   let walkTimer: ReturnType<typeof setInterval> | undefined;
   let unlisten: (() => void) | undefined;
   let dragging = $state(false);
@@ -204,6 +211,11 @@
 
   function onPointerLock(): void {
     pointerLocked = !!document.pointerLockElement;
+    look = lookAfter(look, "change", pointerLocked);
+  }
+
+  function onPointerLockError(): void {
+    look = lookAfter(look, "error", false);
   }
 
   /** The legend fades once you have walked a few seconds, and returns while the pointer is free. */
@@ -222,6 +234,7 @@
     narrow.addEventListener("change", onNarrow);
     unlisten = () => narrow.removeEventListener("change", onNarrow);
     document.addEventListener("pointerlockchange", onPointerLock);
+    document.addEventListener("pointerlockerror", onPointerLockError);
     walkTimer = setInterval(() => {
       if (walking || Math.hypot(moveAxis.x, moveAxis.z) > 0) walkedSeconds += 0.25;
     }, 250);
@@ -240,6 +253,7 @@
     if (typeof document !== "undefined") document.body.classList.remove("site-walk-page");
     if (walkTimer) clearInterval(walkTimer);
     if (typeof document !== "undefined") document.removeEventListener("pointerlockchange", onPointerLock);
+    if (typeof document !== "undefined") document.removeEventListener("pointerlockerror", onPointerLockError);
     timers.forEach(clearTimeout);
     if (session && !session.done) session.abandon();
     bannerTexture?.dispose();
@@ -256,7 +270,7 @@
       <Canvas
         autoRender={false}
         dpr={1}
-        shadows={PCFSoftShadowMap}
+        shadows={PCFShadowMap}
         toneMapping={NoToneMapping}
         createRenderer={(canvas) =>
           new WebGLRenderer({
@@ -280,6 +294,7 @@
           onViewChange={(next) => (view = next)}
           {moveAxis}
           onWalking={(on) => (walking = on)}
+          onWhere={(at) => (standingAt = at)}
           {onReady}
           onError={(message) => {
             error = message;
@@ -492,11 +507,15 @@
     {/if}
 
     {#if legendShown}
-      <SiteWalkKeys />
+      <SiteWalkKeys {look} />
     {/if}
 
     {#if coarse}
       <VirtualJoystick onInput={(x, y) => (moveAxis = { x, z: y })} enabled={true} left={24} bottom={40} size={120} />
+    {/if}
+
+    {#if readout}
+      <p class="readout" class:touch={coarse}>{readout}</p>
     {/if}
 
     <footer class="notes" aria-live="polite">
@@ -709,6 +728,30 @@
 
   .notes p {
     margin: 0 0 0.2rem;
+  }
+
+  /* The distance to the stage at eye level: one line in the help card's own look, above the notes. */
+  .readout {
+    position: absolute;
+    left: 0.75rem;
+    bottom: calc(2.4rem + env(safe-area-inset-bottom, 0px));
+    z-index: 20;
+    margin: 0;
+    padding: 0.3rem 0.6rem;
+    border-radius: 0.75rem;
+    background: rgb(10 12 18 / 0.55);
+    backdrop-filter: blur(6px);
+    pointer-events: none;
+    font-size: var(--font-size-sm, 0.875rem);
+    font-variant-numeric: tabular-nums;
+    color: rgb(255 244 228 / 0.92);
+  }
+
+  /* On a touch screen the thumbstick holds the lower left. */
+  .readout.touch {
+    left: auto;
+    right: 0.75rem;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
   }
 
   .curtain {

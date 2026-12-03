@@ -1,0 +1,13 @@
+{
+  "generatedBy": "scripts/build-ocean-plaza.py",
+  "sandLevel": -0.06,
+  "fixedClearance": 17.0,
+  "nearestFixedDistance": {
+    "OP_Reef": 17.993,
+    "OP_FarReef": 36.584,
+    "OP_Arch": 24.602
+  },
+  "flatSandRadius": 25.0,
+  "archBearingDeg": 162.0,
+  "dropBearingDeg": 235.0
+}

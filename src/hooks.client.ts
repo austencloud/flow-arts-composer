@@ -6,7 +6,14 @@ import { browser, dev } from "$app/env";
 import { Capacitor } from "@capacitor/core";
 import { isRunningAsStandalone } from "#lib/shared/mobile/services/platform-detector.js";
 import { showToast } from "#lib/shared/toast/state/toast-state.svelte.js";
-import { prepareSwBeforeStart } from "#lib/shared/offline/services/sw-update-manager.js";
+import {
+  markSwUpdateReload,
+  prepareSwBeforeStart,
+} from "#lib/shared/offline/services/sw-update-manager.js";
+import {
+  preloadFailuresAreQuiet,
+  reloadUnlessHeld,
+} from "#lib/shared/offline/services/reload-hold.js";
 import {
   installViteReloadTracers,
   printReloadBreadcrumb,
@@ -22,6 +29,17 @@ import { isPageLeaving } from "#lib/shared/net/asset-fetch.js";
 import { viewer3DWarmupOwnsPreloadErrors } from "#lib/shared/3d/scene-boot/viewer-3d-warmup-guard.js";
 
 const UPDATE_ACTION_TOAST_MS = 15_000;
+
+// A reload held back by a running export (reload-hold.ts) is offered once the
+// export ends, in the same words as the update toast.
+function offerReload(reload: () => void): void {
+  showToast({
+    message: "An update is ready.",
+    type: "info",
+    duration: UPDATE_ACTION_TOAST_MS,
+    action: { label: "Reload", onClick: reload },
+  });
+}
 
 // Dev: explain the previous automatic reload (if any) before the boot noise
 // starts, and arm the tracers for Vite's own full-reload/ws-disconnect reloads.
@@ -276,9 +294,26 @@ if (browser && !dev) {
     // reload here would be one the visitor never caused. Their tap's import
     // takes this path normally (viewer-3d-warmup-guard.ts).
     if (viewer3DWarmupOwnsPreloadErrors()) return;
+    // An import nobody waits on (analytics after a file is handed over) does
+    // not get to reload the page; see importWithoutRecovery in reload-hold.ts.
+    if (preloadFailuresAreQuiet()) return;
     if (chunkRecoveryStarted) return;
     chunkRecoveryStarted = true;
 
+    // A running video export holds reloads (reload-hold.ts): the recovery
+    // waits for it to end and is then offered, not run, so neither the render
+    // nor the finished file is thrown away. An offer the person lets pass
+    // leaves the next failure free to recover on its own.
+    reloadUnlessHeld(recoverFromStaleChunk, (recover) => {
+      chunkRecoveryStarted = false;
+      offerReload(() => {
+        chunkRecoveryStarted = true;
+        recover();
+      });
+    });
+  });
+
+  function recoverFromStaleChunk(): void {
     // Time-based steps, NOT cleared on boot: the old clear-on-load guard could
     // loop (fail → reload → boot clears guard → fail → reload …) when the SW
     // kept serving the same stale shell — one user logged 74 of these in a row.
@@ -303,7 +338,7 @@ if (browser && !dev) {
     const url = new URL(window.location.href);
     url.searchParams.set("fresh", String(Date.now()));
     window.location.replace(url.toString());
-  });
+  }
 
   // Report uncaught errors with their script location, full stack and route.
   // PostHog auto-captures these too, but minified ones such as
@@ -451,6 +486,16 @@ export const init: ClientInit = async () => {
           scope: "/",
           updateViaCache: "none",
         }),
+      // A takeover that lands later (a startup activation that outlasted its
+      // wait) must not reload over a running export. The marker is written
+      // only when the reload really happens, so an offer let pass does not
+      // report one on the next boot.
+      markReload: () => {},
+      reload: () =>
+        reloadUnlessHeld(() => {
+          markSwUpdateReload();
+          location.reload();
+        }, offerReload),
       onUpdateReady: (apply) => {
         void (async () => {
           // A deploy that carries a published release says so; anything else,

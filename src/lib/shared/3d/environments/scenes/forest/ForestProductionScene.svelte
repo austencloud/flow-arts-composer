@@ -3,11 +3,10 @@
     resolveThrelteScene,
     resolveThrelteRenderer,
   } from "../../../scene-boot/threlte-handles";
-  import { T, useTask, useThrelte } from "@threlte/core";
+  import { useTask, useThrelte } from "@threlte/core";
   import { useDraco, useGltf, useMeshopt, useTexture } from "@threlte/extras";
   import { userProportionsState } from "@austencloud/scene-3d";
   import { onMount, untrack } from "svelte";
-  import Stage3D from "../../../components/Stage3D.svelte";
   import { tryGetAdaptiveQualityContext } from "../../../context/adaptive-quality-context";
   import { QualityTier } from "../../../effects/types";
   import { getSceneFeatureContext } from "../../../scene-features/context/scene-feature-context";
@@ -28,7 +27,9 @@
     stageWidth?: number;
     stageDepth?: number;
     stageZOffset?: number;
+    /** Production Forest always has its clearing floor (ForestScene routes). */
     showStage?: boolean;
+    /** Widened hub layouts use ForestConfigurableScene instead. */
     clearingRadius?: number;
     active?: boolean;
   }
@@ -37,8 +38,6 @@
     stageWidth = 6,
     stageDepth = 4.5,
     stageZOffset = 0,
-    showStage = true,
-    clearingRadius,
     active = true,
   }: Props = $props();
 
@@ -57,78 +56,48 @@
     dracoLoader: useDraco("/draco/"),
     meshoptDecoder: useMeshopt(),
   });
-  const nearFrame = useGltf(FOREST_ENVIRONMENT_ASSET_URLS.nearFrame, {
-    dracoLoader: useDraco("/draco/"),
-    meshoptDecoder: useMeshopt(),
-  });
-  const campsite = useGltf(FOREST_ENVIRONMENT_ASSET_URLS.campsite, {
-    meshoptDecoder: useMeshopt(),
-  });
-  const stage = useGltf(FOREST_ENVIRONMENT_ASSET_URLS.stage, {
+  const clearing = useGltf(FOREST_ENVIRONMENT_ASSET_URLS.clearing, {
     meshoptDecoder: useMeshopt(),
   });
   const moonTexture = useTexture(FOREST_ENVIRONMENT_ASSET_URLS.moon);
-  const campsiteError = campsite.error;
-  const stageError = stage.error;
+  const clearingError = clearing.error;
   const config = createDefaultForestFireflyConfig();
   let world: ForestEnvironmentWorld | null = null;
-  // The Blender stage carries its own direction cues; a recording hides them.
+  // The clearing floor carries its own direction cues; a recording hides them.
   const directionCuesShown = getStageDirectionCuesShown();
-  let campsiteFailureReported = false;
-  let stageFailureReported = false;
+  let clearingFailureReported = false;
 
-  const showNearFrame = $derived(clearingRadius === undefined);
   const showCampfire = $derived(
     config.campfire?.enabled && (sceneFeatures?.isEnabled("campfire") ?? true)
   );
-  const showTents = $derived(sceneFeatures?.isEnabled("tent") ?? true);
   const groundY = $derived(userProportionsState.groundY);
 
   $effect(() => {
     const environmentRoot = $environment?.scene;
-    const nearFrameRoot = $nearFrame?.scene;
-    const campsiteRoot = $campsite?.scene;
-    const stageRoot = $stage?.scene;
-    const failedCampsite = $campsiteError;
-    const failedStage = $stageError;
+    const clearingRoot = $clearing?.scene;
+    const failedClearing = $clearingError;
     if (!environmentRoot) return;
-    if (showNearFrame && !nearFrameRoot) return;
-    if (showNearFrame && !campsiteRoot && !failedCampsite) return;
-    if (showStage && !stageRoot && !failedStage) return;
+    if (!clearingRoot && !failedClearing) return;
 
-    if (failedCampsite && !campsiteFailureReported) {
-      campsiteFailureReported = true;
-      console.warn(
-        "[ForestScene] Forest campsite failed to load",
-        failedCampsite
-      );
-    }
-    if (failedStage && !stageFailureReported) {
-      stageFailureReported = true;
-      console.warn(
-        "[ForestScene] Forest stage failed to load; using canonical stage",
-        failedStage
-      );
+    if (failedClearing && !clearingFailureReported) {
+      clearingFailureReported = true;
+      console.warn("[ForestScene] Forest clearing failed to load", failedClearing);
     }
 
     const next = createForestEnvironmentWorld({
       assets: {
         environmentRoot,
-        nearFrameRoot,
-        campsiteRoot: failedCampsite ? null : campsiteRoot,
-        stageRoot: failedStage ? null : stageRoot,
+        clearingRoot: failedClearing ? null : clearingRoot,
         moonTexture: untrack(() => $moonTexture ?? null),
       },
       renderer,
       config,
       groundY: untrack(() => groundY),
-      stageWidth,
-      stageDepth,
-      stageZOffset,
-      showStage: showStage && !failedStage,
-      clearingRadius,
-      showTents,
+      stageWidth: untrack(() => stageWidth),
+      stageDepth: untrack(() => stageDepth),
+      stageZOffset: untrack(() => stageZOffset),
       showCampfire,
+      showDirectionCues: untrack(directionCuesShown),
       shadowsEnabled: adaptiveQuality?.config.enableShadows ?? true,
       qualityTier: adaptiveQuality?.tier ?? QualityTier.MEDIUM,
       motionScale: resolveMotionScale(prefersReducedMotion()),
@@ -141,6 +110,11 @@
       scene.remove(next.root);
       next.dispose();
     };
+  });
+
+  // The clearing grows with the cast without rebuilding the world.
+  $effect(() => {
+    world?.setStage(stageWidth, stageDepth, stageZOffset);
   });
 
   $effect(() => {
@@ -168,12 +142,7 @@
 
   $effect(() => {
     if (!active || !sceneFeatures) return;
-    const required = [
-      $environment,
-      ...(showNearFrame ? [$nearFrame] : []),
-      ...(showNearFrame ? [$campsite || $campsiteError] : []),
-      ...(showStage ? [$stage || $stageError] : []),
-    ];
+    const required = [$environment, $clearing || $clearingError];
     const loaded = required.filter(Boolean).length;
     sceneFeatures.reportProgress("environment", loaded / required.length);
     if (loaded === required.length && world) {
@@ -197,8 +166,3 @@
   });
 </script>
 
-{#if showStage && $stageError}
-  <T.Group position.z={stageZOffset}>
-    <Stage3D width={stageWidth} depth={stageDepth} />
-  </T.Group>
-{/if}

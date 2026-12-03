@@ -70,3 +70,14 @@ export function fittedToolPanelHeight({
     Math.ceil(contentHeight + DRAWER_HANDLE_FOOTPRINT - navigationBarHeight) + 1
   );
 }
+
+/**
+ * The tool panel height the layout gives way to when more than one part of
+ * Create asks (sequence-actions-fit): the smallest positive ask. The two
+ * askers never ask together, because the LOOP drops its ask while the Sequence
+ * Actions drawer is open. Zero when nobody asks.
+ */
+export function smallestToolPanelAsk(asks: readonly number[]): number {
+  const positive = asks.filter((height) => height > 0);
+  return positive.length > 0 ? Math.min(...positive) : 0;
+}

@@ -27,9 +27,12 @@ export function getNativeStageSurfaceY(
     // Its native performer surface is the deck top, not the terrain underneath
     // it. Declaring the terrain, or an older platform height, offsets the whole
     // scene by the difference and leaves the performer's feet in the planks.
-    case BackgroundType.FOREST:
     case BackgroundType.BLOSSOM:
       return STAGE.STAGE_DECK_HEIGHT;
+    case BackgroundType.FOREST:
+      // The clearing's packed-earth floor, no deck
+      // (FOREST_FLOOR_TOP in worlds/forest/forest-clearing-floor.ts).
+      return 0.02;
     case BackgroundType.AUTUMN:
       // The clearing's weathered floor, set flush into the ground
       // (AUTUMN_FLOOR_TOP in worlds/autumn/autumn-floor.ts).
@@ -40,11 +43,18 @@ export function getNativeStageSurfaceY(
       // half a metre above the pad and its sun shadow detached from the feet.
       return -0.02;
     case BackgroundType.WINTER:
-      return 0.45;
+      // The pond's ice top (WINTER_ICE_TOP in worlds/winter/winter-pond-layout.ts),
+      // laid flush with the snow. The old 0.45 was the raised slate court.
+      return 0;
     case BackgroundType.OCEAN:
-      return stageEnabled ? 2.5 : 1.5;
+      // The sunken plaza's slabs (OCEAN_PLAZA_TOP in
+      // worlds/ocean/ocean-plaza-layout.ts). The old dais stood the cast
+      // 2.5 m up on a platform; the plaza is the floor itself.
+      return 0;
     case BackgroundType.EMBER:
-      return 0.5;
+      // The basalt shelf's column tops (worlds/ember/ember-shelf-layout.ts).
+      // The old 0.5 was the retired obsidian platform's height.
+      return 0;
     case BackgroundType.PRIDE:
       return 0.4;
     case BackgroundType.CELESTIAL:

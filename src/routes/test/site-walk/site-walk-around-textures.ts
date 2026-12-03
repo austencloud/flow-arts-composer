@@ -23,6 +23,12 @@ export const AROUND_TILE = {
   /** A sidewalk square: a joint across every 5 ft. */
   walk: 5 * 0.3048,
   shingle: 1.524,
+  /** A cut stone flag on a ledge's top, a tread, a cap: about three feet a side. */
+  cutStone: 0.9,
+  /** A flat roof's gravelled deck: no joints, so any size that hides its repeat. */
+  roofDeck: 2.1,
+  /** One run of fascia between its seams. */
+  fascia: 3,
 } as const;
 
 type Colour = readonly [number, number, number];
@@ -161,6 +167,65 @@ function concrete(key: string, seed: number, joints: "both" | "across"): CanvasT
 }
 export const slabTexture = (): CanvasTexture => concrete("slab", 8803, "both");
 export const walkTexture = (): CanvasTexture => concrete("walk", 8804, "across");
+/**
+ * Cut stone flags, jointed both ways every `AROUND_TILE.cutStone`. Drawn like a
+ * slab so it reads without its photograph; the surfaces pass lays the stone scan on it.
+ */
+export const cutStoneTexture = (): CanvasTexture => concrete("cut-stone", 8806, "both");
+
+/** A flat roof's deck: gravel over tar, no joints. The surfaces pass lays the poured slab's photograph on it. */
+export function roofDeckTexture(): CanvasTexture {
+  return once("roof-deck", () => {
+    const size = 512;
+    const { canvas, ctx, random } = grainCanvas(size, { seed: 8807, low: [120, 118, 114], high: [150, 146, 140], fine: 40 });
+    for (let i = 0; i < 2600; i++) {
+      ctx.fillStyle = random() < 0.5 ? "rgba(70,68,64,0.5)" : "rgba(196,192,184,0.45)";
+      wrapDot(ctx, size, random() * size, random() * size, 0.6 + random() * 1.4);
+    }
+    return textureOf(canvas, true);
+  });
+}
+
+/**
+ * A painted metal fascia: one run of `AROUND_TILE.fascia` across, the board's
+ * whole depth up. A standing seam at each end, a lit drip edge along the top, the
+ * paint faded where the weather hits it, and faint streaks run down from the top.
+ */
+export function fasciaTexture(): CanvasTexture {
+  return once("fascia", () => {
+    const w = 1024;
+    const h = 128;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d")!;
+    const random = seeded(8808);
+    const body = ctx.createLinearGradient(0, 0, 0, h);
+    body.addColorStop(0, "rgb(214,212,208)");
+    body.addColorStop(0.5, "rgb(196,194,190)");
+    body.addColorStop(1, "rgb(176,174,170)");
+    ctx.fillStyle = body;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 160; i++) {
+      const x = random() * w;
+      ctx.fillStyle = `rgba(60,56,52,${(0.03 + random() * 0.07).toFixed(3)})`;
+      ctx.fillRect(x, 10, 1 + random() * 3, h * (0.3 + random() * 0.7));
+    }
+    // The drip edge: a lit lip over a thin shadow.
+    ctx.fillStyle = "rgb(236,234,230)";
+    ctx.fillRect(0, 0, w, 6);
+    ctx.fillStyle = "rgba(40,38,36,0.55)";
+    ctx.fillRect(0, 6, w, 3);
+    // The seams where one run meets the next, on the tile's own edges so they meet themselves.
+    ctx.fillStyle = "rgba(40,38,36,0.7)";
+    ctx.fillRect(0, 0, 3, h);
+    ctx.fillStyle = "rgba(236,234,230,0.6)";
+    ctx.fillRect(3, 0, 2, h);
+    ctx.fillStyle = "rgba(40,38,36,0.4)";
+    ctx.fillRect(w - 2, 0, 2, h);
+    return textureOf(canvas, true);
+  });
+}
 
 /** Shingles: grey rows with their tab joints, tinted by each roof's vertex colour. Tiles every `AROUND_TILE.shingle`. */
 export function shingleTexture(): CanvasTexture {

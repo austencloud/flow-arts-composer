@@ -109,6 +109,56 @@
 
   onDestroy(() => fuseState.cancelRelationshipPreview());
 
+  // The Leads -> Rule -> Follows summary says what the controls above it
+  // already say. It stays while the sheet has the room, and goes wherever it
+  // would make the sheet scroll: the editor is measured at its natural height
+  // against the pane that holds it, and the card returns once it fits again.
+  const SUMMARY_FALLBACK_H = 160;
+  let editorEl = $state<HTMLElement | null>(null);
+  let resultEl = $state<HTMLElement | null>(null);
+  let showSummary = $state(true);
+  let summaryHeight = 0;
+  function fitSummary(): void {
+    const el = editorEl;
+    const pane = el?.parentElement;
+    if (!el || !pane) return;
+    if (resultEl && resultEl.offsetHeight > 0) {
+      summaryHeight =
+        resultEl.offsetHeight +
+        (Number.parseFloat(getComputedStyle(el).gap) || 0);
+    }
+    // Natural height: the editor otherwise grows to fill a taller pane.
+    const flex = el.style.flex;
+    el.style.flex = "0 0 auto";
+    const natural = el.offsetHeight;
+    el.style.flex = flex;
+    const room = pane.clientHeight;
+    if (room <= 0) return;
+    if (showSummary) {
+      if (natural > room + 1) showSummary = false;
+    } else if (natural + (summaryHeight || SUMMARY_FALLBACK_H) <= room) {
+      showSummary = true;
+    }
+  }
+  $effect(() => {
+    const pane = editorEl?.parentElement;
+    if (!pane || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fitSummary);
+    observer.observe(pane);
+    if (editorEl) observer.observe(editorEl);
+    return () => observer.disconnect();
+  });
+  // A choice that changes the editor's own height (a rotation row, a note).
+  $effect(() => {
+    void [
+      draftSelection.mode,
+      draftSelection.quarterOffset,
+      rewindNote?.text,
+      fuseState.ruleAdjusted,
+    ];
+    queueMicrotask(fitSummary);
+  });
+
   function cancel(): void {
     fuseState.cancelRelationshipPreview();
     onCancel?.();
@@ -127,6 +177,7 @@
 <section
   class="pairing-editor drill-grow"
   aria-labelledby="pairing-editor-title"
+  bind:this={editorEl}
 >
   <!-- Separate vs Linked belongs to the header switch, which is also what opens
        this editor. Reaching it at all means the paths are linked, so the editor
@@ -150,7 +201,12 @@
   <div class="relationship-commit">
     <!-- Named Result, not Preview: it states what applying this does, and the
          canvas behind the editor is already showing the live preview. -->
-    <div class="result" aria-live="polite">
+    <div
+      class="result"
+      class:summary-hidden={!showSummary}
+      aria-live="polite"
+      bind:this={resultEl}
+    >
       <span class="result-label">{t("fuse_rule_result")}</span>
       <!-- The chain labels each node with what happens to it, so a sentence
            above it would say the same thing a second time. -->
@@ -222,6 +278,10 @@
     margin: 0;
     color: var(--theme-text, #fff);
     font-size: 1.05rem;
+  }
+
+  .result.summary-hidden {
+    display: none;
   }
 
   .result-label {
@@ -521,6 +581,20 @@
       padding-block: 0;
       padding-inline: 10px;
       white-space: nowrap;
+    }
+  }
+
+  /* A phone on its side under 400px tall: the editor is two columns
+     (FuseTransformPicker), and its rows give up a few pixels so a long
+     language still fits without a scroll. */
+  @media (max-height: 400px) and (min-width: 600px) {
+    .pairing-editor,
+    .relationship-commit {
+      gap: 6px;
+    }
+
+    .relationship-commit {
+      padding-top: 6px;
     }
   }
 

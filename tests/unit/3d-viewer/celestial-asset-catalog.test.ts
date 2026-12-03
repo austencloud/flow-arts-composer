@@ -138,9 +138,9 @@ describe("Olive Cloudbreak reusable asset catalog", () => {
     );
 
     expect(reviewSource).toContain("<OliveCloudbreakSlice");
-    expect(runtimeSource).toContain(
-      "const cloudbreak = createCelestialCloudbreakWorld("
-    );
+    // The live scene is the sky terrace; the Cloudbreak slice is review-only.
+    expect(runtimeSource).toContain("createCelestialTerraceFloor(");
+    expect(runtimeSource).not.toContain("createCelestialCloudbreakWorld");
     expect(reviewSource).not.toMatch(
       /\.\/Cloudbreak(?:LagoonEdge|SpatialStudy|Waterfall)/
     );

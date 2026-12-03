@@ -231,11 +231,14 @@
   const RULES = [107.1, 337.6, 562.3];
   const HEADS = [
     { t: "Hand-reversal", x: 350, y: 148 },
-    { t: "Prop-reversal", x: 48, y: 372 },
-    { t: "Full-reversal", x: 362, y: 600 },
+    { t: "Prop-reversal", x: 48, y: 364 },
+    { t: "Full-reversal", x: 362, y: 594 },
   ];
 
   // ── Text (artboard-derived coords; side columns like the LOOPs page) ───────
+  // Side columns at the proof's 13pt/17pt and its paragraph tops (2026-12-01):
+  // at 14.5pt the hand-reversal text ran into the rule at 337.6pt and the
+  // full-reversal block ran to the paper's bottom edge.
   type Para = {
     y: number;
     fs: number;
@@ -252,61 +255,60 @@
       html: "Reversals open up a huge number of possibilities!<br>There are three types of reversals:",
     },
     {
-      y: 218,
-      fs: 14.5,
-      lh: 17.4,
-      left: 310,
-      width: 290,
+      y: 186,
+      fs: 13,
+      lh: 17,
+      left: 288,
+      width: 312,
       html:
         "With a hand reversal, the hand returns to the point it came from previously, without changing the " +
         "prop’s direction of spin. Relative to the center point, this changes a prospin to an antispin and vice-versa.",
     },
     {
-      y: 306,
-      fs: 14.5,
-      lh: 17.4,
-      left: 310,
-      width: 290,
+      y: 270,
+      fs: 13,
+      lh: 17,
+      left: 288,
+      width: 312,
       html: "This is the simplest and least disruptive reversal. The previous examples already use it.",
     },
     {
-      y: 432,
-      fs: 14.5,
-      lh: 17.4,
-      left: 16,
-      width: 320,
+      y: 404,
+      fs: 13,
+      lh: 17,
+      left: 18,
+      width: 300,
       html:
         "With a prop reversal, the hand continues to the next point while the prop reverses direction. " +
         "This reversal also changes a prospin into an antispin and vice-versa.",
     },
     {
-      y: 504,
-      fs: 14.5,
-      lh: 17.4,
-      left: 16,
-      width: 320,
+      y: 484,
+      fs: 13,
+      lh: 17,
+      left: 18,
+      width: 300,
       html:
-        'Since a prop reversal is less intuitive, an “<strong class="cR">R</strong>/<strong class="cB">R</strong>” is shown in the ' +
-        "corresponding color on the pictograph to indicate it.",
+        "Since a prop reversal is less intuitive, a dot in the hand’s color is shown on the pictograph to indicate it.",
     },
     {
-      y: 652,
-      fs: 14.5,
-      lh: 17.4,
-      left: 310,
-      width: 290,
+      y: 634,
+      fs: 13,
+      lh: 17,
+      left: 288,
+      width: 312,
       html:
         "With a full-reversal, the prop and hand retrace their paths and return to their previous position, " +
         "as if going backwards in time.",
     },
     {
-      y: 722,
-      fs: 14.5,
-      lh: 17.4,
-      left: 310,
-      width: 290,
+      y: 702,
+      fs: 13,
+      lh: 17,
+      left: 288,
+      width: 312,
       html:
-        'Because this contains a prop reversal, the “<strong class="cR">R</strong>/<strong class="cB">R</strong>” draws attention to it. ' +
+        "Because this contains a prop reversal, the dot draws attention to it. " +
         "This succinctly indicates to the performer that something unusual is happening.",
     },
   ]);
@@ -439,7 +441,7 @@
   }
 
   .side-head {
-    font-size: 42px;
+    font-size: calc(42px * var(--guide-script-scale, 1));
     text-align: left;
   }
 

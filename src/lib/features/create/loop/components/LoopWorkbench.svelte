@@ -3,6 +3,9 @@
 <script lang="ts">
   import { setOptionControlsHostContext } from "#lib/features/create/construct/option-picker/context/option-controls-host-context.js";
   import { setOptionMarkContext } from "#lib/features/create/construct/option-picker/context/option-mark-context.js";
+  import { isConstructPhoneTier } from "#lib/features/create/construct/services/construct-phone-split.js";
+  import { loopMadeFit } from "#lib/features/create/shared/components/sequence-actions/sequence-actions-fit.svelte";
+  import { getCreateModuleContext } from "#lib/features/create/shared/context/create-module-context.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { Crossfade } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
@@ -25,6 +28,7 @@
   } = $props();
 
   const { state: loop } = getLoopBuilderContext();
+  const { layout, panelState } = getCreateModuleContext();
   const menuId = "loop-type-menu-list";
 
   let menuOpen = $state(false);
@@ -40,6 +44,38 @@
   /** The closing steps can spare a line above them for what they are. On a
    *  short phone the bar, right above, says it instead. */
   const roomy = $derived(stageHeight >= 320);
+
+  // On a phone the made LOOP in the step grid is the picture that matters.
+  // While its panel shows, the tool panel asks the layout for only the height
+  // the bar and that panel fill, and the grid takes the rest. The film, all
+  // five, the pickers, Sequence Actions' drawer (it asks for its own height),
+  // side by side and wider screens keep the usual split.
+  let workbenchHeight = $state(0);
+  let workbenchWidth = $state(0);
+  let doneNeed = $state(0);
+  // On the stacked phone tier the made panel takes its compact form, sized
+  // from its width alone, so shrinking the tool panel to fit it cannot reflow
+  // it and ask again (see sequence-actions-panel-height). Elsewhere the panel
+  // keeps its usual form and asks for nothing.
+  const compact = $derived(
+    isConstructPhoneTier({
+      width: workbenchWidth,
+      stacked: !layout.shouldUseSideBySideLayout,
+    })
+  );
+  const ask = $derived(
+    shown === "done" &&
+      compact &&
+      !panelState.isSequenceActionsPanelOpen &&
+      doneNeed > 0 &&
+      workbenchHeight > 0
+      ? workbenchHeight - stageHeight + doneNeed + 1
+      : 0
+  );
+  $effect(() => {
+    loopMadeFit.set(ask);
+  });
+  onDestroy(() => loopMadeFit.set(0));
 
   // Construct's list puts this mark on the steps that close the LOOP, and
   // stands them together on a page of their own when Make asks for one.
@@ -85,7 +121,11 @@
   onDestroy(() => (menuOpen = false));
 </script>
 
-<div class="workbench">
+<div
+  class="workbench"
+  bind:clientHeight={workbenchHeight}
+  bind:clientWidth={workbenchWidth}
+>
   <LoopBar
     {menuOpen}
     {menuId}
@@ -107,7 +147,7 @@
         {:else if shown === "compare"}
           <LoopCompare />
         {:else if shown === "done"}
-          <LoopDone />
+          <LoopDone {compact} bind:need={doneNeed} />
         {/if}
       </Crossfade>
     </div>

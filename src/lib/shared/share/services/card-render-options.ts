@@ -26,6 +26,7 @@ import { getImageCompositionManager } from "#lib/shared/share/state/image-compos
 import { getVisibilityStateManager } from "#lib/shared/pictograph/shared/state/visibility-state.svelte.js";
 import { resolveInfoCellDisplay } from "#lib/shared/sequence-viewer/services/info-cell-display.js";
 import { getAuthSync } from "#lib/shared/auth/firebase.js";
+import { isFullAccountUser } from "#lib/shared/auth/domain/access-tier.js";
 import { toMandalaPathShape } from "#lib/shared/mandala/services/mandala-path-policy.js";
 import { getAnimationVisibilityManager } from "#lib/shared/animation-engine/state/animation-visibility-state.svelte.js";
 import {
@@ -97,7 +98,13 @@ export function buildCardRenderOptions(
   // land on the start position. One-count cards never carry a QR (matches the
   // canvas backstop in findEmptyCellForQR and the gallery thumbnail gate).
   const oneCount = stepCount <= 1;
-  const isAuthenticated = !!getAuthSync().currentUser;
+  // Only a full account can mint a short code; the rules refuse an anonymous
+  // guest's mint, so a guest's card carries no QR (resolveInfoCellDisplay).
+  const currentUser = getAuthSync().currentUser;
+  const isAuthenticated = isFullAccountUser(
+    !!currentUser,
+    currentUser?.isAnonymous ?? false
+  );
   const footer = resolveCardFooter(
     input.cardPresentation ??
       sequence.cardPresentation ??

@@ -138,7 +138,10 @@ describe("Fuse sequence actions contract", () => {
       "grid-template-columns: clamp(110px, 14cqw, 180px) minmax(0, 1fr)"
     );
     expect(preview).toContain("min-width: 110px");
-    expect(preview).toContain("@container fuse-preview (max-width: 620px)");
+    // The control row takes two lines when the pane is narrower than the four
+    // buttons at their own widths in this language (measured, not a breakpoint).
+    expect(preview).toContain(".stage-controls.two-rows");
+    expect(preview).toContain("class:two-rows={controlsTwoRows}");
     expect(preview).toContain('"viewer viewer viewer"');
     expect(preview).toContain('"tempo save share"');
     // Open viewer is secondary: the accent belongs to Regenerate (layout B).

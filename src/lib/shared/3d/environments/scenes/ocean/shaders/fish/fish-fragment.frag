@@ -4,6 +4,8 @@ uniform float uHasTexture;
 uniform vec3 uLightDir;
 uniform float uAmbient;
 uniform float uRoughness;
+// Silver flanks flash as a turning fish catches the sun.
+uniform float uFlash;
 uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
@@ -23,7 +25,8 @@ void main() {
   float NdotH = max(dot(N, H), 0.0);
   float spec = pow(NdotH, mix(8.0, 64.0, 1.0 - uRoughness));
 
-  vec3 lit = albedo * (uAmbient + NdotL * 0.6) + vec3(spec * 0.15);
+  float flash = pow(NdotH, 24.0);
+  vec3 lit = albedo * (uAmbient + NdotL * 0.6) + vec3(spec * 0.15 + flash * uFlash);
 
   float dist = length(vWorldPos.xz);
   float fog = smoothstep(uFogNear, uFogFar, dist);

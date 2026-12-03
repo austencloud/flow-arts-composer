@@ -235,6 +235,7 @@ Based on legacy start_to_end_pos_glyph.py implementation.
           y={startY}
           width={scaledLetterWidth}
           height={scaledLetterHeight}
+          role="img"
           aria-label={t("viewer_final_start_placement", {
             placement: startGroup ?? "",
           })}
@@ -248,6 +249,7 @@ Based on legacy start_to_end_pos_glyph.py implementation.
         y={arrowY}
         width={scaledArrowWidth}
         height={scaledArrowHeight}
+        role="img"
         aria-label={t("viewer_final_to")}
       />
 
@@ -259,6 +261,7 @@ Based on legacy start_to_end_pos_glyph.py implementation.
           y={endY}
           width={scaledLetterWidth}
           height={scaledLetterHeight}
+          role="img"
           aria-label={t("viewer_final_end_placement", {
             placement: endGroup ?? "",
           })}

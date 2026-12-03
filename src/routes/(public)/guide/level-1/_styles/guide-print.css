@@ -196,3 +196,34 @@
     break-inside: avoid;
   }
 }
+
+/* === Printed-sheet lettering and ink ===
+   Austen's picks of 2026-12-01. The Fondamento italic lettering now lives at
+   :root in guide.css for the whole Guide. What stays here is print-only: the
+   darker green. To move that to the whole Guide later, move it to :root. */
+.guide-print-mode {
+  /* Green words print darker than the app's #26e600, which is too pale on
+     white paper. Drawings keep the app green. */
+  --guide-print-green: #1a8f00;
+}
+/* Words the book sets in the app's greens (inline colours from the content
+   strings and from inkOn) print in the darker green. Only `color` is
+   matched, so fills and strokes in the drawings keep #26e600. Component CSS
+   that colours green words reads --guide-print-green with its screen shade as
+   the fallback. */
+.guide-print-mode
+  :is(
+    [style*="color:#26e600" i],
+    [style*="color: #26e600" i],
+    [style*="color:#2f9e44" i],
+    [style*="color: #2f9e44" i],
+    [style*="color: rgb(38, 230, 0)" i],
+    [style*="color: rgb(47, 158, 68)" i]
+  ) {
+  color: var(--guide-print-green) !important;
+}
+/* A title this long reaches the sheet edge and the page number at the full
+   size, so it steps down a little. */
+.guide-print-mode .guide-title.long-title {
+  font-size: calc(var(--guide-title-size) * 0.84);
+}

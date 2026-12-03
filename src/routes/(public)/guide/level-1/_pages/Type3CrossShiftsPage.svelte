@@ -507,7 +507,7 @@
   }
   /* Colour code: Cross = Type-3 green, -Shift = shift purple; always bold. */
   .para :global(.cross) {
-    color: #2f9e44;
+    color: var(--guide-print-green, #2f9e44);
     font-weight: 700;
   }
   .para :global(.shift) {

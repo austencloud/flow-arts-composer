@@ -13,6 +13,8 @@
   import FuseCustomizeDock from "./FuseCustomizeDock.svelte";
   import FuseMobileControls from "./FuseMobileControls.svelte";
   import FuseSourceCard from "./FuseSourceCard.svelte";
+  import { fuseStageChrome } from "../state/fuse-stage-chrome.svelte";
+  import { FUSE_STAGE_NARROW } from "../services/fuse-side-by-side";
 
   let {
     onOpenViewer,
@@ -73,6 +75,97 @@
   let stageWidth = $state(0);
   let stageHeight = $state(0);
   let headingHeight = $state(0);
+  let wrapWidth = $state(0);
+  let wrapHeight = $state(0);
+  let controlsHeight = $state(0);
+  let controlsEl = $state<HTMLElement | null>(null);
+  let captionEl = $state<HTMLElement | null>(null);
+  // The control row is one line while the four buttons fit side by side at
+  // their own widths in this language, and two lines (Open viewer on top)
+  // under that. The widths are measured, not a breakpoint: Russian's Save
+  // result is wider than English's. 620 until they are measured.
+  let singleNeed = $state(FUSE_STAGE_NARROW);
+  let twoNeed = $state(0);
+  const controlsTwoRows = $derived(wrapWidth > 0 && wrapWidth < singleNeed);
+  const CONTROL_GAP = 10;
+  const TEMPO_MIN = 110;
+  function naturalWidth(slot: Element | null | undefined): number {
+    const button = slot?.querySelector<HTMLElement>("button");
+    if (!button) return 0;
+    const before = button.style.width;
+    button.style.width = "max-content";
+    const width = button.getBoundingClientRect().width;
+    button.style.width = before;
+    return Math.ceil(width);
+  }
+  function measureControls(): void {
+    const row = controlsEl;
+    if (!row || customizeDocked || fuseState.isFusing || isSaving) return;
+    const tempo = Math.max(TEMPO_MIN, naturalWidth(row.querySelector(".bpm-compact")));
+    const viewer = naturalWidth(row.querySelector(".viewer-slot"));
+    const save = naturalWidth(row.querySelector(".save-slot"));
+    const share = naturalWidth(row.querySelector(".share-slot"));
+    if (!viewer || !save || !share) return;
+    singleNeed = tempo + viewer + save + share + 3 * CONTROL_GAP;
+    twoNeed = Math.max(
+      tempo + save + share + 2 * CONTROL_GAP,
+      viewer
+    );
+  }
+  // The words change with the language, so the widths are read again then.
+  $effect(() => {
+    void [
+      t("fuse_preview_open_viewer"),
+      t("fuse_preview_save_result"),
+      t("fuse_action_share"),
+      t("fuse_preview_bpm_unit"),
+      compact,
+      customizeDocked,
+    ];
+    if (compact) return;
+    void tick().then(() => requestAnimationFrame(measureControls));
+  });
+  // The caption's length and tempo drop out when the panel's name leaves them
+  // no room, rather than wrapping under it and being cut.
+  let metaFits = $state(true);
+  function fitMeta(): void {
+    const caption = captionEl;
+    const title = caption?.querySelector("h3");
+    const meta = caption?.querySelector<HTMLElement>(".preview-meta");
+    if (!caption || !title || !meta) return;
+    const before = meta.style.position;
+    meta.style.position = "static";
+    const need =
+      title.getBoundingClientRect().width +
+      meta.getBoundingClientRect().width +
+      (Number.parseFloat(getComputedStyle(caption).columnGap) || 0);
+    meta.style.position = before;
+    metaFits = need <= caption.clientWidth + 0.5;
+  }
+  $effect(() => {
+    const caption = captionEl;
+    if (!caption || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fitMeta);
+    observer.observe(caption);
+    return () => observer.disconnect();
+  });
+  $effect(() => {
+    void [fuseState.bpm, fuseState.appliedLength, t("fuse_preview_meta", { steps: 8, bpm: fuseState.bpm })];
+    queueMicrotask(fitMeta);
+  });
+  // What the stage spends on everything but the result, for FuseLayout's call
+  // on whether the paths sit beside it. Not published while the Customize dock
+  // has the control row hidden, or on a phone's different stage.
+  $effect(() => {
+    if (compact || customizeDocked) return;
+    if (!stageWidth || !wrapWidth || !wrapHeight || !controlsHeight) return;
+    fuseStageChrome.x = stageWidth - wrapWidth;
+    fuseStageChrome.base = stageHeight - wrapHeight - controlsHeight;
+    fuseStageChrome.controls = controlsHeight;
+    fuseStageChrome.wrapWidth = wrapWidth;
+    fuseStageChrome.singleNeed = singleNeed;
+    fuseStageChrome.twoNeed = twoNeed;
+  });
   const dockFit = $derived.by(() => {
     const width = stageWidth - STAGE_PAD_PX;
     const height = stageHeight - STAGE_PAD_PX - headingHeight - STAGE_GAP_PX;
@@ -164,9 +257,9 @@
       {#if !compact}
         {@render stageWord("start")}
       {/if}
-      <div class="preview-caption">
+      <div class="preview-caption" bind:this={captionEl}>
         <h3 id="fuse-preview-heading">{t("fuse_preview_title")}</h3>
-        <span class="preview-meta">
+        <span class="preview-meta" class:dropped={!metaFits}>
           {t("fuse_preview_meta", {
             steps: fuseState.appliedLength ?? fuseState.requestedLength,
             bpm: fuseState.bpm,
@@ -215,7 +308,11 @@
     </div>
   {/if}
 
-  <div class="frame-wrap">
+  <div
+    class="frame-wrap"
+    bind:clientWidth={wrapWidth}
+    bind:clientHeight={wrapHeight}
+  >
     <div class="preview-frame" role="img" aria-label={previewDescription}>
       {#if fuseState.previewSequence}
         <FuseAnimationPreview
@@ -280,7 +377,13 @@
     <!-- Playback pauses/resumes by tapping the canvas (tapToToggle + hover
          badge on FuseAnimationPreview). No standalone transport button — the
          app-wide direction is canvas-tap for play/pause. -->
-    <div class="stage-controls" hidden={customizeDocked}>
+    <div
+      class="stage-controls"
+      class:two-rows={controlsTwoRows}
+      hidden={customizeDocked}
+      bind:this={controlsEl}
+      bind:clientHeight={controlsHeight}
+    >
       <div class="bpm-compact">
         <Popover.Root bind:open={tempoOpen}>
           <Popover.Trigger>
@@ -740,6 +843,12 @@
     white-space: nowrap;
   }
 
+  /* No room beside the name: out of the way, and not read. */
+  .preview-meta.dropped {
+    position: absolute;
+    visibility: hidden;
+  }
+
   .preview-meta {
     color: var(--theme-text-dim, rgba(255, 255, 255, 0.62));
     font-size: var(--font-size-compact, 12px);
@@ -871,7 +980,8 @@
 
   .result-actions {
     display: grid;
-    grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+    grid-template-columns:
+      minmax(max-content, 1.35fr) repeat(2, minmax(max-content, 1fr));
     gap: var(--settings-spacing-sm, 10px);
     min-width: 0;
   }
@@ -904,34 +1014,34 @@
   }
 
   /* A narrow result pane gives the next step its own row, then keeps tempo,
-     save, and sharing equally readable beneath it. */
-  @container fuse-preview (max-width: 620px) {
-    .stage-controls {
-      grid-template-columns: 110px repeat(2, minmax(0, 1fr));
-      grid-template-areas:
-        "viewer viewer viewer"
-        "tempo save share";
-    }
+     save, and sharing equally readable beneath it. The script decides when:
+     the pane is narrower than the four buttons side by side at their own
+     widths in this language. */
+  .stage-controls.two-rows {
+    grid-template-columns: 110px repeat(2, minmax(max-content, 1fr));
+    grid-template-areas:
+      "viewer viewer viewer"
+      "tempo save share";
+  }
 
-    .bpm-compact {
-      grid-area: tempo;
-    }
+  .two-rows .bpm-compact {
+    grid-area: tempo;
+  }
 
-    .result-actions {
-      display: contents;
-    }
+  .two-rows .result-actions {
+    display: contents;
+  }
 
-    .save-slot {
-      grid-area: save;
-    }
+  .two-rows .save-slot {
+    grid-area: save;
+  }
 
-    .viewer-slot {
-      grid-area: viewer;
-    }
+  .two-rows .viewer-slot {
+    grid-area: viewer;
+  }
 
-    .share-slot {
-      grid-area: share;
-    }
+  .two-rows .share-slot {
+    grid-area: share;
   }
 
   .tempo-trigger {

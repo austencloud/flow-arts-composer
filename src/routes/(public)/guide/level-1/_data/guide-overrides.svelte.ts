@@ -21,6 +21,7 @@
  */
 import { loadedAuthState } from "#lib/shared/auth/state/loaded-auth-state.svelte.js";
 import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
+import { normalizeLegacySteps } from "@tka/tka-types";
 
 // Every Level 1 chapter imports this module, so it loads Firebase on first
 // use instead of with the page, which keeps Firebase off the chapters' first
@@ -63,9 +64,19 @@ function serializeSteps(steps: StepData[]): unknown[] {
   return JSON.parse(JSON.stringify(steps));
 }
 
+// Overrides saved before the hand rename keep motions under `blue`/`red`
+// (and `blueReversal`/`redReversal`, `color`). The renderer only reads
+// `left`/`right`, so an unconverted strip drew empty grids (ex-v2 on the
+// Examples sheet, 2026-12-01). Convert on read; the stored doc is untouched.
 function deserializeSteps(raw: unknown): StepData[] {
   if (!Array.isArray(raw)) return [];
-  return raw as StepData[];
+  // Only legacy docs go through the converter; current left/right docs come
+  // back exactly as stored.
+  const legacy = raw.some((st) => {
+    const motions = (st as { motions?: Record<string, unknown> } | null)?.motions;
+    return !!motions && ("blue" in motions || "red" in motions);
+  });
+  return (legacy ? normalizeLegacySteps(raw) : raw) as StepData[];
 }
 
 /** Admin gate for every mutating call - the same flag as SequenceViewerShell's

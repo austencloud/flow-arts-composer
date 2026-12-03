@@ -1,35 +1,54 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   BoxGeometry,
+  DirectionalLight,
   Group,
   InstancedMesh,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   PerspectiveCamera,
   ShaderMaterial,
   Texture,
   Vector3,
 } from "three";
 import { createDefaultWinterConfig } from "#lib/shared/3d/environments/domain/models/scene-configs.js";
-import { createWinterEnvironmentWorld } from "#lib/shared/3d/environments/worlds/winter/winter-environment-world.js";
+import {
+  createWinterEnvironmentWorld,
+  winterStageRadius,
+} from "#lib/shared/3d/environments/worlds/winter/winter-environment-world.js";
+import { WINTER_EDGE_TEMPLATES } from "#lib/shared/3d/environments/worlds/winter/winter-edge-items.js";
+import {
+  WINTER_KEY_DIRECTION,
+  winterIceRadius,
+} from "#lib/shared/3d/environments/worlds/winter/winter-pond-layout.js";
 import { getStageCoordinateFrame } from "#lib/shared/3d/environments/domain/stage-coordinate-frame.js";
 import { BackgroundType } from "@austencloud/backgrounds";
 
+/** A stand-in for blue-hour-pond.glb: ground, a spruce stand, the templates. */
 function authoredEnvironment() {
   const root = new Group();
   root.name = "winter-authored-fixture";
-  const sharedGeometry = new BoxGeometry();
-  const sharedMaterial = new MeshBasicMaterial();
-  const base = new Mesh(sharedGeometry, sharedMaterial);
-  base.name = "Winter_Base_HeroFir";
-  const medium = new Mesh(sharedGeometry, sharedMaterial);
-  medium.name = "Winter_Medium_Drift";
-  const high = new Mesh(sharedGeometry, sharedMaterial);
-  high.name = "Winter_High_Ridge";
-  const instances = new InstancedMesh(sharedGeometry, sharedMaterial, 10);
-  instances.name = "Winter_Instances";
-  root.add(base, medium, high, instances);
-  return { root, base, medium, high, instances };
+  const geometry = new BoxGeometry();
+  const terrain = new Mesh(
+    geometry,
+    new MeshStandardMaterial({ name: "Winter pond snow" })
+  );
+  terrain.userData.bluehourRole = "terrain";
+  const spruces = new InstancedMesh(geometry, new MeshBasicMaterial(), 10);
+  spruces.userData.bluehourRole = "spruce";
+  const far = new InstancedMesh(geometry, new MeshBasicMaterial(), 10);
+  far.userData.bluehourRole = "farSpruce";
+  const lodge = new Mesh(geometry, new MeshBasicMaterial());
+  lodge.userData.bluehourRole = "lodge";
+  root.add(terrain, spruces, far, lodge);
+  for (const name of Object.values(WINTER_EDGE_TEMPLATES)) {
+    const template = new Group();
+    template.name = name;
+    template.add(new Mesh(geometry, new MeshBasicMaterial()));
+    root.add(template);
+  }
+  return { root, terrain, spruces, far, lodge };
 }
 
 function testWorld(overrides: Record<string, unknown> = {}) {
@@ -37,7 +56,6 @@ function testWorld(overrides: Record<string, unknown> = {}) {
   const config = createDefaultWinterConfig();
   config.starfield.count = 4;
   config.snow.count = 4;
-  config.campfire!.smokeCount = 2;
   config.cabin.smoke.count = 2;
   const textures: Texture[] = [];
   const world = createWinterEnvironmentWorld({
@@ -57,166 +75,159 @@ function testWorld(overrides: Record<string, unknown> = {}) {
   return { world, environment, textures };
 }
 
+function edgeItems(world: ReturnType<typeof testWorld>["world"]) {
+  const items: { kind: string; offset: number; node: Group }[] = [];
+  world.root.traverse((child) => {
+    if (typeof child.userData.winterEdgeKind === "string")
+      items.push({
+        kind: child.userData.winterEdgeKind,
+        offset: child.userData.winterRimOffset,
+        node: child as Group,
+      });
+  });
+  return items;
+}
+
 describe("createWinterEnvironmentWorld", () => {
-  it("constructs every production Winter layer and complete light rig", () => {
+  it("builds the pond, its edge, the air and one warm key", () => {
     const { world } = testWorld();
     const names = new Set<string>();
     world.root.traverse((object) => names.add(object.name));
-
     expect([...names]).toEqual(
       expect.arrayContaining([
         "winter-sky-gradient",
         "winter-starfield",
         "winter-authored-fixture",
         "winter-pond",
+        "winter-pond-ice",
+        "winter-snow-apron",
         "winter-snow",
-        "SharedVolumetricFire",
-        "winter-campfire-steam",
         "winter-cabin-smoke",
-        "winter-campfire-primary-light",
-        "winter-campfire-fill-light",
-        "winter-cabin-window-light",
-        "winter-hemisphere-light",
-        "winter-moon-light",
-        "winter-ice-platform-body",
-        "winter-ice-platform-snow-collar",
-        "winter-ice-platform-surface",
+        "winter-valley-mist",
+        "winter-basket-flame",
+        "winter-warm-key",
+        "winter-sky-fill",
       ])
     );
-    const lights: string[] = [];
+    // Exactly one light casts shadows, and it stands where the warm light is.
+    const casters: DirectionalLight[] = [];
     world.root.traverse((child) => {
-      if (child.type.endsWith("Light")) lights.push(child.name);
+      if ((child as DirectionalLight).isLight && child.castShadow)
+        casters.push(child as DirectionalLight);
     });
-    expect(lights).toHaveLength(8);
-    expect(world.fog.density).toBe(0.0045);
-    expect(world.background.getHexString()).toBe("617487");
+    expect(casters).toHaveLength(0); // medium tier: no shadows
+    world.dispose();
+
+    const high = testWorld({ deviceTier: "high" }).world;
+    const shadowCasters: DirectionalLight[] = [];
+    high.root.traverse((child) => {
+      if ((child as DirectionalLight).isLight && child.castShadow)
+        shadowCasters.push(child as DirectionalLight);
+    });
+    expect(shadowCasters.map((l) => l.name)).toEqual(["winter-warm-key"]);
+    const key = shadowCasters[0]!;
+    high.root.updateMatrixWorld(true);
+    const towardLight = key
+      .getWorldPosition(new Vector3())
+      .sub(key.target.getWorldPosition(new Vector3()))
+      .normalize();
+    expect(towardLight.dot(WINTER_KEY_DIRECTION)).toBeCloseTo(1, 5);
+    // The mirror pass exists only on the high tier.
+    expect(high.root.getObjectByName("winter-pond-mirror")).toBeDefined();
+    high.dispose();
+  });
+
+  it("keeps the near spruces on every tier and thins the far ones", () => {
+    const { world, environment } = testWorld({ deviceTier: "low" });
+    expect(environment.spruces.count).toBe(10);
+    expect(environment.far.count).toBeLessThan(10);
     world.dispose();
   });
 
-  it("applies the authored quality tier without silently dropping base scenery", () => {
-    const { world, environment } = testWorld();
-
-    expect(world.tier).toBe("medium");
-    expect(environment.base.visible).toBe(true);
-    expect(environment.medium.visible).toBe(true);
-    expect(environment.high.visible).toBe(false);
-    expect(environment.instances.count).toBe(8);
-    expect(environment.base.castShadow).toBe(false);
-    expect(environment.base.receiveShadow).toBe(true);
-    world.dispose();
-  });
-
-  it("preserves stage sizing, stage offset, animation clocks and ground changes", () => {
-    const { world, environment } = testWorld({
-      stageRadius: 8,
-      stageZOffset: 1.25,
-    });
-    const platform = world.root.getObjectByName("winter-ice-platform")!;
-    const surface = world.root.getObjectByName(
-      "winter-ice-platform-surface"
-    ) as Mesh<BoxGeometry, ShaderMaterial>;
-    const sky = world.root.getObjectByName("winter-sky-gradient")!;
-    const pond = world.root.getObjectByName("winter-pond")!;
-    const fire = world.root.getObjectByName("SharedVolumetricFire")!;
-    const camera = new PerspectiveCamera();
-    camera.position.set(4, 5, 6);
-
-    expect(platform.position.z).toBe(1.25);
-    expect(surface.material.uniforms.uRadius!.value).toBe(8);
-    world.update(0.25, camera);
-    expect(surface.material.uniforms.uTime!.value).toBeCloseTo(0.25);
-    expect(sky.position.toArray()).toEqual([4, 5, 6]);
-
-    world.setGroundY(-2.25);
-    expect(environment.root.position.y).toBe(-2.25);
-    expect(pond.position.y).toBeCloseTo(-2.1);
-    expect(fire.position.y).toBeCloseTo(-2.25 + 0.4 + 0.884);
-    world.dispose();
-  });
-
-  it("honors platform visibility and releases generated resources once", () => {
-    const { world, environment, textures } = testWorld({
-      platformVisible: false,
-    });
-    expect(world.root.getObjectByName("winter-ice-platform")).toBeUndefined();
-    const textureDisposals = textures.map((texture) =>
-      vi.fn().mockImplementation(() => undefined)
-    );
-    textures.forEach((texture, index) => {
-      texture.dispose = textureDisposals[index]!;
-    });
-    const geometryDispose = vi.spyOn(environment.base.geometry, "dispose");
-
-    world.dispose();
-    world.dispose();
-
-    for (const dispose of textureDisposals) {
-      expect(dispose).toHaveBeenCalledTimes(1);
+  it("keeps every edge item its own distance from a growing rim", () => {
+    const { world } = testWorld();
+    const frame = getStageCoordinateFrame(BackgroundType.WINTER, true);
+    let previousRim = 0;
+    for (const [radius, growth] of [
+      [3, 0],
+      [4, 1.5],
+      [8, 3],
+      [12, 3.5],
+    ] as const) {
+      world.setLayout(-1.5, radius, growth, frame.environmentYOffset);
+      world.root.updateMatrixWorld(true);
+      const ice = world.root.getObjectByName("winter-pond-ice") as Mesh;
+      const rim = ice.scale.x - 0.35;
+      expect(rim).toBeGreaterThan(previousRim);
+      expect(rim).toBeCloseTo(winterIceRadius(winterStageRadius(radius, growth)), 5);
+      previousRim = rim;
+      const items = edgeItems(world);
+      expect(items.length).toBeGreaterThanOrEqual(9);
+      for (const item of items) {
+        const p = item.node.getWorldPosition(new Vector3());
+        expect(Math.hypot(p.x, p.z) - rim).toBeCloseTo(item.offset, 5);
+        expect(item.offset).toBeGreaterThan(0.5);
+      }
     }
-    // Both loader adapters dispose their private GLB tree after the shared
-    // world releases it; the world only disposes the effects it creates.
+    world.dispose();
+  });
+
+  it("puts the performer's feet on the ice and moves the ground parts together", () => {
+    const { world, environment } = testWorld();
+    const frame = getStageCoordinateFrame(BackgroundType.WINTER, true);
+    for (const ground of [-1.5, -2.25]) {
+      world.setLayout(ground, 3, 0, frame.environmentYOffset);
+      world.root.updateMatrixWorld(true);
+      const iceTop = world.root
+        .getObjectByName("winter-pond-ice")!
+        .getWorldPosition(new Vector3()).y;
+      expect(iceTop).toBeCloseTo(ground + frame.performerAnchorY, 5);
+      expect(
+        environment.root.getWorldPosition(new Vector3()).y
+      ).toBeCloseTo(iceTop, 5);
+      for (const { node } of edgeItems(world))
+        expect(node.getWorldPosition(new Vector3()).y).toBeCloseTo(iceTop, 5);
+    }
+    world.dispose();
+  });
+
+  it("hides the ice with the platform switch and the benches with seating", () => {
+    const { world } = testWorld({ platformVisible: false, seating: false });
+    expect(world.root.getObjectByName("winter-pond")!.visible).toBe(false);
+    const benches = edgeItems(world).filter((i) => i.kind === "bench");
+    expect(benches.length).toBeGreaterThan(0);
+    for (const bench of benches) expect(bench.node.visible).toBe(false);
+    world.dispose();
+  });
+
+  it("releases what it made once and leaves the GLB tree to its loader", () => {
+    const { world, environment, textures } = testWorld();
+    const disposals = textures.map(() => vi.fn());
+    textures.forEach((texture, i) => (texture.dispose = disposals[i]!));
+    const geometryDispose = vi.spyOn(environment.lodge.geometry, "dispose");
+    world.dispose();
+    world.dispose();
+    for (const dispose of disposals) expect(dispose).toHaveBeenCalledTimes(1);
     expect(geometryDispose).not.toHaveBeenCalled();
   });
 
-  it("keeps the Blender floor on the foot plane while clearing a larger cast", () => {
-    const asset = new Group();
-    const floor = new Mesh(
-      new BoxGeometry(15.4, 0.45, 15.4),
-      new MeshBasicMaterial()
-    );
-    floor.position.y = 0.225;
-    floor.userData.bluehourRole = "court";
-    asset.add(floor);
-    const { world } = testWorld({ environmentRoot: asset });
-    expect(world.root.getObjectByName("winter-ice-platform")).toBeUndefined();
-    const frame = getStageCoordinateFrame(BackgroundType.WINTER, true);
-    for (const [ground, radius, growth] of [
-      [-1.5, 3, 0],
-      [-2, 12, 3.5],
-      [-1, 4, 1.5],
-    ]) {
-      world.setLayout(ground!, radius!, growth!, frame.environmentYOffset);
-      world.root.updateMatrixWorld(true);
-      expect(floor.localToWorld(new Vector3(0, 0.225, 0)).y).toBeCloseTo(
-        ground! + frame.performerAnchorY
-      );
-      expect(asset.parent!.scale.x * 7.7).toBeGreaterThanOrEqual(radius!);
-      expect(asset.parent!.scale.y).toBe(1);
-    }
-    world.dispose();
-  });
-
-  it("freezes snow, stars, and fire when reduced motion is requested", () => {
+  it("freezes snow, stars and flames when reduced motion is requested", () => {
     const { world } = testWorld({ motionScale: 0 });
-    const fire = world.root.getObjectByName("SharedVolumetricFire") as Mesh<
+    const flame = world.root.getObjectByName("winter-basket-flame") as Mesh<
       BoxGeometry,
       ShaderMaterial
     >;
-    const before = fire.material.uniforms.uTime!.value;
-    const particles = world.root.getObjectByName("winter-snow") as Mesh<
-      BoxGeometry,
-      ShaderMaterial
-    >;
-    const snowBefore = Array.from(
-      particles.geometry.getAttribute("position").array
-    );
-    const stars = world.root.getObjectByName("winter-starfield") as Mesh<
-      BoxGeometry,
-      ShaderMaterial
-    >;
-    const starTime = stars.material.uniforms.uTime!.value;
+    const before = flame.material.uniforms.uTime!.value;
+    const snow = world.root.getObjectByName("winter-snow") as Mesh;
+    const snowBefore = Array.from(snow.geometry.getAttribute("position").array);
     world.update(1, new PerspectiveCamera());
-    expect(fire.material.uniforms.uTime!.value).toBe(before);
-    expect(
-      Array.from(particles.geometry.getAttribute("position").array)
-    ).toEqual(snowBefore);
-    expect(stars.material.uniforms.uTime!.value).toBe(starTime);
+    expect(flame.material.uniforms.uTime!.value).toBe(before);
+    expect(Array.from(snow.geometry.getAttribute("position").array)).toEqual(
+      snowBefore
+    );
     world.setMotionScale(1);
     world.update(0.1, new PerspectiveCamera());
-    expect(fire.material.uniforms.uTime!.value).toBeGreaterThan(before);
-    expect(
-      Array.from(particles.geometry.getAttribute("position").array)
-    ).not.toEqual(snowBefore);
+    expect(flame.material.uniforms.uTime!.value).toBeGreaterThan(before);
     world.dispose();
   });
 });

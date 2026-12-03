@@ -30,7 +30,22 @@ import {
   createEmberTerrainHeightField,
   type EmberSurfacePlacement,
 } from "../../scenes/ember/ember-surface-ecology";
-import type { EmberEnvironmentAssets } from "./ember-environment-assets";
+import type {
+  EmberGroundDetailFamily,
+  EmberGroundSurfaceDetailMaps,
+} from "../../scenes/ember/ember-ground-detail";
+
+/**
+ * What the retired production-slice surface needed. The lifted basalt shelf
+ * (2026-12-02) no longer loads these; this module is kept only for its tests
+ * and the earlier rounds' review tools.
+ */
+export interface EmberEnvironmentAssets {
+  productionSlice: Object3D;
+  detailMaps: Record<EmberGroundDetailFamily, Texture>;
+  surfaceMaps: EmberGroundSurfaceDetailMaps;
+  familyMask: Texture;
+}
 
 const BASIN_NODE_NAME = "Ember_Volcanic_Basin_living_caldera";
 const BURIED_FISSURE_DECAL_ROLES = new Set(["cooled-fissure", "live-fissure"]);

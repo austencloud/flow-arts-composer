@@ -1,3 +1,4 @@
+import { BackgroundType } from "@austencloud/backgrounds";
 import { Scene, type Texture } from "three";
 import {
   GLTFLoader,
@@ -7,6 +8,12 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { QualityTier } from "../../effects/types";
+import {
+  getAddedPerformerStageGrowth,
+  getCanonicalPerformerStageBounds,
+  getPerformerStageBounds,
+} from "../../environments/domain/performer-stage-bounds";
+import { getStageCoordinateFrame } from "../../environments/domain/stage-coordinate-frame";
 import { createDefaultForestFireflyConfig } from "../../environments/domain/models/scene-configs";
 import {
   createForestEnvironmentWorld,
@@ -45,7 +52,7 @@ function loadGltf(
   });
 }
 
-/** Worker adapter for the exact production Moonlit Forest Clearing. */
+/** Worker adapter for the production moonlit Forest clearing. */
 export async function createForestPrototypeWorld(
   context: WorkerWorldContext
 ): Promise<ForestPrototypeWorld> {
@@ -60,9 +67,7 @@ export async function createForestPrototypeWorld(
   loader.setKTX2Loader(ktx2);
   const paths = [
     FOREST_ENVIRONMENT_ASSET_URLS.environment,
-    FOREST_ENVIRONMENT_ASSET_URLS.nearFrame,
-    FOREST_ENVIRONMENT_ASSET_URLS.campsite,
-    FOREST_ENVIRONMENT_ASSET_URLS.stage,
+    FOREST_ENVIRONMENT_ASSET_URLS.clearing,
   ] as const;
   const loaded = paths.map(() => 0);
   const totals = paths.map(() => 0);
@@ -96,29 +101,48 @@ export async function createForestPrototypeWorld(
   }
   context.reportProgress("assets", 1);
 
-  const [environment, nearFrame, campsite, stage] = gltfs;
-  if (!environment || !nearFrame || !campsite || !stage) {
+  const [environment, clearing] = gltfs;
+  if (!environment || !clearing) {
     throw new Error("Forest worker did not receive every production GLB");
   }
+  // Performers stand on the canonical deck height above their groundY; the
+  // clearing moves by the frame offset so its floor meets their soles.
+  const { environmentYOffset } = getStageCoordinateFrame(
+    BackgroundType.FOREST,
+    true
+  );
+  const floorGroundY = (performers: WorkerWorldContext["performers"]) =>
+    (performers[0]?.groundY ?? -1.5) + environmentYOffset;
+  // The clearing floor grows with the cast, the way the other stages do.
+  function stageWidth(performers: WorkerWorldContext["performers"]): number {
+    const bounds = getPerformerStageBounds(
+      performers.map(({ position }) => ({ x: position[0], z: position[2] }))
+    );
+    const canonical = getCanonicalPerformerStageBounds(performers.length);
+    const radius =
+      Math.max(bounds.radius, canonical.radius) +
+      getAddedPerformerStageGrowth(performers.length);
+    return radius * 2;
+  }
+  const initialWidth = stageWidth(context.performers);
+  const shadows = context.renderer.shadowMap.enabled;
   const world = createForestEnvironmentWorld({
     assets: {
       environmentRoot: environment.scene,
-      nearFrameRoot: nearFrame.scene,
-      campsiteRoot: campsite.scene,
-      stageRoot: stage.scene,
+      clearingRoot: clearing.scene,
       moonTexture,
     },
     renderer: context.renderer,
     config: createDefaultForestFireflyConfig(),
-    groundY: context.performers[0]?.groundY ?? -1.5,
-    stageWidth: 6,
-    stageDepth: 4.5,
+    groundY: floorGroundY(context.performers),
+    stageWidth: initialWidth,
+    stageDepth: initialWidth,
     stageZOffset: 0,
-    showStage: true,
-    showTents: true,
     showCampfire: true,
-    shadowsEnabled: true,
-    qualityTier: QualityTier.MEDIUM,
+    showDirectionCues: true,
+    shadowsEnabled: shadows,
+    qualityTier: shadows ? QualityTier.MEDIUM : QualityTier.LOW,
+    motionScale: context.reducedMotion ? 0 : 1,
     assetUrl: absoluteAssetUrl,
     loadTexture: loadWorkerTexture,
   });
@@ -135,7 +159,9 @@ export async function createForestPrototypeWorld(
       world.update(deltaSeconds, context.camera);
     },
     setPerformers(performers) {
-      world.setGroundY(performers[0]?.groundY ?? -1.5);
+      world.setGroundY(floorGroundY(performers));
+      const width = stageWidth(performers);
+      world.setStage(width, width, 0);
     },
     dispose() {
       scene.remove(world.root);

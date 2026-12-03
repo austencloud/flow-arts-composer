@@ -159,8 +159,7 @@ export const examplesAbcContent: GuideBlock[] = [
   {
     kind: "prose",
     html:
-      "Here’s an AABB in which both staves execute <strong>prop-reversals</strong> after steps 2 and 4, notated by an " +
-      '“<strong class="cR">R</strong>/<strong class="cB">R</strong>” on the pictographs.',
+      "Here’s an AABB in which both staves execute <strong>prop-reversals</strong> after steps 2 and 4, notated by a <strong class=\"cR\">red</strong> and a <strong class=\"cB\">blue</strong> dot on the pictographs.",
   },
   {
     kind: "prose",

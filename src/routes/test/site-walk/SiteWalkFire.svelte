@@ -22,6 +22,7 @@
   } from "../flow-fest-sim/flow-fest-performer-sequences";
   import { buildFireGroundGlow, jamAvatarFor, jamFireProp, jamSequencePool } from "../flow-fest-jam/flow-fest-jam-people";
   import { yawToward, type Pt } from "./site-walk-plan";
+  import { LOOKS } from "./look/site-walk-look";
 
   interface Props {
     /** Where they stand, with the ground's height there (0 when left out). */
@@ -35,7 +36,8 @@
 
   /** What each stands with, in turn: poi, a double staff, poi. */
   const FAMILIES: readonly JamPropFamily[] = ["poi", "double-staff", "poi"];
-  const LIGHT_HEIGHT = 1.75;
+  /** Where the flames mostly are: about head height and up, where the props swing (m). */
+  const LIGHT_HEIGHT = 2.2;
   const MAX_SPOTS = 3;
 
   let sequencePool = $state.raw<FlowFestPerformerSequencePool>(createFlowFestPlaceholderPool());
@@ -67,7 +69,7 @@
   // A real warm light per performer lights the stage floor, the front rows and the canopy. It swings
   // in front of them as the fire does, so the light on every face near the stage moves too.
   const lights = Array.from({ length: MAX_SPOTS }, () => {
-    const light = new PointLight(new Color(1.0, 0.38, 0.08), 0, 30, 1.45);
+    const light = new PointLight(new Color(1.0, 0.38, 0.08), 0, LOOKS.night.fire.reach, LOOKS.night.fire.falloff);
     light.castShadow = false;
     return light;
   });
@@ -77,6 +79,13 @@
   useTask((delta) => {
     clock += delta;
     const dark = props.dark;
+    // Between the dusk and night recipes' fire, by how dark it is.
+    const day = LOOKS.dusk.fire;
+    const night = LOOKS.night.fire;
+    const mix = (a: number, b: number) => a + (b - a) * dark;
+    const strength = mix(day.intensity, night.intensity);
+    const falloff = mix(day.falloff, night.falloff);
+    const reach = mix(day.reach, night.reach);
     glow.mesh.count = performers.length;
     performers.forEach((p, i) => {
       const light = lights[i]!;
@@ -88,7 +97,9 @@
       const side = Math.sin(swing) * 0.55;
       light.position.set(p.spot.x + fx * 1.15 - fz * side, (p.spot.y ?? 0) + LIGHT_HEIGHT + Math.cos(swing) * 0.35, p.spot.z + fz * 1.15 + fx * side);
       // Lit by day too, but the fire is the main light only once the sun is low.
-      light.intensity = 17 * flicker * (0.35 + 0.65 * dark);
+      light.intensity = strength * flicker;
+      light.decay = falloff;
+      light.distance = reach;
       const r = 2.6 * (0.85 + 0.15 * Math.sin(clock * 9 + i * 1.7));
       glow.matrix.makeScale(r, 1, r).setPosition(p.spot.x, (p.spot.y ?? 0) + 0.07, p.spot.z);
       glow.mesh.setMatrixAt(i, glow.matrix);

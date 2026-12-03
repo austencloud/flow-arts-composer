@@ -11,23 +11,11 @@ const sceneSource = readFileSync(
   resolve("src/lib/shared/3d/environments/scenes/CelestialScene.svelte"),
   "utf8"
 );
-// CelestialScene loads the shared world and runs its lifecycle. These modules
-// build the geometry, sun, and landmass that the runtime contracts check.
+// CelestialScene loads the shared world and runs its lifecycle. Since the
+// 2026-12-02 lift the world is the sky terrace, built from its own modules.
 const worldSource = readFileSync(
   resolve(
     "src/lib/shared/3d/environments/worlds/celestial/celestial-environment-world.ts"
-  ),
-  "utf8"
-);
-const cloudbreakWorldSource = readFileSync(
-  resolve(
-    "src/lib/shared/3d/environments/worlds/celestial/celestial-cloudbreak-world.ts"
-  ),
-  "utf8"
-);
-const atmosphereSource = readFileSync(
-  resolve(
-    "src/lib/shared/3d/environments/worlds/celestial/celestial-atmosphere.ts"
   ),
   "utf8"
 );
@@ -61,22 +49,16 @@ function normalized([x, y, z]: [number, number, number]): [
   return [x / length, y / length, z / length];
 }
 
-describe("Celestial runtime Cloudbreak contract", () => {
-  it("makes the shared Cloudbreak world the sole celestial geometry owner", () => {
-    expect(worldSource).toContain(
-      "root.add(atmosphere.object, cloudbreak.object, lighting)"
-    );
+describe("Celestial runtime terrace contract", () => {
+  it("makes the shared terrace world the sole celestial geometry owner", () => {
+    expect(worldSource).toContain("root.add(skyDome.object, ground, sky)");
+    expect(worldSource).not.toContain("createCelestialCloudbreakWorld");
     expect(sceneSource).not.toContain("CelestialSanctuaries");
     expect(sceneSource).not.toContain("celestial-environment.glb");
   });
 
-  it("keeps one angular sky sun aligned with the lighting configuration", () => {
-    // The contract is alignment, not a magic triple: the runtime sun light
-    // has to sit where the authored layout puts it. `e6b55c9f79` (sky citadel)
-    // repointed `cloudbreak-layout.ts` at `scripts/celestial-citadel-layout.json`
-    // and moved the sun from the Dawn Observatory's [-12, 30, -115] to
-    // [-70, 85, 10], leaving the old literal here stale. Assert the alignment
-    // AND pin the authored value, so a silent layout drift still trips this.
+  it("keeps the review slice's sun aligned with its authored layout", () => {
+    // The review page still renders the Cloudbreak slice from this config.
     expect(createDefaultCelestialConfig().sunLight?.position).toEqual(
       CLOUDBREAK_LAYOUT.sun.lightPosition
     );
@@ -84,19 +66,12 @@ describe("Celestial runtime Cloudbreak contract", () => {
     expect(CLOUDBREAK_SKY_SUN.direction).toEqual(
       normalized(CLOUDBREAK_LAYOUT.sun.position)
     );
-    expect(atmosphereSource).toContain("object.add(sun.group)");
-    expect(atmosphereSource).toContain(
-      "new Vector3(...CLOUDBREAK_SKY_SUN.direction)"
-    );
+    expect(worldSource).toContain("const sunDirection = CELESTIAL_SUN_DIRECTION");
     expect(sceneSource).not.toContain("<T.PointLight");
   });
 
-  it("keeps the approved landmass fixed when the shared performer stage expands", () => {
-    expect(cloudbreakWorldSource).toContain(
-      "object.add(prepareShell(assets.shell, options))"
-    );
+  it("does not offset the terrace when the shared performer stage expands", () => {
     expect(worldSource).not.toContain("stageZOffset");
-    expect(cloudbreakWorldSource).not.toContain("stageZOffset");
   });
 });
 

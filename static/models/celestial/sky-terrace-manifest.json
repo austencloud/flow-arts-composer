@@ -1,0 +1,15 @@
+{
+  "source": "blender/celestial/sky-terrace.blend",
+  "builder": "scripts/build-celestial-sky-terrace.py",
+  "floorTop": 0.225,
+  "fixedNearestHorizontalMetres": {
+    "CT_Palace": 33.32,
+    "CT_FarNear": 110.68,
+    "CT_FarMid": 212.37,
+    "CT_FarDistant": 349.59
+  },
+  "lampMounts": 7,
+  "pennantMounts": 4,
+  "triangles": 72358,
+  "provenance": "Original Blender geometry written by this script. No textures, no external assets."
+}

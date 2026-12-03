@@ -43,6 +43,7 @@
     clampTimelineUnitSizeToHeight,
     fitTimelineRows,
     timelineRowUnits,
+    TIMELINE_TOUCH_FLOOR,
     WORKBENCH_EDGE_RESERVE,
   } from "#lib/shared/create/utils/grid-calculations.js";
   import { MIN_LEGIBLE_PICTOGRAPH_SIZE } from "#lib/shared/pictograph/shared/domain/constants/pictograph-legibility.js";
@@ -470,6 +471,12 @@
     if (maxBeats >= alignedColumnCount) return alignedColumnCount;
     return Math.max(1, Math.min(fallback, maxBeats));
   });
+  // A made LOOP on Construct's phone band is the picture the moment is about:
+  // the tool panel gives the grid the height the made panel does not need, so
+  // its rows fit down to the touch floor instead of scrolling at legible size.
+  const madeLoopOnPhoneBand = $derived(
+    partLength !== null && partLength > 0 && fitsConstructPhoneBand
+  );
   // The Create workspace shows the whole sequence when its cells can stay at
   // least TIMELINE_FIT_MIN_UNIT: smaller cells, or twice as many to a row on
   // a wide host. Past that it keeps legible cells and scrolls.
@@ -485,6 +492,7 @@
       isNarrow: containerWidth > 0 && containerWidth < 650,
       shrinkToFit,
       partLength: rowPartLength,
+      minUnit: madeLoopOnPhoneBand ? TIMELINE_TOUCH_FLOOR : undefined,
     });
   });
   const timelineBeatsPerRow = $derived(

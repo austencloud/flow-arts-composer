@@ -1812,7 +1812,7 @@
     background: var(--dm-pictograph-bg, #0a0a0f);
     color: var(--theme-text);
     font: inherit;
-    font-size: var(--font-size-compact, 12px);
+    font-size: var(--font-size-min, 14px);
     font-weight: 600;
     line-height: 1.15;
     text-align: center;
@@ -1829,7 +1829,10 @@
     transition: opacity var(--duration-fast) var(--ease-out);
   }
 
+  /* In a small place the words need all of it: the sign gives way, and the
+     LOOP's colour stays on the border and fill. */
   .maker i {
+    display: none;
     color: var(--loop-ink);
     font-size: var(--font-size-base, 16px);
   }
@@ -1907,6 +1910,7 @@
      a reader. */
   @container (max-width: 3.85rem) {
     .maker i {
+      display: inline-block;
       font-size: max(var(--font-size-base, 16px), 36cqi);
     }
 
@@ -1919,10 +1923,10 @@
   @container (min-width: 5.5rem) {
     .maker {
       gap: 0.25rem;
-      font-size: var(--font-size-min, 14px);
     }
 
     .maker i {
+      display: inline-block;
       font-size: var(--font-size-2xl, 24px);
     }
   }

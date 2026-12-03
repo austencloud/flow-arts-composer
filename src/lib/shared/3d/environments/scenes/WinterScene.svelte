@@ -103,7 +103,7 @@
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        console.error("[WinterScene] Blue Hour Lodge could not load", error);
+        console.error("[WinterScene] The blue-hour pond could not load", error);
         features?.reportFailed(
           "environment",
           "Winter couldn't load. Try again or choose another scene."

@@ -15,6 +15,7 @@ vi.mock(
 );
 
 import { VideoExportOrchestrator } from "./video-export-orchestrator";
+import { automaticReloadsHeld } from "#lib/shared/offline/services/reload-hold.js";
 
 describe("video export setup", () => {
   it("releases a failed encoder initialization so a later export can retry", async () => {
@@ -61,10 +62,13 @@ describe("video export setup", () => {
         })
     );
     const cancelledRun = run();
+    // An app-started reload (update, stale chunk) waits while this runs.
+    expect(automaticReloadsHeld()).toBe(true);
     orchestrator.cancelExport();
     finishInitialization();
 
     await expect(cancelledRun).rejects.toThrow("Export cancelled");
+    expect(automaticReloadsHeld()).toBe(false);
     expect(orchestrator.isExporting()).toBe(false);
     expect(encoder.onProgress).toBeNull();
   });

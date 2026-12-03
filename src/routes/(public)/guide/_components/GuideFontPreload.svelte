@@ -1,5 +1,5 @@
 <!--
-  Preloads the two guide faces a page header paints first: the Tangerine
+  Preloads the two guide faces a page header paints first: the Fondamento
   title and the Cormorant italic lede. guide.css declares them with
   font-display: block, so the header waits for these instead of flashing
   Segoe Script and Georgia. Render it only on pages whose header uses them;
@@ -8,7 +8,7 @@
 <svelte:head>
   <link
     rel="preload"
-    href="/fonts/tangerine/tangerine-700-latin.woff2"
+    href="/fonts/fondamento/fondamento-400-italic-latin.woff2"
     as="font"
     type="font/woff2"
     crossorigin="anonymous"

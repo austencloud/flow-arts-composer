@@ -93,7 +93,8 @@
   type Section = {
     key: string;
     y: number;
-    titleY: number;
+    /** null = the shared --guide-title-top (the page's first title). */
+    titleY: number | null;
     titleHtml: string;
     nameY: number;
     labels: boolean;
@@ -105,7 +106,7 @@
     {
       key: "t4",
       y: 96.7,
-      titleY: 12,
+      titleY: null,
       titleHtml: `Type 4 - <span style="color:${T4_GREEN}">Dash</span>`,
       nameY: 181,
       labels: true,
@@ -263,7 +264,7 @@
 <div class="t456-letters">
   {#each SECTIONS as sec (sec.key)}
     <!-- Section title (shared calligraphic face, canonical type colors). -->
-    <div class="guide-title" style="top:{sec.titleY * S}px">{@html localizeLevel1Text(sec.titleHtml)}</div>
+    <div class="guide-title" style={sec.titleY === null ? undefined : `top:${sec.titleY * S}px`}>{@html localizeLevel1Text(sec.titleHtml)}</div>
 
     <!-- Position labels above the cells. -->
     {#if sec.labels}
@@ -290,6 +291,7 @@
       >
         <PictographContainer
           pictographData={RESOLVED[key]![1]}
+          stepNumberOverride={false}
           gridMode={GridMode.DIAMOND}
           leftPropTypeOverride={PropType.STAFF}
           rightPropTypeOverride={PropType.STAFF}

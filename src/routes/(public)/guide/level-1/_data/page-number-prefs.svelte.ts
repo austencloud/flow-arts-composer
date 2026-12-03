@@ -1,8 +1,9 @@
 /**
- * Reactive singleton for the printable guide's page-number visibility.
+ * Reactive singleton for the guide's page-number visibility.
  *
- * Read by `GuidePage` footers and the `PageNumberToggle` button. Drives both the
- * on-screen viewer and the printout (numbers default ON; toggle off when you
- * just want to read, not print).
+ * `show` drives the website's on-screen pages (reader, topic pages): off.
+ * `print` drives the printed book (`/guide/level-1/print`): on, so the sheets
+ * carry the numbers the Contents lists. The print route's dev bar toggles
+ * `print` only, so the website never changes with it.
  */
-export const pageNumberPrefs = $state({ show: false });
+export const pageNumberPrefs = $state({ show: false, print: true });

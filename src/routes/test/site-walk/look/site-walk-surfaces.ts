@@ -40,8 +40,11 @@ import {
 } from "three";
 import {
   AROUND_TILE,
+  cutStoneTexture,
+  fasciaTexture,
   grassTexture,
   mulchTexture,
+  roofDeckTexture,
   slabTexture,
   walkTexture,
   wallTexture,
@@ -639,6 +642,19 @@ export function refineSurfaces(
       },
     ],
     [
+      cutStoneTexture(),
+      {
+        kind: "concrete",
+        tile: AROUND_TILE.cutStone,
+        scan: "stone",
+        joints: "both",
+      },
+    ],
+    [
+      roofDeckTexture(),
+      { kind: "concrete", tile: AROUND_TILE.roofDeck, scan: "concrete" },
+    ],
+    [
       walkTexture(),
       {
         kind: "concrete",
@@ -780,6 +796,8 @@ export function refineSurfaces(
             material.emissive.getHexString() === CLOTH_GLOW))
       ) {
         weave(material, cloth);
+      } else if (material.map === fasciaTexture()) {
+        // A roof's fascia keeps its drawn board: its lip and seams are the point.
       } else if (
         !inSite &&
         material.map &&

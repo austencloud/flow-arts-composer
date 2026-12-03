@@ -378,6 +378,7 @@
       >
         <PictographContainer
           pictographData={RESOLVED_CELLS[key]![1]}
+          stepNumberOverride={false}
           gridMode={GridMode.DIAMOND}
           leftPropTypeOverride={PropType.STAFF}
           rightPropTypeOverride={PropType.STAFF}
@@ -433,6 +434,7 @@
     >
       <PictographContainer
         pictographData={RESOLVED_BD[key]![1]}
+        stepNumberOverride={false}
         gridMode={GridMode.DIAMOND}
         leftPropTypeOverride={PropType.STAFF}
         rightPropTypeOverride={PropType.STAFF}

@@ -284,9 +284,9 @@
   );
 
   // ── Three calligraphic section titles (reuse the shared .guide-title) ──────────
-  type Title = { t: string; y: number };
+  type Title = { t: string; y: number | null };
   const TITLES: Title[] = [
-    { t: "Type 4 - Dash", y: 12 }, // matches the global --guide-title-top (12pt)
+    { t: "Type 4 - Dash", y: null }, // null = the shared --guide-title-top
     { t: "Type 5 - Dual-Dash", y: 340 },
     { t: "Type 6 - Static", y: 592 },
   ];
@@ -372,7 +372,7 @@
 <div class="type456-page">
   <!-- Three section titles (shared calligraphic .guide-title, positioned per proof) -->
   {#each TITLES as ti (ti.t)}
-    <div class="guide-title" style="top:{ti.y * S}px">{ti.t}</div>
+    <div class="guide-title" style={ti.y === null ? undefined : `top:${ti.y * S}px`}>{ti.t}</div>
   {/each}
 
   <!-- Section divider rules -->
@@ -502,7 +502,7 @@
   /* Keyword colour-coding (matches the artboard + prior pages). */
   .para :global(.k-dash),
   .para :global(.k-cross) {
-    color: #2f9e44;
+    color: var(--guide-print-green, #2f9e44);
     font-weight: 700;
   }
   .para :global(.k-dual) {

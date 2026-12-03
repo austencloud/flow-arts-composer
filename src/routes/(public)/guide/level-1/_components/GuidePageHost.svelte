@@ -513,8 +513,9 @@
     margin: 0;
     padding: 0;
     font-family: var(--guide-script, "Cormorant Garamond", Georgia, serif);
-    font-weight: var(--guide-script-weight, 700);
-    font-size: clamp(3rem, 6cqw, 4.4rem);
+    font-style: italic;
+    font-weight: var(--guide-script-weight, 400);
+    font-size: calc(clamp(3rem, 6cqw, 4.4rem) * var(--guide-script-scale, 1));
     line-height: 0.95;
     letter-spacing: 0;
     color: var(--ink, #1a1a1a);

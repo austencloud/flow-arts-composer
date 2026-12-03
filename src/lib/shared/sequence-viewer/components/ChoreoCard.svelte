@@ -95,6 +95,7 @@
     cardMarkMenuItems,
   } from "#lib/shared/share/domain/card-content-toggles.js";
   import { isViewerDormant } from "../context/viewer-dormant-context";
+  import { isFullAccountUser } from "#lib/shared/auth/domain/access-tier.js";
 
   // Eagerly initialize the singleton so its constructor (which mutates $state)
   // runs in the script block, not inside a $derived expression.
@@ -396,7 +397,14 @@
       if (!contentReadyDisposed) ready();
     })();
   });
-  const isAuthenticated = $derived(authApi?.isAuthenticated ?? false);
+  // A full account, not just any Firebase user: the rules refuse an
+  // anonymous guest's short-code mint, so a guest's card gets no QR.
+  const isAuthenticated = $derived(
+    isFullAccountUser(
+      authApi?.isAuthenticated ?? false,
+      authApi?.isAnonymous ?? false
+    )
+  );
   const canShowQRCode = $derived(isAuthenticated || !!qrUrl);
 
   // Long-press state for touch context menu

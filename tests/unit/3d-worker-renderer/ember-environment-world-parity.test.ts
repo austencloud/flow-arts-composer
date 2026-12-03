@@ -3,494 +3,254 @@ import { readFileSync, statSync } from "node:fs";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import {
-  BoxGeometry,
+  DirectionalLight,
   Group,
+  InstancedMesh,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
   PlaneGeometry,
-  Texture,
-  Raycaster,
+  PointLight,
   Vector3,
-  ShaderLib,
-  type WebGLProgramParametersWithUniforms,
+  type ShaderMaterial,
   type WebGLRenderer,
 } from "three";
 
 import { QualityTier } from "#lib/shared/3d/effects/types.js";
-import { createDefaultEmberConfig } from "#lib/shared/3d/environments/domain/models/scene-configs.js";
 import {
   EMBER_AUTHORED_RESOURCE_URLS,
+  EMBER_BASALT_SHELF_URL,
   type EmberEnvironmentAssets,
 } from "#lib/shared/3d/environments/worlds/ember/ember-environment-assets.js";
 import {
   createEmberEnvironmentWorld,
   type EmberEnvironmentWorld,
 } from "#lib/shared/3d/environments/worlds/ember/ember-environment-world.js";
+import {
+  EMBER_FLANK_NAME,
+  EMBER_RIDGE_NAMES,
+} from "#lib/shared/3d/environments/worlds/ember/ember-shelf-flank.js";
+import {
+  EMBER_LAVA_LIGHT_DIRECTION,
+  EMBER_RIVER_NEAREST,
+  EMBER_RIVER_POINTS,
+  emberShelfRimRadius,
+} from "#lib/shared/3d/environments/worlds/ember/ember-shelf-layout.js";
+import { SCENE_ASSET_MANIFEST } from "#lib/shared/3d/scene-boot/scene-asset-manifest.js";
+import { BackgroundType } from "@austencloud/backgrounds";
 
-function model(name: string): Group {
-  const root = new Group();
-  root.name = name;
-  root.add(
-    new Mesh(
-      new BoxGeometry(1, 1, 1),
-      new MeshStandardMaterial({ color: "#ffffff" })
-    )
+// Parsing the authored GLB through meshopt can be slow on a loaded runner.
+vi.setConfig({ testTimeout: 120_000 });
+
+function stubAssets(): EmberEnvironmentAssets {
+  const flank = new Group();
+  const terrain = new Mesh(
+    new PlaneGeometry(40, 40, 4, 4),
+    new MeshStandardMaterial({ name: "authored-flank" })
   );
-  return root;
+  terrain.name = EMBER_FLANK_NAME;
+  flank.add(terrain);
+  for (const name of EMBER_RIDGE_NAMES) {
+    const ridge = new Mesh(
+      new PlaneGeometry(1, 1),
+      new MeshStandardMaterial({ name: `authored-${name}` })
+    );
+    ridge.name = name;
+    flank.add(ridge);
+  }
+  return { flank };
 }
 
-function geometryLoader(): GLTFLoader {
-  // jsdom cannot decode the embedded atlas. Real texture decoding and the
-  // baked shading are checked in both browser renderers, not mocked here.
-  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(() => ({
-    name: "geometry-test-textures",
-    loadTexture: async () => new Texture(),
-  }));
-}
-
-function assets(): EmberEnvironmentAssets {
-  const productionSlice = new Group();
-  const basinMaterial = new MeshStandardMaterial({
-    color: "#ffffff",
-    roughness: 0.5,
-    metalness: 0.5,
-  });
-  basinMaterial.name = "Ember Living Basin";
-  const basin = new Mesh(new PlaneGeometry(40, 40, 4, 4), basinMaterial);
-  basin.name = "Ember_Volcanic_Basin_living_caldera";
-  basin.userData.tka_role = "volcanic-basin";
-  basin.rotation.x = -Math.PI / 2;
-  const fissure = new Mesh(
-    new PlaneGeometry(2, 2),
-    new MeshStandardMaterial({ color: "#ffffff" })
-  );
-  fissure.name = "Ember_Buried_Fissure";
-  fissure.userData.tka_role = "live-fissure";
-  productionSlice.add(basin, fissure);
+function createWorld(
+  overrides: Partial<Parameters<typeof createEmberEnvironmentWorld>[0]> = {},
+  assets = stubAssets()
+): { world: EmberEnvironmentWorld; assets: EmberEnvironmentAssets } {
   return {
-    productionSlice,
-    largeLog: model("large-log"),
-    smallLog: model("small-log"),
-    campfire: model("campfire"),
-    skyMoonTexture: new Texture(),
-    detailMaps: {
-      youngLava: new Texture(),
-      ironContact: new Texture(),
-      fracturedBasalt: new Texture(),
-      shelteredAsh: new Texture(),
-    },
-    surfaceMaps: { height: new Texture() },
-    familyMask: new Texture(),
-  };
-}
-
-function createWorld(bundle = assets()): {
-  world: EmberEnvironmentWorld;
-  bundle: EmberEnvironmentAssets;
-} {
-  return {
-    bundle,
+    assets,
     world: createEmberEnvironmentWorld(
       {
         renderer: {} as WebGLRenderer,
         groundY: -1.5,
         qualityTier: QualityTier.HIGH,
         random: () => 0.5,
+        ...overrides,
       },
-      bundle
+      assets
     ),
   };
 }
 
-// Parsing the authored GLBs through meshopt takes 25-35 s on a loaded CI
-// runner, right at vitest's 30 s default, and this file gates the production
-// deploy. Give the real asset parse the budget it needs instead of letting
-// runner speed decide whether main is green.
-vi.setConfig({ testTimeout: 120_000 });
+function named<T>(world: EmberEnvironmentWorld, name: string): T {
+  const found = world.root.getObjectByName(name);
+  expect(found, name).toBeDefined();
+  return found as T;
+}
 
-describe("Ember renderer-neutral production world", () => {
-  it("preserves the completed foreground and keeps the cooled plate above its footing", async () => {
-    const loader = geometryLoader();
-    const load = async (path: string) => {
-      const bytes = readFileSync(path);
-      const data = new Uint8Array(bytes.length);
-      data.set(bytes);
-      const gltf = await loader.parseAsync(data.buffer, "");
-      gltf.scene.updateMatrixWorld(true);
-      return gltf.scene;
-    };
-    const [baseline, current] = await Promise.all([
-      load("static/models/ember/ember-geology-stage-r1.glb"),
-      load("static/models/ember/ember-production-slice.glb"),
+describe("Ember basalt shelf world", () => {
+  it("loads exactly one authored model, inside the asset budget", () => {
+    expect(EMBER_AUTHORED_RESOURCE_URLS).toEqual([EMBER_BASALT_SHELF_URL]);
+    expect(SCENE_ASSET_MANIFEST[BackgroundType.EMBER]).toEqual([
+      EMBER_BASALT_SHELF_URL,
     ]);
-    let channels = 0;
-    baseline.traverse((node) => {
-      const before = node as Mesh;
-      if (!before.isMesh) return;
-      if (
-        before.name === "EMBER_LavaSimulatorDeposit" ||
-        before.userData.ember_flow_surface
-      )
-        channels++;
-      const after = current.getObjectByName(before.name) as Mesh;
-      for (const attribute of Object.keys(before.geometry.attributes)) {
-        const a = after.geometry.getAttribute(attribute).array;
-        const b = before.geometry.getAttribute(attribute).array;
-        expect(
-          Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(
-            Buffer.from(b.buffer, b.byteOffset, b.byteLength)
-          )
-        ).toBe(true);
-      }
-      expect(after.matrixWorld.elements).toEqual(before.matrixWorld.elements);
-      expect(after.userData.ember_flow_paths).toEqual(
-        before.userData.ember_flow_paths
-      );
-    });
-    expect(channels).toBe(6);
-    let backdropTriangles = 0;
-    let backdropMeshes = 0;
-    current.traverse((node) => {
-      if (node.userData.ember_backdrop !== true) return;
-      const mesh = node as Mesh;
-      backdropMeshes++;
-      backdropTriangles +=
-        (mesh.geometry.index?.count ??
-          mesh.geometry.getAttribute("position").count) / 3;
-      expect(node.userData.tka_camera_collision).toBe(false);
-      const ray = new Raycaster(new Vector3(0, 500, 0), new Vector3(0, -1, 0));
-      expect(ray.intersectObject(mesh)).toHaveLength(0);
-    });
-    expect(backdropMeshes).toBe(2);
-    expect(backdropTriangles).toBeLessThan(140000);
-    // The exported bed must descend, not just a separately authored path.
-    // Sample the actual heat mesh so optimization cannot hide an uphill step.
-    const outflow = current.getObjectByName("EMBER_DistantValleyHeat") as Mesh;
-    const profile = outflow.userData.ember_drainage_profile as number[][];
-    expect(profile.length).toBeGreaterThan(500);
-    const sample = new Vector3();
-    const flowRay = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
-    let previousY = Infinity;
-    let firstY = 0;
-    for (let index = 1; index < profile.length; index += 12) {
-      // glTF rotates Blender-local coordinates; meshopt then adds a geometry
-      // decode transform that must not be applied to unquantized metadata.
-      // Mid-segment samples avoid quantization shifting the open end boundary
-      // a few millimetres past an otherwise exact edge ray.
-      const [x, y, z] = profile[index].map(
-        (value, axis) => (value + profile[index - 1][axis]) / 2
-      );
-      sample.set(x, z, -y).applyMatrix4(outflow.parent!.matrixWorld);
-      flowRay.ray.origin.set(sample.x, 500, sample.z);
-      const hit = flowRay.intersectObject(outflow)[0];
-      expect(hit).toBeDefined();
-      if (index === 1) firstY = hit.point.y;
-      expect(hit.point.y).toBeLessThanOrEqual(previousY + 0.025);
-      previousY = hit.point.y;
-    }
-    expect(firstY - previousY).toBeGreaterThan(100);
-    // These exported triangle interiors used to clear the valley by only
-    // 3–4 cm. Animated heave could expose black terrain through the melt.
-    const valley = current.getObjectByName("EMBER_DistantValley") as Mesh;
-    for (const [x, z] of [
-      [18.958, -166.001],
-      [-2.22, -237.988],
-      [-2.452, -237.657],
-      [-2.452, -237.988],
-    ]) {
-      flowRay.ray.origin.set(x, 500, z);
-      const lavaHit = flowRay.intersectObject(outflow)[0];
-      const rockHit = flowRay.intersectObject(valley)[0];
-      expect(lavaHit).toBeDefined();
-      expect(rockHit).toBeDefined();
-      expect(lavaHit.point.y - rockHit.point.y).toBeGreaterThan(0.09);
-      expect(lavaHit.point.y - rockHit.point.y).toBeLessThan(0.5);
-    }
-    const stage = current.getObjectByName(
-      "EMBER_CooledPerformancePlate"
-    ) as Mesh;
-    const terrain = current.getObjectByName("EMBER_Terrain") as Mesh;
-    const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
-    const samples = [
-      [0, 0],
-      ...Array.from({ length: 8 }, (_, i) => [
-        Math.cos((i * Math.PI) / 4) * 4.2,
-        Math.sin((i * Math.PI) / 4) * 4.2,
-      ]),
-    ];
-    for (const [x, z] of samples) {
-      ray.ray.origin.set(x, 200, z);
-      const plateHit = ray.intersectObject(stage)[0];
-      const groundHit = ray.intersectObject(terrain)[0];
-      expect(plateHit).toBeDefined();
-      const clearance = plateHit.point.y - groundHit.point.y;
-      expect(clearance).toBeGreaterThan(0.005);
-      expect(clearance).toBeLessThan(0.04);
-    }
-    expect((stage.material as MeshStandardMaterial).emissive.getHex()).toBe(0);
-    const fractures = current.getObjectByName(
-      "EMBER_CooledPlatePeripheralFractures"
-    ) as Mesh;
-    const fractureVertices = fractures.geometry.getAttribute("position");
-    const point = new Vector3();
-    for (let index = 0; index < fractureVertices.count; index++) {
-      point
-        .fromBufferAttribute(fractureVertices, index)
-        .applyMatrix4(fractures.matrixWorld);
-      expect(Math.hypot(point.x, point.z)).toBeGreaterThan(4.5);
-    }
+    const bytes = statSync(`static${EMBER_BASALT_SHELF_URL}`).size;
+    expect(bytes).toBeLessThanOrEqual(4 * 1024 * 1024);
   });
 
-  it("delivers the approved datum and slope without resurrecting the runtime platform", async () => {
-    const path = "static/models/ember/ember-production-slice.glb";
-    const bytes = readFileSync(path);
-    const loader = geometryLoader();
+  it("ships the flank, the three ridge layers and a gorge the river sits in", async () => {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const bytes = readFileSync(`static${EMBER_BASALT_SHELF_URL}`);
     const data = new Uint8Array(bytes.length);
     data.set(bytes);
     const gltf = await loader.parseAsync(data.buffer, "");
-    const bundle = assets();
-    bundle.productionSlice = gltf.scene;
-    const valley = gltf.scene.getObjectByName("EMBER_DistantValley") as Mesh;
-    const bakedMap = (valley.material as MeshStandardMaterial).map;
-    expect(bakedMap).not.toBeNull();
-    const source = gltf.scene.getObjectByName("EMBER_Terrain") as Mesh;
-    const positions = source.geometry.getAttribute("position").array.slice();
-    const world = createEmberEnvironmentWorld(
-      {
-        renderer: {} as WebGLRenderer,
-        groundY: -1.5,
-        stageRadiusGrowth: 8,
-        reducedMotion: true,
-        random: () => 0.5,
-      },
-      bundle
-    );
-    world.root.updateMatrixWorld(true);
-    expect((valley.material as MeshStandardMaterial).map).toBe(bakedMap);
-    world.root.traverse((node) => {
-      if (node.userData.ember_backdrop !== true) return;
-      const mesh = node as Mesh;
-      expect(mesh.castShadow).toBe(false);
-      expect(mesh.receiveShadow).toBe(false);
-      if (node.userData.ember_distant_flow_surface === true) {
-        const near = world.root.getObjectByName(
-          "EMBER_LavaSimulatorDeposit"
-        ) as Mesh;
-        expect(mesh.material).toBeInstanceOf(MeshStandardMaterial);
-        expect((mesh.material as MeshStandardMaterial).onBeforeCompile).toBe(
-          (near.material as MeshStandardMaterial).onBeforeCompile
-        );
-        expect((mesh.material as MeshStandardMaterial).fog).toBe(true);
-        return;
-      }
-      expect((mesh.material as MeshStandardMaterial).fog).toBe(false);
-      expect(Array.isArray(mesh.material)).toBe(false);
-      expect((mesh.material as MeshStandardMaterial).type).toBe(
-        "MeshBasicMaterial"
-      );
-    });
-    expect(
-      (world.root.getObjectByName("EMBER_CooledPerformancePlate") as Mesh)
-        .castShadow
-    ).toBe(false);
-    expect(
-      (
-        world.root.getObjectByName(
-          "EMBER_CooledPlatePeripheralFractures"
-        ) as Mesh
-      ).castShadow
-    ).toBe(false);
-    const ray = new Raycaster(new Vector3(0, 200, 0), new Vector3(0, -1, 0));
-    expect(ray.intersectObject(source, true)[0].point.y).toBeCloseTo(-1, 1);
-    expect(source.geometry.getAttribute("position").array).toEqual(positions);
-    expect(world.config.platform.enabled).toBe(false);
-    expect(world.root.getObjectByName("EmberLavaRivers")).toBeUndefined();
-    expect(world.root.getObjectByName("ember-surface-ecology")).toBeUndefined();
-    expect(world.root.getObjectByName("EMBER_PerformerProxy")).toBeUndefined();
-    expect(statSync(path).size).toBeLessThan(7_000_000);
-    const surface = world.root.getObjectByName(
-      "EMBER_LavaSimulatorDeposit"
-    ) as Mesh;
-    const material = surface.material as MeshStandardMaterial;
-    const shader = {
-      uniforms: {},
-      vertexShader: ShaderLib.standard.vertexShader,
-      fragmentShader: ShaderLib.standard.fragmentShader,
-    } as WebGLProgramParametersWithUniforms;
-    material.onBeforeCompile(shader, {} as WebGLRenderer);
-    const time = shader.uniforms.uMidflankTime;
-    world.update(1, 10, new PerspectiveCamera());
-    expect(time.value).toBe(0);
-    const dispose = vi.spyOn(material, "dispose");
-    world.dispose();
-    world.dispose();
-    expect(dispose).toHaveBeenCalledTimes(1);
+    const flank = gltf.scene.getObjectByName(EMBER_FLANK_NAME) as Mesh;
+    expect(flank).toBeDefined();
+    // The art data the flank material reads: tone, cooling crust, lava light.
+    expect(flank.geometry.getAttribute("color")?.itemSize).toBe(4);
+    for (const name of EMBER_RIDGE_NAMES) {
+      expect(gltf.scene.getObjectByName(name), name).toBeDefined();
+    }
+    // Beside the shelf the river runs below the column tops, so it lights the
+    // shelf from the side and below; where it passes closest it is below the
+    // rubble bench too. (Further out it pours down the scarp behind.)
+    const near = EMBER_RIVER_POINTS.filter((point) => Math.hypot(point.x, point.z) < 26);
+    expect(near.length).toBeGreaterThan(3);
+    for (const point of near) expect(point.y).toBeLessThan(0);
+    expect(EMBER_RIVER_NEAREST.y).toBeLessThan(-0.75);
   });
 
-  it("keeps the R5 material color instead of whitening untextured basalt", () => {
-    const bundle = assets();
-    const terrain = bundle.productionSlice.children[0] as Mesh;
-    terrain.name = "EMBER_Terrain";
-    const material = terrain.material as MeshStandardMaterial;
-    material.name = "Ember_Midflank_R5_basalt";
-    material.color.setRGB(0.075, 0.082, 0.083);
-    const color = material.color.clone();
-    const { world } = createWorld(bundle);
-    expect(material.color).toEqual(color);
-    world.dispose();
-  });
-  it("declares every authored GLB and support texture used by production", () => {
-    expect(EMBER_AUTHORED_RESOURCE_URLS).toEqual([
-      "/models/ember/ember-production-slice.glb",
-      "/models/camping/tree-log.glb",
-      "/models/camping/tree-log-small.glb",
-      "/models/camping/campfire-pit.glb",
-      "/textures/moon.png",
-      "/textures/ember-surface-r9/young-lava.png",
-      "/textures/ember-surface-r9/iron-contact.png",
-      "/textures/ember-midflank-r5/rock-ground-color.jpg",
-      "/textures/ember-surface-r9/sheltered-ash.png",
-      "/textures/ember-surface-r11/rock-ground-height.jpg",
-      "/textures/ember-midflank-r5/family-mask.png",
-    ]);
-  });
-
-  it("builds the authored terrain, lava, atmosphere, lights, and globals", () => {
-    const { world, bundle } = createWorld();
-    const names: string[] = [];
-    world.root.traverse((object) => names.push(object.name));
-
-    expect(world.root.name).toBe("ember-environment-world");
-    expect(world.root.children).toContain(bundle.productionSlice);
+  it("builds the shelf, river, life, sky and lights from the one flank", () => {
+    const { world } = createWorld();
     for (const name of [
-      "EmberSkyGradient",
-      "ember-surface-ecology",
-      "EmberLavaRivers",
-      "EmberParticles",
-      "EmberAsh",
-      "EmberSmoke",
-      "EmberVolcanicHaze",
-      "EmberPlumes",
-      "EmberCalderaLight",
+      "EmberSky",
+      "EmberSkyDome",
+      "EmberCraterBurst",
+      "EmberGround",
+      "EmberBasaltShelf",
+      "EmberBasaltColumns",
+      "EmberLavaRiverSurface",
+      "EmberRiverSparks",
+      "EmberHeatShimmer",
+      "EmberSmokeColumn-0",
+      "EmberLavaKeyLight",
+      "EmberAshFillLight",
+      "EmberLavaBankLight",
       "EmberHemisphereLight",
-      "EmberSkyLight",
+      EMBER_FLANK_NAME,
     ]) {
-      expect(names, name).toContain(name);
+      named(world, name);
     }
-    expect(world.fog.color.getHexString()).toBe("3f2018");
-    expect(world.fog.density).toBe(0.0042);
-    expect(world.background.getHexString()).toBe("3f2018");
-    expect(world.config.atmosphere.id).toBe("blackglass-inferno");
-    expect(
-      bundle.productionSlice.getObjectByName("Ember_Buried_Fissure")!.visible
-    ).toBe(false);
-    const basin = bundle.productionSlice.getObjectByName(
-      "Ember_Volcanic_Basin_living_caldera"
-    ) as Mesh;
-    expect(basin.castShadow).toBe(false);
-    expect(basin.receiveShadow).toBe(true);
-    expect(bundle.productionSlice.userData.emberAtmosphereLook).toBe(
-      "blackglass-inferno"
-    );
+    const flank = named<Mesh>(world, EMBER_FLANK_NAME);
+    expect((flank.material as MeshStandardMaterial).name).toBe("EmberFlank");
+    // No platform, no ring: the shelf is columns all the way to the rim.
+    world.root.traverse((object) => {
+      expect(object.name).not.toMatch(/platform|ring|deck/i);
+    });
+    expect(world.background.getHexString()).toBe(world.fog.color.getHexString());
     world.dispose();
   });
 
-  it("updates camera-following sky and haze and tracks performer ground", () => {
-    const { world, bundle } = createWorld();
+  it("drives every lava-lit part from the one lava-light vector", () => {
+    const { world } = createWorld();
+    expect(world.lavaLightDirection).toBe(EMBER_LAVA_LIGHT_DIRECTION);
+    const key = named<DirectionalLight>(world, "EmberLavaKeyLight");
+    const direction = key.position.clone().sub(key.target.position).normalize();
+    expect(direction.distanceTo(EMBER_LAVA_LIGHT_DIRECTION)).toBeLessThan(1e-6);
+    expect(key.castShadow).toBe(true);
+    // The only shadow caster.
+    let casters = 0;
+    world.root.traverse((object) => {
+      if ((object as DirectionalLight).isLight && (object as DirectionalLight).castShadow) {
+        casters += 1;
+      }
+    });
+    expect(casters).toBe(1);
+    const flat = new Vector3(EMBER_LAVA_LIGHT_DIRECTION.x, 0, EMBER_LAVA_LIGHT_DIRECTION.z).normalize();
+    // The bank glow hangs over the river on the lava side; the ash fill comes from the other.
+    const bank = named<PointLight>(world, "EmberLavaBankLight");
+    expect(new Vector3(bank.position.x, 0, bank.position.z).normalize().dot(flat)).toBeGreaterThan(0.9);
+    const fill = named<DirectionalLight>(world, "EmberAshFillLight");
+    expect(new Vector3(fill.position.x, 0, fill.position.z).normalize().dot(flat)).toBeLessThan(0);
+    // The sky's lit haze and the columns' lava-facing warmth read the same vector.
+    const dome = named<Mesh>(world, "EmberSkyDome");
+    const sky = (dome.material as ShaderMaterial).uniforms.uLava!.value as Vector3;
+    expect(sky.x / Math.hypot(sky.x, sky.z)).toBeCloseTo(flat.x, 6);
+    expect(sky.z / Math.hypot(sky.x, sky.z)).toBeCloseTo(flat.z, 6);
+    world.dispose();
+  });
+
+  it("keeps the sky on the camera and the grounded parts on groundY", () => {
+    const { world } = createWorld();
     const camera = new PerspectiveCamera();
-    camera.position.set(4, 8, 12);
-    world.update(0.25, 0.25, camera);
-    expect(
-      world.root.getObjectByName("EmberSkyGradient")!.position.toArray()
-    ).toEqual([4, 8, 12]);
-    expect(
-      world.root.getObjectByName("EmberVolcanicHaze")!.position.toArray()
-    ).toEqual([4, 8, 12]);
+    camera.position.set(4, 3, 12);
+    world.update(0.016, 0.016, camera);
+    expect(named<Mesh>(world, "EmberSkyDome").position.toArray()).toEqual([4, 3, 12]);
 
-    world.setGroundY(-2.25);
-    expect(bundle.productionSlice.position.y).toBe(-2.25);
-    expect(world.root.getObjectByName("ember-horizon-apron")!.position.y).toBe(
-      -2.25
-    );
-    world.setActive(false);
-    expect(world.root.visible).toBe(false);
-    world.dispose();
-  });
-
-  it("retains exact optional fire, pool, cracks, pillars, fountain, and platform paths", () => {
-    const config = createDefaultEmberConfig();
-    config.lavaCracks.enabled = true;
-    config.lavaPool.enabled = true;
-    config.obsidianPillars.enabled = true;
-    config.fireWisps!.enabled = true;
-    config.emberFountains!.enabled = true;
-    config.fireVent = {
-      enabled: true,
-      position: { x: 2, z: 3 },
-      modelScale: 1,
-      fireScale: 1.2,
-      fireHeight: 2,
-      primaryLight: {
-        color: "#ff4400",
-        intensity: 20,
-        distance: 10,
-        decay: 2,
-        heightOffset: 2,
-      },
-      fillLight: {
-        color: "#ffaa00",
-        intensity: 8,
-        distance: 7,
-        decay: 2,
-        heightOffset: 1,
-      },
-      smokeColors: ["#221111"],
-      smokeCount: 8,
-    };
-    config.platform.enabled = true;
-    const bundle = assets();
-    const world = createEmberEnvironmentWorld(
-      {
-        renderer: {} as WebGLRenderer,
-        groundY: -1.5,
-        config,
-        qualityTier: QualityTier.HIGH,
-        random: () => 0.5,
-      },
-      bundle
-    );
-    const names: string[] = [];
-    world.root.traverse((object) => names.push(object.name));
+    const ground = named<Group>(world, "EmberGround");
+    expect(ground.position.y).toBe(-1.5);
+    world.setGroundY(-0.4);
+    expect(ground.position.y).toBe(-0.4);
+    // Everything standing on the ground moves with it: shelf, flank, river, lights.
     for (const name of [
-      "EmberLavaCracks",
-      "EmberLavaPool",
-      "EmberObsidianPillars",
-      "EmberFireVent",
-      "SharedVolumetricFire",
-      "EmberFireWisps",
-      "EmberFountains",
-      "EmberObsidianPlatform",
+      "EmberBasaltShelf",
+      EMBER_FLANK_NAME,
+      "EmberLavaRiver",
+      "EmberLife",
+      "EmberLavaKeyLight",
+      "EmberLavaBankLight",
     ]) {
-      expect(names, name).toContain(name);
+      let parent = named<Group>(world, name).parent;
+      while (parent && parent !== ground) parent = parent.parent;
+      expect(parent, name).toBe(ground);
     }
-    expect(names.filter((name) => name.startsWith("EmberLog_"))).toHaveLength(
-      6
-    );
     world.dispose();
   });
 
-  it("disposes its loaded textures once and ignores repeated disposal", () => {
-    const bundle = assets();
-    const spies = [
-      bundle.skyMoonTexture,
-      ...Object.values(bundle.detailMaps),
-      ...Object.values(bundle.surfaceMaps),
-      bundle.familyMask,
-    ].map((texture) => vi.spyOn(texture, "dispose"));
-    const world = createWorld(bundle).world;
+  it("regrows the shelf with the cast without changing column size", () => {
+    const { world } = createWorld({ stageRadius: 3 });
+    const columns = () => named<InstancedMesh>(world, "EmberBasaltColumns");
+    const soloCount = columns().count;
+    expect(world.rimRadius).toBeCloseTo(emberShelfRimRadius(3));
+    expect(world.platformExpanded).toBe(false);
+    world.setStageBounds(12, 0);
+    expect(world.rimRadius).toBeCloseTo(emberShelfRimRadius(12));
+    expect(world.platformExpanded).toBe(true);
+    expect(columns().count).toBeGreaterThanOrEqual(soloCount);
+    // Growth alone grows the stage too, as for every lifted scene.
+    world.setStageBounds(1, 3);
+    expect(world.rimRadius).toBeCloseTo(emberShelfRimRadius(6));
+    world.dispose();
+  });
+
+  it("turns shadows off on the low tier and keeps it lighter", () => {
+    const { world } = createWorld({ qualityTier: QualityTier.LOW });
+    expect(named<DirectionalLight>(world, "EmberLavaKeyLight").castShadow).toBe(false);
+    expect(world.root.getObjectByName("EmberHeatShimmer")).toBeUndefined();
+    world.dispose();
+  });
+
+  it("freezes motion when reduced motion is asked for", () => {
+    const { world } = createWorld({ reducedMotion: true });
+    const camera = new PerspectiveCamera();
+    const sparks = named<Mesh>(world, "EmberRiverSparks");
+    const time = (sparks.material as ShaderMaterial).uniforms.uTime!;
+    world.update(1, 1, camera);
+    world.update(1, 2, camera);
+    expect(time.value).toBe(0);
+    world.dispose();
+  });
+
+  it("frees what it made once and restores nothing twice", () => {
+    const { world, assets } = createWorld();
+    const flank = assets.flank.getObjectByName(EMBER_FLANK_NAME) as Mesh;
+    const geometry = vi.spyOn(flank.geometry, "dispose");
+    const columns = named<InstancedMesh>(world, "EmberBasaltColumns");
+    const columnMaterial = vi.spyOn(columns.material as MeshStandardMaterial, "dispose");
     world.dispose();
     world.dispose();
-    for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1);
+    expect(geometry).toHaveBeenCalledTimes(1);
+    expect(columnMaterial).toHaveBeenCalledTimes(1);
+    expect(world.root.children).toHaveLength(0);
+    // Updates after disposal are ignored.
+    expect(() => world.update(0.1, 0.1, new PerspectiveCamera())).not.toThrow();
   });
 });

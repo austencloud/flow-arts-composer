@@ -9,6 +9,7 @@ import { detectWinterQuality } from "../../environments/scenes/winter/quality/wi
 import {
   createWinterEnvironmentWorld,
   WINTER_ENVIRONMENT_URL,
+  WINTER_TEXTURE_PATHS,
 } from "../../environments/worlds/winter/winter-environment-world";
 import {
   getCanonicalPerformerStageBounds,
@@ -49,7 +50,7 @@ function loadWinterGltf(
   });
 }
 
-/** Worker adapter for the exact production Moonlit Winter Hollow. */
+/** Worker adapter for Winter's blue-hour pond. */
 export async function createWinterPrototypeWorld(
   context: WorkerWorldContext
 ): Promise<WinterPrototypeWorld> {
@@ -61,11 +62,7 @@ export async function createWinterPrototypeWorld(
     .detectSupport(context.renderer);
   loader.setKTX2Loader(ktx2Loader);
 
-  const texturePaths = [
-    "/textures/moon.png",
-    "/textures/winter/ice-surface.webp",
-    "/textures/winter/ice-roughness.webp",
-  ] as const;
+  const texturePaths = WINTER_TEXTURE_PATHS;
   let gltf: GLTF;
   let textureEntries: Array<
     readonly [string, Awaited<ReturnType<typeof loadWorkerTexture>>]

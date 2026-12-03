@@ -36,7 +36,7 @@ const world = await createLoadedEmberEnvironmentWorld({
   groundY: -1.5,
   reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
   resolveAssetUrl: (path) =>
-    path === "/models/ember/ember-production-slice.glb"
+    path === "/models/ember/ember-basalt-shelf.glb"
       ? root.replace(/\/$/, "") + "/static" + path
       : path,
 });

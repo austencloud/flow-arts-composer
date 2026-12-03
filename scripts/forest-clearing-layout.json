@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "note": "Forest clearing lift (2026-12-02). Runtime ground metres; angles in degrees measured from +z (the default camera's side) toward +x, about the stage centre. Shared by scripts/build-forest-clearing.py and src/lib/shared/3d/environments/worlds/forest/forest-clearing-layout.ts.",
+  "fixedClearance": 16,
+  "floor": {
+    "minimumRadius": 3.2,
+    "rimPadding": 0.35,
+    "needleBand": 3.2,
+    "fade": 2.4
+  },
+  "moon": { "azimuth": 150, "elevation": 17, "angularDiameter": 2.6 },
+  "edge": {
+    "firePit": { "angle": -122, "rimOffset": 1.9 },
+    "lanternA": { "angle": 46, "rimOffset": 1.0 },
+    "lanternB": { "angle": 94, "rimOffset": 1.1 },
+    "lanternC": { "angle": 138, "rimOffset": 1.0 }
+  },
+  "camp": {
+    "note": "Benches stand in the fire pit's own frame (x along the rim, z away from the stage), so the camp keeps its shape at every stage size.",
+    "benchA": { "local": [-2.05, 0.75], "yaw": 34 },
+    "benchB": { "local": [2.1, 0.85], "yaw": -30 },
+    "fireRingRadius": 0.78
+  },
+  "stoneRing": { "rimOffset": 0.32, "spacing": 0.62, "skipChance": 0.3 },
+  "ferns": { "rimOffsetRange": [0.7, 2.6], "spacing": 1.15, "frontGap": 26 },
+  "roots": { "rimOffsetRange": [0.35, 1.3], "count": 7, "arc": [112, 250] },
+  "cones": { "count": 150, "rimOffsetRange": [-1.6, 2.8] },
+  "greatTrees": [
+    {
+      "id": "back-right",
+      "angle": 116,
+      "distance": 20.5,
+      "height": 23,
+      "girth": 1.55,
+      "yaw": 40,
+      "variant": "great-oak"
+    },
+    {
+      "id": "back",
+      "angle": 177,
+      "distance": 23.5,
+      "height": 25,
+      "girth": 1.7,
+      "yaw": 160,
+      "variant": "great-ash"
+    },
+    {
+      "id": "back-left",
+      "angle": 214,
+      "distance": 19.5,
+      "height": 22,
+      "girth": 1.5,
+      "yaw": 290,
+      "variant": "great-oak"
+    },
+    {
+      "id": "left",
+      "angle": 256,
+      "distance": 21.5,
+      "height": 24,
+      "girth": 1.6,
+      "yaw": 90,
+      "variant": "great-ash"
+    },
+    {
+      "id": "right",
+      "angle": 84,
+      "distance": 22.5,
+      "height": 23,
+      "girth": 1.5,
+      "yaw": 200,
+      "variant": "great-oak"
+    },
+    {
+      "id": "front-left",
+      "angle": 302,
+      "distance": 24,
+      "height": 24,
+      "girth": 1.6,
+      "yaw": 15,
+      "variant": "great-ash"
+    },
+    {
+      "id": "front-right",
+      "angle": 36,
+      "distance": 25,
+      "height": 22,
+      "girth": 1.45,
+      "yaw": 250,
+      "variant": "great-oak"
+    }
+  ],
+  "depthRings": [
+    {
+      "id": "near",
+      "radius": [27, 33],
+      "count": 18,
+      "height": [17, 22],
+      "seed": 1201
+    },
+    {
+      "id": "middle",
+      "radius": [34, 41],
+      "count": 24,
+      "height": [18, 24],
+      "seed": 1202
+    },
+    {
+      "id": "far",
+      "radius": [41, 49],
+      "count": 28,
+      "height": [19, 26],
+      "seed": 1203
+    }
+  ],
+  "moonGap": {
+    "note": "A gap in the canopy toward the moon, so its disc shows high on the right of the opening view. A trunk stays out of it when its lateral distance from the moon ray (from the stage centre) exceeds crown + along * tan(halfAngle).",
+    "crown": 5,
+    "halfAngle": 8
+  },
+  "fireflies": [
+    {
+      "id": "moon-side-hollow",
+      "angle": 120,
+      "distance": 18,
+      "area": [9, 2.4, 7],
+      "countScale": 0.45
+    },
+    {
+      "id": "back-trunks",
+      "angle": 190,
+      "distance": 21,
+      "area": [12, 3, 7],
+      "countScale": 0.4
+    },
+    {
+      "id": "right-ferns",
+      "angle": 70,
+      "distance": 19,
+      "area": [8, 2.2, 8],
+      "countScale": 0.3
+    },
+    {
+      "id": "deep-back",
+      "angle": 160,
+      "distance": 34,
+      "area": [18, 4, 10],
+      "countScale": 0.3
+    }
+  ]
+}
