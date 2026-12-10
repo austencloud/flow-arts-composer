@@ -7,14 +7,12 @@
     onOpenViewer,
     onShare,
     onSave,
-    isSaving = false,
     onToggleCustomize,
     customizeOpen = false,
   }: {
     onOpenViewer: () => Promise<void>;
     onShare: () => Promise<void>;
     onSave: () => Promise<void>;
-    isSaving?: boolean;
     /** Opens Customize in place of the controls, or puts it away. */
     onToggleCustomize?: () => void;
     customizeOpen?: boolean;
@@ -53,7 +51,11 @@
     fuseState.pendingSide !== null ||
     fuseState.isFusing}
 >
-  <div class="action-row" role="group" aria-label={t("fuse_mobile_actions_aria")}>
+  <div
+    class="action-row"
+    role="group"
+    aria-label={t("fuse_mobile_actions_aria")}
+  >
     <div class="shuffle-control blue-shuffle" class:accent={leftLeads}>
       <PanelButton
         variant="secondary"
@@ -136,21 +138,18 @@
       disabled={!fuseState.canFuse}
       onclick={() => void onShare()}
     >
+      <i class="fas fa-share-nodes" aria-hidden="true"></i>
       {t("fuse_action_share")}
     </PanelButton>
     <PanelButton
       variant="secondary"
       fullWidth={true}
-      disabled={!fuseState.canFuse || isSaving}
-      ariaBusy={isSaving}
+      disabled={!fuseState.canFuse}
       saveShortcut={true}
       onclick={() => void onSave()}
     >
-      <i
-        class="fas {isSaving ? 'fa-spinner fa-spin' : 'fa-bookmark'}"
-        aria-hidden="true"
-      ></i>
-      {isSaving ? t("fuse_action_saving") : t("fuse_action_save")}
+      <i class="fas fa-bookmark" aria-hidden="true"></i>
+      {t("fuse_action_save")}
     </PanelButton>
   </div>
 
@@ -194,11 +193,19 @@
     gap: var(--settings-spacing-sm, 8px);
   }
 
+  /* New Left stays under the Left chip in a right-to-left language too, as
+     the chips over the stage do; each button's own words keep the page's
+     direction. */
   .action-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: var(--settings-spacing-sm, 8px);
+    direction: ltr;
+  }
+
+  :global(:root[dir="rtl"]) .action-row > :global(*) {
+    direction: rtl;
   }
 
   .result-row {
@@ -426,6 +433,14 @@
     .shuffle-control :global(.panel-btn) {
       gap: 5px;
       padding-inline: 5px;
+    }
+  }
+
+  /* A tablet (short side 600 or more) gets the law's 44px targets; the
+     36px phone size is for phones. */
+  @media (min-width: 600px) and (min-height: 600px) {
+    .mobile-controls {
+      --min-touch-target: 44px;
     }
   }
 </style>

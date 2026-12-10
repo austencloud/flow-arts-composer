@@ -394,6 +394,24 @@
     --board-wide-columns: 6;
     width: min(100%, max(19rem, calc(9rem * 6 * var(--fit, 1))));
   }
+  /* The board picks its columns from its own width, so as the fit shrank it
+     it dropped from six columns to three to two and grew taller: on a fold
+     and a sideways phone the fit never landed and the screen scrolled. Above
+     a phone the columns follow the window and the fit only sizes the cells;
+     three columns keep the width rule above, so a fold looks as before.
+     Six columns from 1024 wide, or from 768 when the screen is sideways, so
+     an upright tablet keeps three. */
+  .board.run :global(.combination-board) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  @media (min-width: 1024px), (min-width: 768px) and (orientation: landscape) {
+    .board.run {
+      width: min(100%, max(38rem, calc(9rem * 6 * var(--fit, 1))));
+    }
+    .board.run :global(.combination-board) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
   /* A phone keeps two rows of three, so all six and the button stay on one
      screen. A short one drops the line and the button: the footer's Next
      already says Dual-Shift. */

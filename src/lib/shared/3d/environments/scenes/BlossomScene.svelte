@@ -21,6 +21,9 @@
     stageWidth?: number;
     stageDepth?: number;
     stageZOffset?: number;
+    /** Radius the cast needs; the terrace grows from it. */
+    stageRadius?: number;
+    stageRadiusGrowth?: number;
     showDirectionCues?: boolean;
   }
 
@@ -29,6 +32,8 @@
     stageWidth = 6,
     stageDepth = 6,
     stageZOffset = 0,
+    stageRadius = 3,
+    stageRadiusGrowth = 0,
     showDirectionCues = true,
   }: Props = $props();
 
@@ -122,6 +127,8 @@
       stageWidth,
       stageDepth,
       stageZOffset,
+      stageRadius,
+      stageRadiusGrowth,
       showDirectionCues,
     }));
     const dimensions = `width=${initialLayout.stageWidth.toFixed(3)} depth=${initialLayout.stageDepth.toFixed(3)} z=${initialLayout.stageZOffset.toFixed(3)} quality=${loadQualityTier}`;
@@ -189,6 +196,10 @@
 
   $effect(() => {
     world?.setLayout(stageWidth, stageDepth, stageZOffset, showDirectionCues);
+  });
+
+  $effect(() => {
+    world?.setStageRadius(stageRadius, stageRadiusGrowth);
   });
 
   $effect(() => {

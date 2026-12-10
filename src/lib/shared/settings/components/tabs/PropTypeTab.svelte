@@ -38,6 +38,7 @@
   import { HandSide } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
   import { Crossfade } from "#lib/shared/transitions/motion.js";
   import { growFade } from "#lib/shared/transitions/motion.js";
+  import { DURATION } from "#lib/shared/transitions/transitions.js";
   import { showToast } from "#lib/shared/toast/state/toast-state.svelte.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { authState } from "#lib/shared/auth/state/auth-state.svelte.js";
@@ -371,21 +372,41 @@
     remPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
   });
   const pickerBounded = $derived(tabWidth >= SIDE_BY_SIDE_REM * remPx);
+
+  // Under the side-by-side width (phones, the Fold, an upright tablet) the
+  // stacked page scrolled about 1,650px at 360 wide. There it is one fixed
+  // frame instead: the props in hand at the top, the picker filling the rest,
+  // and colors and presets each behind a box that opens its own screen
+  // (settings drill down, they never scroll). Austen, 2026-12-05: "make a
+  // mobile-friendly version of that". Nothing draws until the tab is
+  // measured, so a phone never flashes the stacked page first.
+  const compact = $derived(tabWidth > 0 && !pickerBounded);
+  let open = $state<"colors" | "presets" | null>(null);
+  const back = () => (open = null);
+  $effect(() => {
+    if (!compact) open = null;
+  });
+  const matchingPreset = $derived.by(() => {
+    const chosen = propPresets[selectedPresetIndex];
+    if (chosen && presetsMatch(chosen, current)) return selectedPresetIndex;
+    return propPresets.findIndex(
+      (preset) => preset !== null && presetsMatch(preset, current)
+    );
+  });
 </script>
 
-<div class="prop-type-tab" bind:clientWidth={tabWidth}>
-  <div class="props-workspace">
-    <section
-      class="workspace-section setup-section"
-      aria-labelledby="{uid}-setup"
-    >
-      <SettingsSectionHeader
-        icon="fas fa-tags"
-        title={t("settings_props_your_props")}
-        headingId="{uid}-setup"
-      />
+{#snippet backButton()}
+  <button
+    type="button"
+    class="icon-button"
+    onclick={back}
+    aria-label={t("common_back")}
+  >
+    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+  </button>
+{/snippet}
 
-      <div class="setup-body">
+{#snippet stageFigure()}
         <figure class="stage">
           <div class="stage-art" aria-hidden="true">
             <PropCompositionPreview
@@ -426,7 +447,9 @@
             </Crossfade>
           </figcaption>
         </figure>
+{/snippet}
 
+{#snippet colorControls()}
         <PrimaryPropColorSettings
           colors={settings.primaryPropColors}
           {darkMode}
@@ -459,7 +482,9 @@
             </p>
           </div>
         {/if}
+{/snippet}
 
+{#snippet presetBar()}
         <PresetChipBar
           slots={propPresets}
           {current}
@@ -476,6 +501,160 @@
           onClear={clearPreset}
           onResetAll={resetPresets}
         />
+{/snippet}
+
+{#snippet handSwitch(line: "regular" | undefined)}
+      <div class="hand-switch">
+        <HandPropToolbar
+          {line}
+          handProps={{
+            hand,
+            leftPropType: selectedLeftPropType,
+            rightPropType: selectedRightPropType,
+            onHandChange: (next) => (hand = next),
+          }}
+        />
+      </div>
+{/snippet}
+
+{#snippet propGrid(fill: boolean)}
+      <div class="hand-grids">
+        <div class="hand-grid">
+          <!-- On a phone the catalogue packs every prop into the space left,
+               names kept whole, as the phone's Change Prop sheet does, so it
+               never scrolls (Austen, 2026-12-07: "it still requires
+               scrolling"). -->
+          <BentoPropGrid
+            variant="inline"
+            flat={compact}
+            wholeNames={compact}
+            selectedPropType={hand === "right"
+              ? selectedRightPropType
+              : selectedLeftPropType}
+            previewHand={hand === "both" ? undefined : hand}
+            alsoSelectedPropType={hand === "both" &&
+            selectedLeftPropType !== selectedRightPropType
+              ? selectedRightPropType
+              : null}
+            color={hand === "right" ? "red" : "blue"}
+            showColors={false}
+            title={t("settings_props_select_prop")}
+            onSelect={handleInlineSelect}
+            chirality={pickerChirality}
+            {fill}
+          />
+        </div>
+      </div>
+{/snippet}
+
+<div class="prop-type-tab" class:compact bind:clientWidth={tabWidth}>
+  {#if compact}
+    <div class="props-workspace compact-frame">
+      <Crossfade key={open ?? "main"} duration={DURATION.normal}>
+        {#if open === "colors"}
+          <section class="drill-screen" aria-labelledby="{uid}-colors">
+            <SettingsSectionHeader
+              title={t("settings_colors")}
+              headingId="{uid}-colors"
+            >
+              {#snippet leading()}{@render backButton()}{/snippet}
+            </SettingsSectionHeader>
+            <div class="setup-body drill-body">
+              {@render stageFigure()}
+              {@render colorControls()}
+            </div>
+          </section>
+        {:else if open === "presets"}
+          <section class="drill-screen" aria-labelledby="{uid}-presets">
+            <SettingsSectionHeader
+              title={t("settings_presets")}
+              headingId="{uid}-presets"
+            >
+              {#snippet leading()}{@render backButton()}{/snippet}
+            </SettingsSectionHeader>
+            <div class="setup-body drill-body">
+              {@render presetBar()}
+            </div>
+          </section>
+        {:else}
+          <div class="compact-main">
+            <section class="summary" aria-labelledby="{uid}-setup">
+              <h2 class="visually-hidden" id="{uid}-setup">
+                {t("settings_props_your_props")}
+              </h2>
+              <!-- No drawing here: the picked tile below already shows the
+                   props in hand, and the Colors screen draws them large.
+                   The two boxes share one short row, so the catalogue gets
+                   the height. -->
+              <div class="drill-rows">
+                <div class="drill-row">
+                  <span class="drill-label" id="{uid}-colors-label"
+                    >{t("settings_colors")}</span
+                  >
+                  <span class="drill-swatches" aria-hidden="true">
+                    <span class="hand-dot" style:background={palette.left}
+                    ></span>
+                    <span class="hand-dot" style:background={palette.right}
+                    ></span>
+                  </span>
+                  <i
+                    class="fa-solid fa-chevron-right drill-chevron"
+                    aria-hidden="true"
+                  ></i>
+                  <button
+                    type="button"
+                    class="drill-hit"
+                    aria-labelledby="{uid}-colors-label"
+                    onclick={() => (open = "colors")}
+                  ></button>
+                </div>
+                <div class="drill-row">
+                  <span class="drill-label" id="{uid}-presets-label"
+                    >{t("settings_presets")}</span
+                  >
+                  <span class="drill-summary" id="{uid}-presets-summary">
+                    {matchingPreset >= 0 ? matchingPreset + 1 : ""}
+                  </span>
+                  <i
+                    class="fa-solid fa-chevron-right drill-chevron"
+                    aria-hidden="true"
+                  ></i>
+                  <button
+                    type="button"
+                    class="drill-hit"
+                    aria-labelledby="{uid}-presets-label {uid}-presets-summary"
+                    onclick={() => (open = "presets")}
+                  ></button>
+                </div>
+              </div>
+            </section>
+            <section class="picker-section" aria-labelledby="{uid}-picker">
+              <h2 class="visually-hidden" id="{uid}-picker">
+                {t("settings_props_select_prop")}
+              </h2>
+              {@render handSwitch("regular")}
+              {@render propGrid(true)}
+            </section>
+          </div>
+        {/if}
+      </Crossfade>
+    </div>
+  {:else if tabWidth > 0}
+  <div class="props-workspace">
+    <section
+      class="workspace-section setup-section"
+      aria-labelledby="{uid}-setup"
+    >
+      <SettingsSectionHeader
+        icon="fas fa-tags"
+        title={t("settings_props_your_props")}
+        headingId="{uid}-setup"
+      />
+
+      <div class="setup-body">
+        {@render stageFigure()}
+        {@render colorControls()}
+        {@render presetBar()}
       </div>
     </section>
 
@@ -497,40 +676,11 @@
         {/snippet}
       </SettingsSectionHeader>
 
-      <div class="hand-switch">
-        <HandPropToolbar
-          handProps={{
-            hand,
-            leftPropType: selectedLeftPropType,
-            rightPropType: selectedRightPropType,
-            onHandChange: (next) => (hand = next),
-          }}
-        />
-      </div>
-
-      <div class="hand-grids">
-        <div class="hand-grid">
-          <BentoPropGrid
-            variant="inline"
-            selectedPropType={hand === "right"
-              ? selectedRightPropType
-              : selectedLeftPropType}
-            previewHand={hand === "both" ? undefined : hand}
-            alsoSelectedPropType={hand === "both" &&
-            selectedLeftPropType !== selectedRightPropType
-              ? selectedRightPropType
-              : null}
-            color={hand === "right" ? "red" : "blue"}
-            showColors={false}
-            title={t("settings_props_select_prop")}
-            onSelect={handleInlineSelect}
-            chirality={pickerChirality}
-            fill={pickerBounded}
-          />
-        </div>
-      </div>
+      {@render handSwitch(undefined)}
+      {@render propGrid(pickerBounded)}
     </section>
   </div>
+  {/if}
 </div>
 
 <style>
@@ -706,6 +856,184 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+  }
+
+  /* ── Phones, the Fold, an upright tablet: one fixed frame ── */
+
+  .prop-type-tab.compact {
+    overflow: hidden;
+  }
+
+  .compact-frame {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .compact-frame > :global(.crossfade) {
+    position: absolute;
+    inset: 0;
+  }
+
+  .compact-frame > :global(.crossfade > .layer) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .compact-main,
+  .drill-screen {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* Colors and Presets side by side in one short row above the picker. */
+  .summary {
+    padding: 0.625rem var(--settings-row-inline);
+    border-bottom: 1px solid var(--theme-stroke);
+  }
+
+  .drill-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  /* A box like the Display screen's: the whole face is its one button. */
+  .drill-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--theme-stroke, rgba(255, 255, 255, 0.12));
+    border-radius: 0.875rem;
+    color: var(--theme-text, #fff);
+  }
+
+  .drill-row:hover {
+    border-color: var(--theme-accent, #8b7cff);
+    background: var(--theme-surface-hover, rgba(255, 255, 255, 0.1));
+  }
+
+  .drill-row:has(.drill-hit:focus-visible) {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
+  }
+
+  /* A long word (German "Voreinstellungen") breaks at a hyphen onto a
+     second line inside the box rather than being cut. */
+  .drill-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 600;
+    line-height: 1.15;
+    hyphens: auto;
+    overflow-wrap: break-word;
+  }
+
+  /* The pair overlaps like two props held together, so a half-width box
+     keeps its label whole. */
+  .drill-swatches {
+    display: flex;
+  }
+
+  .drill-swatches .hand-dot + .hand-dot {
+    margin-inline-start: -0.3rem;
+  }
+
+  .drill-swatches .hand-dot {
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--theme-stroke);
+  }
+
+  .drill-summary {
+    color: var(--theme-text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .drill-chevron {
+    color: var(--theme-text-dim);
+    font-size: var(--font-size-compact);
+  }
+
+  .drill-hit {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .drill-hit:focus-visible {
+    outline: none;
+  }
+
+  /* The picker takes every pixel the summary leaves; only the catalogue of
+     props, a gallery, may scroll inside it. */
+  .compact-main .picker-section {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .compact-main .hand-switch {
+    padding-top: 0.625rem;
+  }
+
+  .compact-main .hand-grids {
+    flex: 1 1 0;
+  }
+
+  .drill-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto; /* scrolls: the colour editor and presets, only when one outgrows a short phone held sideways, so nothing goes out of reach */
+  }
+
+  /* The colors screen draws the props above the controls, as large as the
+     spare height allows, and gives that height back when a color editor
+     opens. */
+  .drill-body .stage {
+    flex: 1 1 auto;
+  }
+
+  .drill-body .stage-art {
+    flex: 1 1 6rem;
+    height: auto;
+    min-height: 6rem;
+    max-height: 16rem;
+  }
+
+  .icon-button {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 1px solid var(--theme-stroke);
+    border-radius: 50%;
+    background: var(--theme-card-bg);
+    color: var(--theme-text);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+  }
+
+  .icon-button:focus-visible {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
   }
 
   @container props-tab (max-width: 32rem) {

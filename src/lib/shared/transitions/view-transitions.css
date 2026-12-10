@@ -386,17 +386,19 @@ html.generate-card-morph-loop:not(
   view-transition-class: loop-face;
 }
 
-html.generate-card-morph-loop .loop-expanded-overlay > .overlay-header {
+/* The panel's parts sit in .overlay-layout, which has no box of its own
+   except in the short, wide two-column layout. */
+html.generate-card-morph-loop .loop-expanded-overlay > .overlay-layout > .overlay-header {
   view-transition-name: loop-panel-head;
   view-transition-class: loop-face;
 }
 
-html.generate-card-morph-loop .loop-expanded-overlay > .picker-content {
+html.generate-card-morph-loop .loop-expanded-overlay > .overlay-layout > .picker-content {
   view-transition-name: loop-panel-body;
   view-transition-class: loop-face;
 }
 
-html.generate-card-morph-loop .loop-expanded-overlay > .combo-details {
+html.generate-card-morph-loop .loop-expanded-overlay > .overlay-layout > .combo-details {
   view-transition-name: loop-panel-foot;
   view-transition-class: loop-face;
 }

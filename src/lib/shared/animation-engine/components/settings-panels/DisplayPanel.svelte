@@ -1043,8 +1043,10 @@
     opacity: 0.4;
   }
 
+  /* 0.8em came to 9.6px in the tunnel tray and the desktop panel; the
+     small-label floor is 12px. */
   .vis-grid .chip-label {
-    font-size: 0.8em;
+    font-size: max(var(--font-size-compact, 12px), 0.8em);
     line-height: 1.1;
     text-align: center;
   }

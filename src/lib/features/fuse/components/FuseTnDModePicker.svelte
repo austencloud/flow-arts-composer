@@ -22,8 +22,9 @@
     min-width: 0;
   }
 
-  /* Both words of a choice are read whole in every language: a name too long
-     for its line takes a second one, and its row grows with it. The chosen
+  /* Both words of a choice are read whole in every language, at both sizes: a
+     name too long for its line takes a second one, and its row grows with it
+     (a laptop's rule column cut Russian "Сдвиг на четверть" short). The chosen
      mark is the small one the drill's phone chips use, in the corner above
      the direction word, so it covers neither. */
   .mode-picker.sm :global(.mode-grid.sm .relationship-choice) {
@@ -41,7 +42,7 @@
     padding-inline-end: 10px;
   }
 
-  .mode-picker.sm :global(.mode-grid.sm .choice-copy strong) {
+  .mode-picker :global(.mode-grid .choice-copy strong) {
     overflow: visible;
     line-height: 1.2;
     white-space: normal;

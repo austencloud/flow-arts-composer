@@ -17,7 +17,7 @@ import {
   GENERATION_DASH_OPTIONS,
   GENERATION_STYLE_OPTIONS,
 } from "#lib/shared/create/domain/generation-style-display.js";
-import { t } from "#lib/shared/i18n/i18n.svelte.js";
+import { getLocaleDirection, t } from "#lib/shared/i18n/i18n.svelte.js";
 import type { FuseMode } from "../state/fuse-state.svelte";
 import type { FuseRule } from "./fuse-rule";
 import {
@@ -83,27 +83,39 @@ export interface FusePairingSummaryInput {
   rule: FuseRule;
 }
 
-function fusePairingLine(driverSide: FuseSide, mode: FuseTnDMode): string {
+type TextDirection = "ltr" | "rtl";
+
+// The arrow runs from the leader to the follower in reading order, so in
+// Arabic it points left, the way Ilo's Fuse status lines already write it.
+function fusePairingLine(
+  driverSide: FuseSide,
+  mode: FuseTnDMode,
+  direction: TextDirection
+): string {
+  const arrow = direction === "rtl" ? "←" : "→";
   const driver =
     driverSide === "left" ? t("fuse_side_left") : t("fuse_side_right");
   const follower =
     driverSide === "left" ? t("fuse_side_right") : t("fuse_side_left");
-  return `${driver} → ${fuseTnDModeLabel(mode)} → ${follower}`;
+  return `${driver} ${arrow} ${fuseTnDModeLabel(mode)} ${arrow} ${follower}`;
 }
 
 /** Every line a Linked rule can read as: each mode, either side leading. */
-export function listFusePairingLines(): string[] {
+export function listFusePairingLines(
+  direction: TextDirection = getLocaleDirection()
+): string[] {
   return (["left", "right"] as const).flatMap((driverSide) =>
-    FUSE_TND_MODES.map((mode) => fusePairingLine(driverSide, mode))
+    FUSE_TND_MODES.map((mode) => fusePairingLine(driverSide, mode, direction))
   );
 }
 
 /** "Separate", or the Linked rule named by the timing and direction it pins. */
 export function buildFusePairingSummary(
-  input: FusePairingSummaryInput
+  input: FusePairingSummaryInput,
+  direction: TextDirection = getLocaleDirection()
 ): string {
   if (input.mode === "shuffle") return t("fuse_mode_separate");
-  return fusePairingLine(input.driverSide, fuseRuleMode(input.rule));
+  return fusePairingLine(input.driverSide, fuseRuleMode(input.rule), direction);
 }
 
 function styleLabel(value: GenerationStyleAxis): string {

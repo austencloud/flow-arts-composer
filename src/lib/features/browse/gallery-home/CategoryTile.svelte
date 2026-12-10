@@ -83,7 +83,18 @@
       <LessonGridDisplay type="merged" size="small" />
     </span>
   {:else}
-    <span class="mini-art" aria-hidden="true" bind:clientHeight={artHeight}>
+    <!-- A TKA word reads left to right in every language, as on the cards:
+         in Arabic the sample "ABC" otherwise came out "CBA". The faces'
+         stack is wider than its box; kept left to right it hangs off the
+         tile's outer edge, where mirrored it covered the tile's name. -->
+    <span
+      class="mini-art"
+      aria-hidden="true"
+      dir={entry.art.kind === "glyph" || entry.art.kind === "avatars"
+        ? "ltr"
+        : undefined}
+      bind:clientHeight={artHeight}
+    >
       {#if entry.art.kind === "icon"}
         <i class="fas {entry.art.icon}"></i>
       {:else if entry.art.kind === "glyph"}
@@ -200,6 +211,15 @@
   .mini-title {
     font-size: 0.9rem;
     font-weight: 700;
+  }
+  /* One long word ("Anfangsbuchstabe" in German) ran past the tile on a
+     tablet and phone. It now breaks at a proper hyphen point. No break
+     without a hyphen ("Performanc-es" read worse than the old spill), and
+     only long words may break, so shorter names wrap whole as before. The
+     catalog rows keep their own rule. */
+  .mini-tile:not(.catalog) .mini-title {
+    hyphens: auto;
+    hyphenate-limit-chars: 12 5 5;
   }
   .mini-sub {
     font-size: 0.75rem;
@@ -672,7 +692,7 @@
     }
     .mini-tile.unified .mini-title,
     .mini-tile.unified .mini-sub {
-      text-align: left;
+      text-align: start;
     }
   }
 

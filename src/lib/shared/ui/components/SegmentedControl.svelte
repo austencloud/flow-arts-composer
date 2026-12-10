@@ -120,6 +120,22 @@
     padding-block: 0;
   }
 
+  /* Windows high-contrast mode drops every background, so the chosen side's
+     wash vanished and all segments looked alike. Paint the chosen one in the
+     system highlight pair, which high contrast keeps for exactly this job.
+     The repeated class outweighs the library's own tone rules. */
+  @media (forced-colors: active) {
+    :global(
+        .ui-segments.segmented-control.segmented-control
+          button[data-selected="true"]
+      ) {
+      forced-color-adjust: none;
+      background: Highlight;
+      border-color: Highlight;
+      color: HighlightText;
+    }
+  }
+
   .segment-count {
     display: inline-flex;
     justify-content: center;

@@ -4,7 +4,8 @@
   Two decisions, in order: which path you edit, and how the two hands relate
   in time and direction. The relationship is one of six timing-and-direction
   modes; the rotation and reflection that produce it are resolved by
-  fuse-tnd-rule.ts and never shown. Quarter modes add one more choice, which
+  fuse-tnd-rule.ts and are never a control here (the composer's result strip
+  names them in small type). Quarter modes add one more choice, which
   way round the circle the other hand sits. Invert and Rewind stay as
   independent operations: Invert never touches timing or direction, and
   Rewind keeps them only for symmetric paths, which the composer checks and
@@ -29,10 +30,6 @@
     DEFAULT_TND_SELECTION,
     isQuarterMode,
     resolveFuseRule,
-    fuseTnDAxes,
-    withFuseTnDAxes,
-    type FuseTiming,
-    type FuseDirection,
     type FuseQuarterOffset,
     type FuseTnDMode,
     type FuseTnDSelection,
@@ -43,7 +40,6 @@
     driver,
     rule,
     rewindNote = null,
-    inline = false,
     onDriverChange,
     onRuleChange,
   }: {
@@ -51,8 +47,6 @@
     rule?: FuseRule;
     /** What Rewind did to timing and direction on this path, once it is on. */
     rewindNote?: { text: string; breaks: boolean } | null;
-    /** Dense, persistent presentation beside the Linked canvas. */
-    inline?: boolean;
     onDriverChange?: (side: FuseSide) => void;
     onRuleChange?: (rule: FuseRule) => void;
   } = $props();
@@ -70,9 +64,7 @@
   const sidewaysQuery = new MediaQuery(
     "(max-height: 400px) and (min-width: 600px)"
   );
-  const phoneForm = $derived(
-    !inline && (phoneQuery.current || sidewaysQuery.current)
-  );
+  const phoneForm = $derived(phoneQuery.current || sidewaysQuery.current);
   const selectedDriver = $derived(driver ?? fuseState.driverSide);
   const selectedRule = $derived(rule ?? fuseState.rule);
 
@@ -149,43 +141,6 @@
   ]);
 
   const showOffset = $derived(isQuarterMode(selection.mode));
-  const axes = $derived(fuseTnDAxes(selection));
-  const timingOptions = $derived(
-    (
-      [
-        {
-          value: "together",
-          label: t(leftLeads ? "fuse_picker_together_left_leads" : "fuse_picker_together_right_leads"),
-        },
-        {
-          value: "split",
-          label: t(leftLeads ? "fuse_picker_split_left_leads" : "fuse_picker_split_right_leads"),
-        },
-        {
-          value: "quarter-cw",
-          label: t(leftLeads ? "fuse_picker_quarter_cw_left_leads" : "fuse_picker_quarter_cw_right_leads"),
-        },
-        {
-          value: "quarter-ccw",
-          label: t(leftLeads ? "fuse_picker_quarter_ccw_left_leads" : "fuse_picker_quarter_ccw_right_leads"),
-        },
-      ] as { value: FuseTiming; label: string }[]
-    ).map((option) => ({ ...option, disabled }))
-  );
-  const directionOptions = $derived(
-    (
-      [
-        {
-          value: "same",
-          label: t(leftLeads ? "fuse_picker_same_left_leads" : "fuse_picker_same_right_leads"),
-        },
-        {
-          value: "opposite",
-          label: t(leftLeads ? "fuse_picker_opposite_left_leads" : "fuse_picker_opposite_right_leads"),
-        },
-      ] as { value: FuseDirection; label: string }[]
-    ).map((option) => ({ ...option, disabled }))
-  );
 
   function handleDriver(value: FuseSide): void {
     if (onDriverChange) onDriverChange(value);
@@ -211,27 +166,19 @@
   function chooseOffset(quarterOffset: FuseQuarterOffset): void {
     commitSelection({ ...selection, quarterOffset });
   }
-
-  function chooseTiming(timing: FuseTiming): void {
-    commitSelection(withFuseTnDAxes(selection, { timing }));
-  }
-
-  function chooseDirection(direction: FuseDirection): void {
-    commitSelection(withFuseTnDAxes(selection, { direction }));
-  }
 </script>
 
-<div class="transform-picker" class:inline class:phone-form={phoneForm}>
+<div class="transform-picker" class:phone-form={phoneForm}>
   <!-- Switching never changes what is on screen: the path that takes the lead
        keeps the one it is showing, and the rule is turned round to match. What
        changes is which of the two a later edit starts from, so the help says
        that, and says that switching is safe. -->
   <div class="field" role="group" aria-label={t("fuse_picker_which_leads")}>
     <div class="field-heading">
-      {#if !inline}<span class="step-number">1</span>{/if}
+      <span class="step-number">1</span>
       <div>
         <span class="field-label">{t("fuse_picker_which_leads")}</span>
-        <span class="field-help" class:inline-help={inline}>
+        <span class="field-help">
           {t(
             leftLeads
               ? "fuse_picker_driver_help_left_leads"
@@ -252,94 +199,39 @@
   </div>
 
   <div class="rule-field">
-    {#if !inline}<div class="field-heading">
-        <span class="step-number">2</span>
-        <div>
-          <span class="field-label"
-            >{t(
-              leftLeads
-                ? "fuse_picker_relates_left_leads"
-                : "fuse_picker_relates_right_leads"
-            )}</span
-          >
-          <span class="field-help" class:inline-help={inline}>
-            {t(
-              leftLeads
-                ? "fuse_picker_preview_new_left_leads"
-                : "fuse_picker_preview_new_right_leads"
-            )}
-          </span>
-        </div>
-      </div>{/if}
-
-    {#if inline}
-      <div class="axis timing-axis">
-        <span class="axis-label" id="fuse-timing-label"
-          >{t("fuse_picker_timing")}</span
-        >
-        <SegmentedControl
-          options={timingOptions}
-          value={axes.timing}
-          onchange={chooseTiming}
-          color="accent"
-          size="md"
-          semantics="radiogroup"
-          ariaLabel={t(
+    <div class="field-heading">
+      <span class="step-number">2</span>
+      <div>
+        <span class="field-label"
+          >{t(
             leftLeads
-              ? "fuse_picker_timing_aria_left_leads"
-              : "fuse_picker_timing_aria_right_leads"
-          )}
+              ? "fuse_picker_relates_left_leads"
+              : "fuse_picker_relates_right_leads"
+          )}</span
         >
-          {#snippet optionContent(timing: FuseTiming)}
-            {#if timing === "together"}{t("fuse_picker_timing_together")}
-            {:else if timing === "split"}{t("fuse_picker_timing_split")}
-            {:else}<span class="quarter-choice"
-                ><span>{t("fuse_picker_timing_quarter")}</span><span aria-hidden="true"
-                  >{timing === "quarter-cw" ? "↻" : "↺"}</span
-                ></span
-              >{/if}
-          {/snippet}
-        </SegmentedControl>
-      </div>
-      <div class="axis direction-axis">
-        <span class="axis-label" id="fuse-direction-label"
-          >{t("fuse_picker_direction")}</span
-        >
-        <SegmentedControl
-          options={directionOptions}
-          value={axes.direction}
-          onchange={chooseDirection}
-          color="accent"
-          size="md"
-          semantics="radiogroup"
-          ariaLabel={t(
+        <span class="field-help">
+          {t(
             leftLeads
-              ? "fuse_picker_direction_aria_left_leads"
-              : "fuse_picker_direction_aria_right_leads"
+              ? "fuse_picker_preview_new_left_leads"
+              : "fuse_picker_preview_new_right_leads"
           )}
-        >
-          {#snippet optionContent(direction: FuseDirection)}
-            {direction === "same"
-              ? t("fuse_picker_direction_same")
-              : t("fuse_picker_direction_opposite")}
-          {/snippet}
-        </SegmentedControl>
+        </span>
       </div>
-    {:else}
-      <div class="axis mode-axis">
-        <span class="axis-label" id="fuse-mode-label"
-          >{t("fuse_picker_timing_and_direction")}</span
-        >
-        <FuseTnDModePicker
-          selected={selection.mode}
-          {disabled}
-          size={phoneForm ? "sm" : "md"}
-          onpick={chooseMode}
-        />
-      </div>
-    {/if}
+    </div>
 
-    {#if showOffset && !inline}
+    <div class="axis mode-axis">
+      <span class="axis-label" id="fuse-mode-label"
+        >{t("fuse_picker_timing_and_direction")}</span
+      >
+      <FuseTnDModePicker
+        selected={selection.mode}
+        {disabled}
+        size={phoneForm ? "sm" : "md"}
+        onpick={chooseMode}
+      />
+    </div>
+
+    {#if showOffset}
       <div class="axis offset-axis" transition:growFade={{ axis: "y" }}>
         <span class="axis-label" id="fuse-offset-label"
           >{t(
@@ -664,113 +556,22 @@
     min-width: 0;
   }
 
+  /* Left and Right are the performer's hands, not reading order: Left stays
+     on the left in a right-to-left language too, as on the body and in the
+     pictograph. Each button's own word keeps the page's direction. */
   .driver-control {
     width: 100%;
+    direction: ltr;
+  }
+
+  :global(:root[dir="rtl"]) .driver-control :global(button) {
+    direction: rtl;
   }
 
   .field-control :global(.segmented-control) {
     width: 100%;
   }
 
-  /* The Linked controls are one row, the height of the Separate/Linked
-     switch above them. Each label sits beside its control instead of over it,
-     and nothing is stretched: this band used to be 115px of a 900px window,
-     three times the header's own controls, and the path grids below paid for
-     it. */
-  .transform-picker.inline {
-    flex: none;
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 18px;
-  }
-  .inline .field,
-  .inline .rule-field {
-    flex: none;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    padding: 0;
-  }
-  .inline .rule-field {
-    display: contents;
-    container-type: normal;
-  }
-  /* Each group grows to fill its row, weighted by how many choices it holds,
-     so a band that wraps to two rows fills both instead of leaving the
-     remainder on the right, and every button in a row is the same width. */
-  .inline .field,
-  .inline .timing-axis,
-  .inline .direction-axis,
-  .inline .operations-axis {
-    display: flex;
-    flex: 2 1 auto;
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
-  .inline .timing-axis {
-    flex-grow: 4;
-  }
-  .inline .field-heading,
-  .inline .axis-label {
-    flex: none;
-  }
-  .inline .field-control,
-  .inline .timing-axis :global(.segmented-control),
-  .inline .direction-axis :global(.segmented-control),
-  .inline .operation-list {
-    flex: 1 1 auto;
-  }
-  .inline .axis-label {
-    color: var(--theme-text, #fff);
-    font-size: var(--font-size-min, 14px);
-    letter-spacing: normal;
-    text-transform: none;
-  }
-  .inline .driver-control {
-    width: auto;
-  }
-  .inline .operation-list {
-    display: flex;
-    gap: 6px;
-  }
-  .inline .operation-toggle {
-    display: flex;
-    flex: 1 1 0;
-    justify-content: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 12px;
-    white-space: nowrap;
-  }
-  .inline .op-glyph,
-  .inline .op-detail,
-  .inline .inline-help {
-    display: none;
-  }
-  .inline .op-switch {
-    width: 28px;
-  }
-  .inline .operation-toggle.active .op-switch::after {
-    transform: translateX(8px);
-  }
-  .inline .operation-note {
-    flex-basis: 100%;
-    margin: 0;
-  }
-  .quarter-choice {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-  }
-  .quarter-choice > span:last-child {
-    font-size: 1.4rem;
-    line-height: 1;
-  }
   .offset-option {
     display: flex;
     align-items: center;
@@ -789,37 +590,6 @@
   .offset-axis :global(.segment) {
     min-height: 48px;
   }
-  /* Narrower bands wrap group by group, the four-way timing control first
-     since it is the widest; each label stays beside its control. */
-  @container (max-width: 40rem) {
-    .inline .timing-axis,
-    .inline .operations-axis {
-      flex-basis: 100%;
-    }
-  }
-  @container (max-width: 28rem) {
-    .inline .field,
-    .inline .direction-axis {
-      flex-basis: 100%;
-    }
-    /* Four nowrap timing choices run past a phone's edge beside their label,
-       so the label takes a line of its own and the control the full width. */
-    .inline .timing-axis {
-      flex-wrap: wrap;
-    }
-    .inline .timing-axis .axis-label {
-      flex-basis: 100%;
-      min-width: 0;
-    }
-    .inline .timing-axis :global(.segmented-control) {
-      flex: 1 1 100%;
-    }
-    .inline .axis-label,
-    .inline .field-heading {
-      min-width: 5.5rem;
-    }
-  }
-
   /* Same trade as the composer's short-viewport tiers: the step cards keep their
      numbers and their frames and give up padding first, then the helper line.
      The drawer is portalled out of the `fuse` container, so these are media
@@ -833,9 +603,11 @@
   }
 
   /* Short panes drop the operation descriptions with the step help and put
-     the two switches back on one row. The description stays the switch's
-     accessible description and its tooltip. Rewind's all-clear goes too; the
-     warning when it breaks timing and direction stays. */
+     the two switches on one row where both names fit on it, as the phone form
+     does; else one to a row. Two fixed halves ran Russian "Инвертировать"
+     under its own switch in a laptop's rule column. The description stays the
+     switch's accessible description and its tooltip. Rewind's all-clear goes
+     too; the warning when it breaks timing and direction stays. */
   @media (max-height: 950px) {
     .field-help,
     .op-detail,
@@ -844,7 +616,16 @@
     }
 
     .operation-list {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      display: flex;
+      flex-wrap: wrap;
+    }
+
+    /* Each switch starts at its whole name's width, so a row takes both only
+       when both fit, and never runs wider than the column. */
+    .operation-toggle {
+      flex: 1 1 auto;
+      width: max-content;
+      max-width: 100%;
     }
   }
 
@@ -959,7 +740,7 @@
      scroll. The rule card's own heading goes: the tiles' label and the lead's
      question already say what they are for. */
   @media (max-height: 480px) and (min-width: 600px) {
-    .transform-picker:not(.inline) {
+    .transform-picker {
       display: grid;
       flex: none;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
@@ -972,42 +753,68 @@
       gap: 0 10px;
     }
 
-    .transform-picker:not(.inline) .rule-field {
+    /* Quarter adds the turn row. Under the lead and the options it ran past
+       the sheet's floor (German at 915 x 412 scrolled 115px and cut the row in
+       half), so while it shows it takes a third column of its own and the
+       sheet keeps the height it had. */
+    .transform-picker:has(.offset-axis) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 0.9fr);
+      grid-template-rows: auto auto 1fr;
+      grid-template-areas:
+        "lead tiles offset"
+        "options tiles offset"
+        "options note offset";
+    }
+
+    .transform-picker:has(.offset-axis) .operation-note {
+      grid-area: note;
+      margin: 0 2px;
+    }
+
+    /* The column is narrow, so its two turns stand one above the other and
+       each keeps its words on the button. */
+    .transform-picker:has(.offset-axis)
+      .offset-axis
+      :global(.ui-segments) {
+      flex-direction: column;
+    }
+
+    .transform-picker .rule-field {
       display: contents;
     }
 
-    .transform-picker:not(.inline) .rule-field > .field-heading {
+    .transform-picker .rule-field > .field-heading {
       display: none;
     }
 
-    .transform-picker:not(.inline) > .field {
+    .transform-picker > .field {
       grid-area: lead;
       margin-bottom: 8px;
     }
 
-    .transform-picker:not(.inline) .mode-axis,
-    .transform-picker:not(.inline) .offset-axis,
-    .transform-picker:not(.inline) .operations-axis {
+    .transform-picker .mode-axis,
+    .transform-picker .offset-axis,
+    .transform-picker .operations-axis {
       padding: 8px 10px;
       border: 1px solid var(--theme-stroke, rgba(255, 255, 255, 0.12));
       border-radius: var(--settings-radius-md, 14px);
       background: var(--theme-card-bg, rgba(255, 255, 255, 0.045));
     }
 
-    .transform-picker:not(.inline) .mode-axis {
+    .transform-picker .mode-axis {
       grid-area: tiles;
       grid-template-rows: auto auto;
       align-self: start;
       margin-bottom: 8px;
     }
 
-    .transform-picker:not(.inline) .offset-axis {
+    .transform-picker .offset-axis {
       grid-area: offset;
       align-self: start;
       margin-bottom: 8px;
     }
 
-    .transform-picker:not(.inline) .operations-axis {
+    .transform-picker .operations-axis {
       grid-area: options;
       align-self: start;
       margin-bottom: 8px;
@@ -1016,21 +823,21 @@
     /* The left column is too narrow for two switches side by side: in Russian
        "Инвертировать" ran under its own switch at 915 x 412. One to a row
        keeps every name whole; the column has the height for it. */
-    .transform-picker:not(.inline) .operation-list {
+    .transform-picker .operation-list {
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .transform-picker:not(.inline) .operation-note {
+    .transform-picker .operation-note {
       grid-column: 1 / -1;
       margin: 6px 2px 0;
     }
   }
 
   @media (max-height: 400px) and (min-width: 600px) {
-    .transform-picker:not(.inline) > .field,
-    .transform-picker:not(.inline) .mode-axis,
-    .transform-picker:not(.inline) .offset-axis,
-    .transform-picker:not(.inline) .operations-axis {
+    .transform-picker > .field,
+    .transform-picker .mode-axis,
+    .transform-picker .offset-axis,
+    .transform-picker .operations-axis {
       margin-bottom: 6px;
     }
   }

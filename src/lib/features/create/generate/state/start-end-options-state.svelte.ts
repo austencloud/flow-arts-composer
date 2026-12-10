@@ -459,9 +459,3 @@ export function createStartEndOptionsState(
 export type StartEndOptionsState = ReturnType<
   typeof createStartEndOptionsState
 >;
-
-/** @deprecated Use createStartEndOptionsState instead */
-export const createCustomizeOptionsState = createStartEndOptionsState;
-
-/** @deprecated Use StartEndOptionsState instead */
-export type CustomizeOptionsState = StartEndOptionsState;

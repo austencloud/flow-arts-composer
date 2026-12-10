@@ -9,6 +9,7 @@
   4. Result count (right-aligned, tabular-nums)
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { formatNumber } from "#lib/shared/i18n/i18n-formatters.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { localizeFilterChip, showsMandalaStill } from "./localize-filter-chip";
@@ -251,7 +252,7 @@
       onclick={onBack}
       aria-label={effectiveBackLabel}
     >
-      <i class="fas fa-arrow-left" aria-hidden="true"></i>
+      <i class={actionIconClass("back")} aria-hidden="true"></i>
       <span class="back-pill-label">{effectiveBackLabel}</span>
     </button>
   {/if}

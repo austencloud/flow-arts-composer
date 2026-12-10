@@ -10,12 +10,8 @@ import { BrowseSortMethod } from "#lib/shared/browse/domain/enums/browse-enums.j
 import { sortSequencesByKineticAlphabet } from "#lib/shared/browse/utils/kinetic-alphabet-sort.js";
 import { calculateDifficultyLevel } from "#lib/shared/browse/services/sequence-difficulty-calculator.js";
 import { resolveBrowseDate } from "#lib/shared/browse/services/browse-date.js";
-import { stripWordNotation } from "#lib/shared/foundation/utils/word-notation.js";
 import { sortByTodaysMix } from "#lib/shared/browse/services/browse-todays-mix.js";
-import {
-  mandalaSectionOf,
-  resolveMandalaSignature,
-} from "#lib/shared/browse/services/sequence-density.js";
+import { resolveMandalaSignature } from "#lib/shared/browse/services/sequence-density.js";
 
 /** Numeric difficulty (1–3). Prefers stored `level`, else computes from steps. */
 export function resolveDifficultyLevel(sequence: SequenceData): number {
@@ -60,25 +56,6 @@ export function sortSequences(
     default:
       return sorted;
   }
-}
-
-export function groupSequencesIntoSections(
-  sequences: SequenceData[],
-  sortMethod: BrowseSortMethod
-): Record<string, SequenceData[]> {
-  const sections: Record<string, SequenceData[]> = {};
-
-  for (const sequence of sequences) {
-    const sectionKey = getSectionKey(sequence, sortMethod);
-
-    if (!sections[sectionKey]) {
-      sections[sectionKey] = [];
-    }
-
-    sections[sectionKey].push(sequence);
-  }
-
-  return sections;
 }
 
 // Sorting Methods
@@ -133,63 +110,4 @@ function sortByPopularity(sequences: SequenceData[]): SequenceData[] {
   return sequences.sort(
     (a, b) => Number(b.isFavorite) - Number(a.isFavorite)
   );
-}
-
-// Section Key Generation
-
-function getSectionKey(
-  sequence: SequenceData,
-  sortMethod: BrowseSortMethod
-): string {
-  switch (sortMethod) {
-    case BrowseSortMethod.ALPHABETICAL:
-      return getAlphabeticalSection(sequence);
-    case BrowseSortMethod.DIFFICULTY_LEVEL:
-      return String(resolveDifficultyLevel(sequence));
-    case BrowseSortMethod.AUTHOR:
-      return sequence.author ?? "Unknown";
-    case BrowseSortMethod.SEQUENCE_LENGTH:
-      return getLengthSection(sequence);
-    case BrowseSortMethod.DENSITY:
-      return mandalaSectionOf(resolveMandalaSignature(sequence).spaces).label;
-    default:
-      return "All";
-  }
-}
-
-function getAlphabeticalSection(sequence: SequenceData): string {
-  // Skew braces mark a span, not a letter: section by the letters inside.
-  const word = stripWordNotation(sequence.word ?? "");
-  if (word.length === 0) return "#";
-
-  const firstChar = word[0]!;
-
-  // Type 6 letters: α, β, γ, ζ, η, τ, ⊕
-  const TYPE6_LETTERS = ["α", "β", "γ", "ζ", "η", "τ", "⊕"];
-
-  let char: string;
-  if (TYPE6_LETTERS.includes(firstChar)) {
-    // Type 6 letter - keep as-is
-    char = firstChar;
-  } else {
-    // Type 1-5, uppercase it
-    char = firstChar.toUpperCase();
-  }
-
-  // Check for dash variant (e.g., "Θ-" should return "Θ-" not just "Θ")
-  const secondChar = word[1];
-  if (secondChar === "-") {
-    return `${char}-`;
-  }
-
-  return char;
-}
-
-function getLengthSection(sequence: SequenceData): string {
-  const length = resolveStepCount(sequence);
-
-  if (length <= 4) return "3-4 steps";
-  if (length <= 6) return "5-6 steps";
-  if (length <= 8) return "7-8 steps";
-  return "9+ steps";
 }

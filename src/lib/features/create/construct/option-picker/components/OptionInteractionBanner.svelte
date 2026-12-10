@@ -50,8 +50,10 @@
     display: grid;
     justify-items: center;
     gap: 0.1rem;
+    min-width: 0;
     line-height: 1.15;
-    white-space: nowrap;
+    text-align: center;
+    text-wrap: balance;
   }
 
   .banner-copy strong {
@@ -102,19 +104,11 @@
     outline-offset: 2px;
   }
 
+  /* The two hints stack at every width, as on phones. On one line with a dot
+     between them, German, Spanish, French, Italian, Portuguese and Russian
+     ran under the close button and out of the pill onto Clear. Stacked, each
+     language fits the same pill, wrapping inside it when a line is long. */
   @container button-panel (min-width: 480px) {
-    .banner-copy {
-      display: flex;
-      align-items: baseline;
-      gap: 0.55rem;
-    }
-
-    .banner-copy strong::after {
-      margin-left: 0.55rem;
-      color: color-mix(in srgb, var(--theme-text) 38%, transparent);
-      content: "·";
-    }
-
     .banner-copy > span {
       font-size: var(--font-size-min, 0.875rem);
     }

@@ -227,6 +227,13 @@
      */
     transitionKey?: string | null;
     /**
+     * A new sequence redraws the card on one wave from the top-left cell
+     * (card-redraw-wave.ts). False draws each cell's new drawing at once:
+     * Post Studio photographs its card once per beat, and a photograph taken
+     * mid-wave keeps a cell blank or on its old drawing for the whole beat.
+     */
+    redrawWave?: boolean;
+    /**
      * A tapped step enlarges over the card instead of seeking. For a card with
      * no animation beside it; ignored while onStepClick is set.
      */
@@ -290,6 +297,7 @@
     layoutAvailableWidth,
     layoutAvailableHeight,
     transitionKey = null,
+    redrawWave = true,
     cellOverlay,
     zoomSteps = false,
     onZoomAction,
@@ -1009,6 +1017,7 @@
       sequence: cardSequence,
       livePictographs,
       transitionKey: exportPresentation ? null : transitionKey,
+      redrawWave,
       renderOptions: buildRenderOptionsFn(),
       leftPropType,
       rightPropType,

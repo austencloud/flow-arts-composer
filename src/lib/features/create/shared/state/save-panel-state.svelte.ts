@@ -15,7 +15,10 @@ import type { ContentModerationResult } from "#lib/features/moderation/domain/mo
 import type { ShameCategory } from "#lib/features/hall-of-shame/domain/models/hall-of-shame-models.js";
 import type { HallOfShameSubmitter } from "#lib/features/hall-of-shame/services/hall-of-shame-submitter.js";
 import type { LibrarySaveService } from "#lib/features/library/services/library-save-service.js";
-import type { SaveProgress } from "#lib/shared/library/domain/library-contract-types.js";
+import type {
+  SaveProgress,
+  SaveToLibraryOptions,
+} from "#lib/shared/library/domain/library-contract-types.js";
 import { LibraryError } from "#lib/shared/library/domain/library-error.js";
 import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
 import type { CreateModuleContext } from "../context/create-module-context";
@@ -59,6 +62,8 @@ export interface SavePanelDeps {
    * workspace's sequence and its drafts are left alone.
    */
   getSequence?: () => SequenceData | null;
+  /** Where the save started, for the save funnel. Create's panel by default. */
+  analyticsSource?: SaveToLibraryOptions["analyticsSource"];
 }
 
 export interface SavePanelProps {
@@ -78,6 +83,7 @@ export function createSavePanelState(deps: SavePanelDeps) {
     hallOfShameSubmitter,
     getDefaultCardPresentation,
     getSequence,
+    analyticsSource = "create_save_panel",
   } = deps;
   const { CreateModuleState } = ctx;
   const logger = createComponentLogger("SaveToLibraryPanel");
@@ -446,7 +452,7 @@ export function createSavePanelState(deps: SavePanelDeps) {
           visibility: publishToCommunity && !isFlagged ? "public" : "private",
           tags: [],
           notes: notes.trim(),
-          analyticsSource: "create_save_panel",
+          analyticsSource,
         },
         (progress: SaveProgress) => {
           saveStep = progress.step;

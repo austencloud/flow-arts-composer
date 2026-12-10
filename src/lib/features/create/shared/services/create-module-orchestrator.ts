@@ -9,32 +9,9 @@
  */
 
 import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
-// import type { StartPlacementManager } from "../../tool-panel/construct/start-placement-picker/services/contracts";
-// IStartPlacementSelectionService removed - using unified service
 import { constructTabEventService } from "./create-module-event-handler";
 
 export class CreateModuleOrchestrator {
-  private currentTab: string = "construct"; // Default tab
-  private tabStates: Map<string, unknown> = new Map();
-
-  constructor() {} // Start placement selection now handled by unified service // private readonly StartPlacementManager: StartPlacementManager // @inject(TYPES.StartPlacementManager)
-
-  /**
-   * Orchestrates the complete start placement selection workflow
-   */
-  selectStartPlacement(_placement: PictographData): void {
-    try {
-      // Business logic: Convert PictographData to StepData for the service
-      // await this.StartPlacementManager.setStartPlacement(stepData);
-    } catch (error) {
-      console.error(
-        "❌ CreateModuleOrchestrator: Error selecting start placement:",
-        error
-      );
-      throw error; // Re-throw to let caller handle UI error states
-    }
-  }
-
   /**
    * Orchestrates the complete option selection workflow
    */
@@ -68,45 +45,4 @@ export class CreateModuleOrchestrator {
       throw error; // Re-throw to let caller handle UI error states
     }
   }
-
-  /**
-   * Get the current active tab
-   */
-  getCurrentTab(): string {
-    return this.currentTab;
-  }
-
-  /**
-   * Switch to a different tab
-   */
-  switchToTab(tabId: string): void {
-    try {
-      this.currentTab = tabId;
-    } catch (error) {
-      console.error(
-        `❌ CreateModuleOrchestrator: Error switching to tab ${tabId}:`,
-        error
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Get the state for a specific tab
-   */
-  getTabState(tabId: string): unknown {
-    return this.tabStates.get(tabId) || null;
-  }
-
-  /**
-   * Update the state for a specific tab
-   */
-  updateTabState(tabId: string, state: unknown): void {
-    this.tabStates.set(tabId, state);
-  }
 }
-
-// ============================================================================
-// DIRECT SINGLETON EXPORT
-// ============================================================================
-export const createModuleOrchestrator = new CreateModuleOrchestrator();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   /**
    * FeedbackMessageCard
@@ -134,7 +135,7 @@
           </span>
         {:else}
           <span class="tap-hint">
-            <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+            <i class={actionIconClass("external")} aria-hidden="true"></i>
             {t("inbox_ui_tap_to_view")}
           </span>
         {/if}

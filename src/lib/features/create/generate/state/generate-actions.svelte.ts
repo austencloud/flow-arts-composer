@@ -74,6 +74,10 @@ import {
 import { applyPattern as dpApplyPattern } from "#lib/features/create/shared/services/duration-pattern-manager.js";
 import { getVariationExplorationOrchestrator } from "#lib/features/create/spell/get-variation-exploration-orchestrator.js";
 import { getPropUnlockManager } from "#lib/shared/gamification/get-prop-unlock-manager.js";
+import {
+  stepReroller,
+  type RerollOutcome,
+} from "#lib/features/create/generate/shared/services/step-reroller.js";
 
 export interface GenerationAnimationTarget {
   clear(): void;
@@ -190,6 +194,10 @@ export function createGenerationActionsState(
   let isGenerating = $state(false);
   let lastGeneratedSequence = $state<SequenceData | null>(null);
   let lastGeneratedConfig = $state<UIGenerationConfig | null>(null);
+  // The exact options that made lastGeneratedSequence, for Reroll. A spelled
+  // word has none: rerolling a step would change the word.
+  let lastGeneratedOptions = $state.raw<GenerationOptions | null>(null);
+  let isRerolling = $state(false);
   let generationError = $state<string | null>(null);
   let orchestrationService: GenerationOrchestrator | null = null;
 
@@ -294,6 +302,7 @@ export function createGenerationActionsState(
       });
 
       lastGeneratedSequence = generatedSequence;
+      lastGeneratedOptions = options;
       const currentConfig = getConfig?.();
       lastGeneratedConfig = currentConfig ? { ...currentConfig } : null;
       await updateWorkbenchWithSequence(generatedSequence);
@@ -630,6 +639,7 @@ export function createGenerationActionsState(
       });
 
       lastGeneratedSequence = loopedSequence;
+      lastGeneratedOptions = null;
       const currentConfig = getConfig?.();
       lastGeneratedConfig = currentConfig ? { ...currentConfig } : null;
       await updateWorkbenchWithSequence(loopedSequence);
@@ -877,6 +887,57 @@ export function createGenerationActionsState(
     }
   }
 
+  /**
+   * Whether this sequence is the one Generate made (possibly rerolled or
+   * edited since), so one of its steps can be rerolled under the options
+   * that made it.
+   */
+  function canRerollStep(sequence: SequenceData | null | undefined): boolean {
+    return (
+      !!sequence &&
+      !!lastGeneratedOptions &&
+      lastGeneratedSequence?.id === sequence.id &&
+      sequence.steps.length > 0
+    );
+  }
+
+  /**
+   * Give one step a new move that fits between its neighbours and keep the
+   * rest. In a LOOP the step changes in every repeat. One undo step.
+   */
+  async function rerollStep(stepNumber: number): Promise<RerollOutcome["kind"] | null> {
+    const sequenceState = getSequenceState?.();
+    const sequence = sequenceState?.currentSequence;
+    const options = lastGeneratedOptions;
+    if (!sequenceState || !sequence || !options || isRerolling) return null;
+    if (!canRerollStep(sequence)) return null;
+
+    isRerolling = true;
+    try {
+      const outcome = await stepReroller.rerollStep(sequence, stepNumber, options);
+      if (outcome.kind === "no-other-step") {
+        toast.info(t("generator_reroll_step_none"), 4000);
+        return outcome.kind;
+      }
+      if (outcome.kind === "unsupported") {
+        toast.info(t("generator_reroll_step_unsupported"), 4000);
+        return outcome.kind;
+      }
+      pushUndoSnapshot?.(UndoOp.UPDATE_BEAT, {
+        description: `Reroll step ${stepNumber}`,
+      });
+      lastGeneratedSequence = outcome.sequence;
+      sequenceState.setCurrentSequence(outcome.sequence);
+      return outcome.kind;
+    } catch (error) {
+      console.error("Step reroll failed:", error);
+      toast.info(t("generator_reroll_step_unsupported"), 4000);
+      return null;
+    } finally {
+      isRerolling = false;
+    }
+  }
+
   function clearError() {
     generationError = null;
   }
@@ -905,8 +966,13 @@ export function createGenerationActionsState(
     get generationError() {
       return generationError;
     },
+    get isRerolling() {
+      return isRerolling;
+    },
     onGenerateClicked,
     onSpellGenerate,
+    canRerollStep,
+    rerollStep,
     clearError,
     getGenerationSummary,
   };

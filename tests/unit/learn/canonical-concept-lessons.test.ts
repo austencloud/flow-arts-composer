@@ -157,7 +157,11 @@ describe("canonical concept lesson composition", () => {
     expect(motions).toContain("migrateHandMotionsSavedStep");
     expect(motions).toContain('"mapMoves"');
     expect(motions).toContain('"pairsFound"');
-    expect(motions).toContain("actionDisabled={!stageDone}");
+    // Next opens only once a stage is done; on the two-hands stage it stays
+    // reachable while locked (aria-disabled), counting what is found
+    // (2026-12-05).
+    expect(motions).toContain("actionDisabled={!stageDone && !pairsLocked}");
+    expect(motions).toContain("actionLocked={pairsLocked}");
     // Continue leads on only while Timing and Direction is published.
     expect(motions).toContain(
       'isConceptExperienceAvailable("timing-and-direction")'

@@ -21,6 +21,7 @@
   import { createComponentLogger } from "#lib/shared/utils/debug-logger.js";
   import { navigationState } from "#lib/shared/navigation/state/navigation-state.svelte.js";
   import StepEditorPanel from "../sequence-actions/StepEditorPanel.svelte";
+  import { stepRerollBridge } from "../../state/step-reroll-bridge.svelte.js";
   import { sequenceGridJoin } from "#lib/shared/grid-join/sequence-grid-join.js";
   import BatchStepEditor from "../sequence-actions/BatchStepEditor.svelte";
   import MandalaViewerPanel from "../sequence-actions/MandalaViewerPanel.svelte";
@@ -93,6 +94,15 @@
 
   // Get current sequence with explicit reactive tracking
   const sequence = $derived.by(() => activeSequenceState.currentSequence);
+
+  // Generate offers Reroll on a step of a sequence it made (step-reroll-bridge).
+  const rerollHost = $derived(stepRerollBridge.host);
+  const canRerollSelected = $derived(
+    rerollHost !== null &&
+      selectedStepNumber !== null &&
+      selectedStepNumber > 0 &&
+      rerollHost.canReroll(sequence)
+  );
   // False once a close starts: the view stays mounted while it fades out.
   const isOpen = $derived(
     isStepEditorViewShown({
@@ -363,6 +373,14 @@
     );
   }
 
+  function handleStepReroll() {
+    if (!rerollHost || selectedStepNumber === null || selectedStepNumber < 1) {
+      return;
+    }
+    hapticService?.trigger("selection");
+    void rerollHost.reroll(selectedStepNumber);
+  }
+
   function handleStepDelete() {
     if (selectedStepNumber === null || !StepOperator) {
       return;
@@ -546,6 +564,8 @@
                   onOrientationChange={handleOrientationChange}
                   onStepSelect={handleStepSelect}
                   onDelete={handleStepDelete}
+                  onReroll={canRerollSelected ? handleStepReroll : undefined}
+                  rerollBusy={rerollHost?.busy ?? false}
                   onStepDataUpdate={handleStepBeatDataUpdate}
                   onPushUndoSnapshot={handlePushUndoSnapshot}
                   onDurationChange={handleDurationChange}

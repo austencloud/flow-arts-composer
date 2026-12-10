@@ -6,16 +6,26 @@ switch. Embedded hosts (tutorial, /composer demo) keep the three presets.
 Build: BuildStartPlacement.
 -->
 <script lang="ts">
-  import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { getLocale, t } from "#lib/shared/i18n/i18n.svelte.js";
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
   import { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
   import { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
   import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
   import type { GridJoin } from "@tka/tka-types";
   import type { HapticFeedback } from "#lib/shared/application/services/haptic-feedback.js";
-  import { onDestroy, onMount } from "svelte";
-  import { Crossfade } from "#lib/shared/transitions/motion.js";
+  import { onDestroy, onMount, tick } from "svelte";
+  import {
+    Crossfade,
+    growFade,
+    motionDuration,
+  } from "#lib/shared/transitions/motion.js";
+  import { MediaQuery } from "svelte/reactivity";
+  import FontAwesomeIcon from "#lib/shared/foundation/ui/FontAwesomeIcon.svelte";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
+  import {
+    createLayoutMotion,
+    LAYOUT_MOTION_DURATION_MS,
+  } from "#lib/shared/transitions/layout-flip.js";
   import {
     createSimplifiedStartPlacementState,
     type SimplifiedStartPlacementState,
@@ -80,6 +90,20 @@ Build: BuildStartPlacement.
     { value: GridMode.BOX, label: t("generator_grid_box") },
   ]);
 
+  // On a phone held upright the hands' turns and Diamond | Box fold into one
+  // row under the starts, as Generate folds its settings: picking a start
+  // does not need them. On a short phone the starts get their room (108 to
+  // 138 at 360x591, 146 to 168 at 375x667); on a taller one the starts are
+  // as wide as the screen allows already, and the screen is simply calmer.
+  // The row names what they are set to; a tap opens them in place.
+  // Sideways phones, tablets and computers keep the rows as they were.
+  const phoneUpright = new MediaQuery(
+    "(max-width: 599px) and (orientation: portrait)"
+  );
+  const foldFooter = $derived(phoneUpright.current);
+  let footerOpen = $state(false);
+  const footerRowsId = "start-placement-footer-rows";
+
   // Props - receive navigation callbacks
   const {
     startPlacementState,
@@ -130,6 +154,37 @@ Build: BuildStartPlacement.
     morphIntoWorkspace?: boolean;
   }>();
 
+  // The Presets/Build switch sits beside the title when there is one, and
+  // centred on its own row when the host hides it (the LOOP tab, or the
+  // Construct guide). When that changes in place, the switch glides between
+  // the two: capture before Svelte updates the DOM, play after.
+  let headerElement: HTMLElement | undefined = $state();
+  let lastSuppressHeading: boolean | null = null;
+  let headerMotionToken = 0;
+  const headerMotion = createLayoutMotion({
+    getRoot: () => headerElement,
+    groups: [
+      {
+        selector: "[data-start-path-selector]",
+        datasetKey: "startPathSelector",
+      },
+    ],
+    getDuration: () => motionDuration(LAYOUT_MOTION_DURATION_MS),
+    resize: "layout",
+  });
+  $effect(() => () => headerMotion.cancel());
+  $effect.pre(() => {
+    const now = suppressHeading;
+    const before = lastSuppressHeading;
+    lastSuppressHeading = now;
+    if (before === null || before === now) return;
+    const captured = headerMotion.capture();
+    const token = ++headerMotionToken;
+    void tick().then(() => {
+      if (captured && token === headerMotionToken) headerMotion.play();
+    });
+  });
+
   // Create simplified state - use $derived to handle prop changes
   const pickerState = $derived(
     startPlacementState ?? createSimplifiedStartPlacementState()
@@ -147,6 +202,45 @@ Build: BuildStartPlacement.
   // The first family grid waits for the workspace to settle, as the presets
   // always have; a later switch happens inside a settled picker.
   let familySwitched = $state(false);
+
+  // The switch puts each drawing beside its word once the picker is 540
+  // wide. On a phone held sideways the switch has only the picker's left
+  // column (about 330), and German "Nebeneinander" ran into the next choice
+  // and past the switch's edge. Each choice is measured beside its drawing
+  // against its own button; where one does not fit, all three keep the
+  // drawing above the word, as in a narrow picker. The class is lifted for
+  // the reading, so the answer does not depend on what showed before.
+  let familySwitchEl = $state<HTMLElement>();
+  let familyStacked = $state(false);
+  $effect(() => {
+    const host = familySwitchEl;
+    if (!host || typeof ResizeObserver === "undefined") return;
+    void getLocale();
+    const measure = () => {
+      const had = host.classList.contains("stacked");
+      host.classList.remove("stacked");
+      const fits = [
+        ...host.querySelectorAll<HTMLElement>(".family-segment"),
+      ].every((segment) => {
+        const button = segment.closest("button");
+        const drawing = segment.firstElementChild as HTMLElement | null;
+        const text = segment.lastElementChild as HTMLElement | null;
+        if (!button || !drawing || !text) return true;
+        // The row may use the button's side padding down to the 2px the
+        // stacked choices keep (English at 740 wide sits 5px inside).
+        const room = button.clientWidth - 4;
+        const gap = parseFloat(getComputedStyle(segment).columnGap) || 0;
+        return drawing.offsetWidth + gap + text.offsetWidth <= room + 0.5;
+      });
+      if (had) host.classList.add("stacked");
+      familyStacked = !fits;
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    measure();
+    document.fonts?.ready.then(measure);
+    return () => observer.disconnect();
+  });
 
   // Variations arrive in picker order (four alpha, four beta, eight gamma).
   // Grouping by placement name keeps that order inside each family.
@@ -409,6 +503,24 @@ Build: BuildStartPlacement.
     void handleGridModeChange(newMode);
   }
 
+  // The folded row's words: the same names the turn cyclers and the grid
+  // switch show, so the row reads as those controls closed up.
+  const leftSummary = $derived(
+    `${t("create_ui_left")} ${t(`create_ui_orientation_${pickerState.leftOrientation as Orientation}_label`)}`
+  );
+  const rightSummary = $derived(
+    `${t("create_ui_right")} ${t(`create_ui_orientation_${pickerState.rightOrientation as Orientation}_label`)}`
+  );
+  const gridSummary = $derived(
+    GRID_OPTIONS.find((option) => option.value === pickerState.currentGridMode)
+      ?.label ?? ""
+  );
+
+  function toggleFooter() {
+    hapticService?.trigger("selection");
+    footerOpen = !footerOpen;
+  }
+
   // Handle per-hand orientation changes from cyclers
   async function handleLeftOrientationChange(orientation: Orientation) {
     hapticService?.trigger("selection");
@@ -435,7 +547,11 @@ Build: BuildStartPlacement.
   onkeydowncapture={noteActivation}
 >
   {#if !embedded || lockedPath === undefined}
-    <div class="picker-header">
+    <div
+      bind:this={headerElement}
+      class="picker-header"
+      class:no-heading={embedded || suppressHeading}
+    >
       {#if !embedded}
         <div class="heading-region">
           <Crossfade
@@ -455,7 +571,7 @@ Build: BuildStartPlacement.
       {/if}
 
       {#if lockedPath === undefined}
-        <div class="path-selector">
+        <div class="path-selector" data-start-path-selector="path">
           <SegmentedControl
             options={START_PLACEMENT_PATHS}
             value={pickerPath}
@@ -494,7 +610,11 @@ Build: BuildStartPlacement.
             onApply={handlePlacementSelect}
           />
         {:else if showFamilies}
-          <div class="family-switch">
+          <div
+            class="family-switch"
+            class:stacked={familyStacked}
+            bind:this={familySwitchEl}
+          >
             <SegmentedControl
               options={FAMILY_OPTIONS}
               value={openFamily}
@@ -541,35 +661,74 @@ Build: BuildStartPlacement.
 
   <!-- Controls Footer - below grid (hidden when embedded, e.g. the create tutorial) -->
   {#if !embedded && activePath === "presets"}
-    <div class="controls-footer">
-      <div class="orientation-controls">
-        <OrientationCycler
-          orientation={pickerState.leftOrientation}
-          onOrientationChange={handleLeftOrientationChange}
-          color="blue"
-        />
-
-        <OrientationCycler
-          orientation={pickerState.rightOrientation}
-          onOrientationChange={handleRightOrientationChange}
-          color="red"
-        />
-      </div>
-
-      {#if lockedGridMode === undefined}
-        <div class="grid-switch">
-          <SegmentedControl
-            options={GRID_OPTIONS}
-            value={pickerState.currentGridMode}
-            onchange={handleGridSwitch}
-            color="accent"
-            ariaLabel={t("generator_grid")}
-          />
-        </div>
+    <div class="controls-footer" class:folded={foldFooter}>
+      {#if foldFooter}
+        <button
+          type="button"
+          class="footer-summary"
+          aria-expanded={footerOpen}
+          aria-controls={footerRowsId}
+          onclick={toggleFooter}
+        >
+          <FontAwesomeIcon icon="sliders" style="solid" />
+          <span class="footer-summary-text">
+            <span class="summary-left">{leftSummary}</span>
+            <span aria-hidden="true">·</span>
+            <span class="summary-right">{rightSummary}</span>
+            {#if lockedGridMode === undefined}
+              <span aria-hidden="true">·</span>
+              <span>{gridSummary}</span>
+            {/if}
+          </span>
+          <span class="footer-summary-chevron" class:open={footerOpen}>
+            <FontAwesomeIcon icon="chevron-up" style="solid" />
+          </span>
+        </button>
+        {#if footerOpen}
+          <div
+            class="footer-rows"
+            id={footerRowsId}
+            transition:growFade={{ duration: DURATION.normal }}
+          >
+            {@render footerRows()}
+          </div>
+        {/if}
+      {:else}
+        {@render footerRows()}
       {/if}
     </div>
   {/if}
 </div>
+
+{#snippet footerRows()}
+  <div class="orientation-controls">
+    <OrientationCycler
+      orientation={pickerState.leftOrientation}
+      onOrientationChange={handleLeftOrientationChange}
+      color="blue"
+      showSide
+    />
+
+    <OrientationCycler
+      orientation={pickerState.rightOrientation}
+      onOrientationChange={handleRightOrientationChange}
+      color="red"
+      showSide
+    />
+  </div>
+
+  {#if lockedGridMode === undefined}
+    <div class="grid-switch">
+      <SegmentedControl
+        options={GRID_OPTIONS}
+        value={pickerState.currentGridMode}
+        onchange={handleGridSwitch}
+        color="accent"
+        ariaLabel={t("generator_grid")}
+      />
+    </div>
+  {/if}
+{/snippet}
 
 {#snippet familySegment(family: StartFamily)}
   <span class="family-segment">
@@ -737,6 +896,18 @@ Build: BuildStartPlacement.
     }
   }
 
+  /* A word too long for its button beside the drawing (familyStacked): the
+     drawing stays above the word in all three, as in a narrow picker. */
+  .family-switch.stacked :global(.ui-segments button) {
+    padding-block: 4px;
+    padding-inline: 2px;
+  }
+
+  .family-switch.stacked .family-segment {
+    flex-direction: column;
+    gap: 2px;
+  }
+
   /* Wide: a roomy picker in a tall window. */
   @container (min-width: 860px) {
     @media (min-height: 760px) {
@@ -810,10 +981,19 @@ Build: BuildStartPlacement.
     width: 100%;
   }
 
-  /* 36px segments in the control's padding and border: 44px. */
+  /* On a phone (short side under 600px) the segments are the law's 36px,
+     so the start tiles keep their room. On a tablet or desktop the law asks
+     44px for each control, and the segment is the thing tapped, not the
+     frame around it, so Diamond and Box grow to 44px there. */
   .grid-switch :global(.ui-segments button) {
-    min-height: 36px;
+    min-height: var(--alt-touch-target, 36px);
     padding-block: 0;
+  }
+
+  @media (min-width: 600px) and (min-height: 600px) {
+    .grid-switch :global(.ui-segments button) {
+      min-height: var(--min-touch-target, 44px);
+    }
   }
 
   .grid-container {
@@ -860,6 +1040,106 @@ Build: BuildStartPlacement.
     align-items: stretch;
     gap: clamp(8px, 2vmin, 12px);
     width: 100%;
+  }
+
+  /* Hands stay physical in every language (Austen, 12-05): in Arabic the page
+     mirrors, but the row of the two hands' orientation controls keeps the left hand on the left and the right hand on
+     the right, as on the body and in the pictograph. The words inside still
+     read right to left. */
+  .orientation-controls:dir(rtl) {
+    direction: ltr;
+  }
+
+  .orientation-controls:dir(rtl) > :global(*) {
+    direction: rtl;
+  }
+
+  /* The folded row (foldFooter): the turns and the grid closed up. Same look
+     as Generate's folded settings row: an icon, the values, a chevron. */
+  .footer-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: var(--min-touch-target, 44px);
+    padding: 4px 14px;
+    border: 1px solid var(--theme-stroke-strong, rgba(255, 255, 255, 0.16));
+    border-radius: 12px;
+    background: var(--theme-card-bg, rgba(255, 255, 255, 0.06));
+    color: var(--theme-text, white);
+    font: inherit;
+    font-size: var(--font-size-sm, 14px);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard);
+  }
+
+  .footer-summary:hover {
+    background: var(--theme-card-hover-bg, rgba(255, 255, 255, 0.1));
+  }
+
+  .footer-summary:focus-visible {
+    outline: 2px solid var(--theme-text, white);
+    outline-offset: 2px;
+  }
+
+  .footer-summary > :global(:first-child),
+  .footer-summary-chevron {
+    flex: none;
+    color: var(--theme-text-dim, rgba(255, 255, 255, 0.7));
+  }
+
+  .footer-summary-chevron {
+    display: inline-flex;
+    transition: transform var(--duration-fast) var(--ease-standard);
+  }
+
+  .footer-summary-chevron.open {
+    transform: rotate(180deg);
+  }
+
+  .footer-summary-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 6px;
+    line-height: 1.3;
+    text-align: start;
+  }
+
+  /* Hands stay physical in every language, as in the rows it folds. */
+  .footer-summary-text:dir(rtl) {
+    direction: ltr;
+  }
+
+  .footer-summary-text:dir(rtl) > * {
+    direction: rtl;
+  }
+
+  .summary-left {
+    color: var(--prop-blue-text, #818cf8);
+  }
+
+  .summary-right {
+    color: var(--prop-red-text, #f87171);
+  }
+
+  .footer-rows {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(8px, 2vmin, 16px);
+    width: 100%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .footer-summary,
+    .footer-summary-chevron {
+      transition: none;
+    }
   }
 
   /* Make orientation cyclers stretch to fill their row equally */
@@ -918,6 +1198,12 @@ Build: BuildStartPlacement.
 
     .start-placement-picker :global(.workspace-hint) {
       font-size: clamp(1rem, 1.4vw, 1.4rem);
+    }
+
+    /* No title to sit beside: the switch takes the centre of its own row. */
+    .picker-header.no-heading {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 0;
     }
   }
 
@@ -1066,6 +1352,22 @@ Build: BuildStartPlacement.
       margin: 0;
       width: min(100%, 18rem);
       justify-self: end;
+    }
+
+    /* With the title hidden (the LOOP tab names the step itself, and the
+       Construct guide brings its own instruction) the switch would hang alone
+       at the right edge. It moves under where the title was, centred, and
+       the empty title row closes up. */
+    .picker-header.no-heading {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "hint"
+        "sel";
+      row-gap: 0;
+    }
+
+    .start-placement-picker .no-heading .path-selector {
+      justify-self: center;
     }
 
     /* Divides the grid from the header, so only when one is there. */

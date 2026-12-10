@@ -1175,12 +1175,58 @@
         constructTabState,
         panelState,
       });
+      focusStartScreenOnceShown();
     } catch (err) {
       error =
         err instanceof Error ? err.message : t("create_audit_clear_error");
     } finally {
       showClearSequenceConfirm = false;
     }
+  }
+
+  // Clear All takes away the Clear button that had focus, so focus fell to
+  // the page and the next Tab started over at the skip link. Once the start
+  // screen shows and the dialog has closed (it restores focus first), focus
+  // goes to the first start tile, or the picker's first control on Build.
+  function focusStartScreenOnceShown() {
+    const deadline = performance.now() + 2500;
+    const isShown = (element: HTMLElement) =>
+      element.getClientRects().length > 0 &&
+      getComputedStyle(element).visibility !== "hidden";
+    const startScreenTarget = (): HTMLElement | null => {
+      const picker = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[data-testid="start-placement-picker"]'
+        )
+      ).find((element) => !element.closest("[inert]") && isShown(element));
+      if (!picker) return null;
+      const controls = (selector: string) =>
+        Array.from(picker.querySelectorAll<HTMLElement>(selector));
+      return (
+        controls("[data-start-morph-tile]").find(isShown) ??
+        controls(
+          'button:not([disabled]), input:not([disabled]), [tabindex="0"]'
+        ).find(isShown) ??
+        null
+      );
+    };
+    const attempt = () => {
+      const active = document.activeElement;
+      const focusIsLost =
+        !active ||
+        active === document.body ||
+        !active.isConnected ||
+        active.matches('[data-testid="clear-sequence-button"]');
+      const target = document.querySelector("dialog:modal")
+        ? null
+        : startScreenTarget();
+      if (target) {
+        if (focusIsLost) target.focus();
+        return;
+      }
+      if (performance.now() < deadline) requestAnimationFrame(attempt);
+    };
+    requestAnimationFrame(attempt);
   }
 
   function cancelClearSequence() {

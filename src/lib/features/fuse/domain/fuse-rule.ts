@@ -57,43 +57,6 @@ export const FUSE_ROTATIONS: readonly FuseRotationOption[] = [
   { steps: 7, label: "315°" },
 ];
 
-export interface FuseReflectionOption {
-  value: FuseReflection;
-  label: string;
-  description: string;
-}
-
-export const FUSE_REFLECTIONS: readonly FuseReflectionOption[] = [
-  // Getters, so the words follow the language when they are read.
-  {
-    value: "none",
-    get label() {
-      return t("fuse_none");
-    },
-    get description() {
-      return t("fuse_rule_no_reflection");
-    },
-  },
-  {
-    value: "mirror",
-    get label() {
-      return t("fuse_rule_mirror");
-    },
-    get description() {
-      return t("fuse_rule_reflect_left_right");
-    },
-  },
-  {
-    value: "flip",
-    get label() {
-      return t("fuse_rule_flip");
-    },
-    get description() {
-      return t("fuse_rule_reflect_top_bottom");
-    },
-  },
-];
-
 export const IDENTITY_RULE: FuseRule = {
   rotationSteps: 0,
   reflect: "none",
@@ -129,10 +92,6 @@ export function fuseRuleKey(rule: FuseRule): string {
 
 export function fuseRulesEqual(a: FuseRule, b: FuseRule): boolean {
   return fuseRuleKey(a) === fuseRuleKey(b);
-}
-
-export function isIdentityRule(rule: FuseRule): boolean {
-  return fuseRulesEqual(rule, IDENTITY_RULE);
 }
 
 /**

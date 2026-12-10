@@ -36,7 +36,6 @@
     onLeftRotationChange: (dir: RotationDirection) => void;
     onRightRotationChange: (dir: RotationDirection) => void;
     open?: boolean;
-    triggerDensity?: "standard" | "compact";
     /** A picker beside the workspace has nothing above it to open over. */
     side?: "top" | "bottom";
     /** The settings are changing the list. */
@@ -60,7 +59,6 @@
     onLeftRotationChange,
     onRightRotationChange,
     open = $bindable(false),
-    triggerDensity = "standard",
     side = "top",
     inUse = false,
   }: Props = $props();
@@ -83,7 +81,6 @@
       <OptionPickerIconButton
         {...props}
         icon="fa-sliders"
-        density={triggerDensity}
         active={open}
         {inUse}
         aria-label={triggerLabel}

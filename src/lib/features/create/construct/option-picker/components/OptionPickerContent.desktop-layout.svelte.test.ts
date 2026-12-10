@@ -1,7 +1,29 @@
-import { page } from "vitest/browser";
+import { page, type Locator } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { describe, expect, it, vi } from "vitest";
 import OptionPickerDesktopLayoutHarness from "./OptionPickerDesktopLayoutHarness.svelte";
+
+// The runner's pointer click first scrolls this harness page, which is
+// taller than the phone-sized frame. That lifts the picker's header to the top
+// of the frame and leaves the settings tray no room above it. The live picker
+// never scrolls this way, so open the tray with a plain click instead.
+async function openWithoutScrolling(button: Locator) {
+  await expect.element(button).toBeVisible();
+  (button.element() as HTMLButtonElement).click();
+}
+
+// The Levels 2-3 tray: a 15rem stage and its 1px top border.
+const FULL_TRAY_HEIGHT = 241;
+
+// The picker's header and carousel arrive with a short entrance; measure
+// where they come to rest, not a frame of the way there.
+async function settled() {
+  const finite = document
+    .getAnimations()
+    .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+  await Promise.all(finite.map((a) => a.finished.catch(() => undefined)));
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+}
 
 describe("OptionPickerContent desktop layout", () => {
   it("uses the mobile hierarchy when the desktop sections would scroll", async () => {
@@ -52,6 +74,7 @@ describe("OptionPickerContent desktop layout", () => {
     await expect.element(settings).toBeInTheDocument();
     await expect.element(info).toBeInTheDocument();
     expect(page.getByText("Add next step").elements()).toHaveLength(0);
+    await settled();
 
     const header = document.querySelector<HTMLElement>(".type-navigation");
     expect(header).not.toBeNull();
@@ -77,7 +100,7 @@ describe("OptionPickerContent desktop layout", () => {
     expect(carousel).not.toBeNull();
     const carouselTopBefore = carousel!.getBoundingClientRect().top;
 
-    await settings.click();
+    await openWithoutScrolling(settings);
     await new Promise((resolve) => setTimeout(resolve, 350));
 
     const settingsRegion = page.getByRole("region", {
@@ -90,7 +113,7 @@ describe("OptionPickerContent desktop layout", () => {
     const settingsRegionBounds = settingsRegion
       .element()
       .getBoundingClientRect();
-    expect(settingsRegionBounds.height).toBeLessThanOrEqual(233);
+    expect(settingsRegionBounds.height).toBeLessThanOrEqual(FULL_TRAY_HEIGHT);
     expect(settingsRegionBounds.bottom).toBeLessThanOrEqual(headerBounds.top);
     expect(settingsPanel!.scrollHeight).toBeLessThanOrEqual(
       settingsPanel!.clientHeight
@@ -115,7 +138,7 @@ describe("OptionPickerContent desktop layout", () => {
     });
 
     const settings = page.getByRole("button", { name: /^Option settings/ });
-    await settings.click();
+    await openWithoutScrolling(settings);
     await new Promise((resolve) => setTimeout(resolve, 350));
 
     const settingsRegion = page.getByRole("region", {
@@ -144,7 +167,7 @@ describe("OptionPickerContent desktop layout", () => {
     const level2Height = settingsRegion
       .element()
       .getBoundingClientRect().height;
-    expect(level2Height).toBeLessThanOrEqual(233);
+    expect(level2Height).toBeLessThanOrEqual(FULL_TRAY_HEIGHT);
     expect(level2Height).toBeGreaterThan(level1Height + 100);
     expect(settingsPanel!.scrollHeight).toBeLessThanOrEqual(
       settingsPanel!.clientHeight

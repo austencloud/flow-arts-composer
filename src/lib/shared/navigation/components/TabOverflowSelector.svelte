@@ -415,7 +415,8 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 16px 12px;
+    /* Thin sides: a name gets the tile's width before it has to break. */
+    padding: 16px 6px;
     min-height: 80px;
 
     background: color-mix(
@@ -497,15 +498,21 @@
     background-clip: text;
   }
 
+  /* A long single word ("Benachrichtigungen" in German) breaks inside the
+     tile with a hyphen instead of running past both of its edges. */
   .tab-label {
+    max-width: 100%;
     text-align: center;
     line-height: 1.3;
+    hyphens: auto;
+    overflow-wrap: break-word;
   }
 
   .check-mark {
     position: absolute;
     top: 8px;
-    right: 8px;
+    /* The reading end: top left in Arabic and other right-to-left languages. */
+    inset-inline-end: 8px;
     font-size: var(--font-size-compact);
     color: var(--section-color);
   }

@@ -1,5 +1,6 @@
 <!-- EditableChangelogItem - A changelog entry with inline editing for admins -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import type { ChangelogEntry } from "#lib/shared/versioning/domain/models/version-models.js";
   import type { Contributor } from "#lib/shared/versioning/domain/models/contributor-models.js";
@@ -320,7 +321,7 @@
         aria-label={t("settings_view_linked_feedback")}
         title={t("settings_view_linked_feedback")}
       >
-        <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+        <i class={actionIconClass("external")} aria-hidden="true"></i>
       </button>
     {/if}
   </div>

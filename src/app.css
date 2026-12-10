@@ -1455,3 +1455,29 @@ body.blossom {
     animation: none !important;
   }
 }
+
+/* Navigation icons (back, forward, undo, redo, leave the app) point the way
+   the page reads: turned around in a right-to-left language. The class comes
+   from shared/ui/icons/action-icons.ts. `scale` rather than `transform`, so a
+   component's own hover nudge or spin still applies on top. */
+@layer components {
+  .icon-mirror-rtl:dir(rtl) {
+    scale: -1 1;
+  }
+}
+
+/* Pop-up menus read the way the page reads. bits-ui stamps dir="ltr" on every
+   pop-up's box unless a screen passes its own, so on an Arabic page menus laid
+   out left to right: tiles in the wrong order, icons on the wrong side. The
+   page's own dir is the signal, so a public page shown in English stays left
+   to right. The second rule turns navigation icons inside a pop-up too, since
+   :dir() still reads the stamped attribute. */
+:root[dir="rtl"] [data-bits-floating-content-wrapper] {
+  direction: rtl;
+}
+
+@layer components {
+  :root[dir="rtl"] [data-bits-floating-content-wrapper] .icon-mirror-rtl {
+    scale: -1 1;
+  }
+}

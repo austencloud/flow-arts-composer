@@ -232,6 +232,15 @@
   let dropBackWatcher: () => void = () => {};
 
   function enterTopLayer(dialog: HTMLDialogElement) {
+    // Both kinds keep Tab inside the dialog. A `show()` dialog has no native
+    // focus boundary, so its trap also moves first focus to the box. A
+    // `showModal()` dialog keeps the browser's first focus and only wraps, so
+    // Tab after the last control comes back to the first instead of leaving
+    // for the browser's own toolbar (Austen's pick, 2026-12-05).
+    focusTrap?.updateOptions({
+      focusContainerOnInitial: allowExternalOverlays,
+      wrapOnly: !allowExternalOverlays,
+    });
     if (allowExternalOverlays) {
       dialog.show();
       focusTrap?.activate(dialog);
@@ -241,6 +250,7 @@
       }
     } else {
       dialog.showModal();
+      focusTrap?.activate(dialog);
     }
     onopened?.();
 

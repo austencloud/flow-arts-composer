@@ -140,6 +140,21 @@
     nextSequenceDraw.dispose();
   });
 
+  // Boot timing marks (scripts/startup-waterfall.mjs): the card waits for both.
+  const markOnce = (name: string) => {
+    try {
+      if (performance.getEntriesByName(name).length === 0) performance.mark(name);
+    } catch {
+      // Marks are timing only.
+    }
+  };
+  $effect(() => {
+    if (canvasReady) markOnce("create:preview:tunnel:canvas");
+  });
+  $effect(() => {
+    if (controller.layersReady) markOnce("create:preview:tunnel:layers");
+  });
+
   // The card is ready once the first tunnel has built and painted.
   $effect(() => {
     if (announced || !canvasReady || !controller.layersReady) return;

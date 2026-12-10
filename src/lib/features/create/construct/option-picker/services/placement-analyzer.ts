@@ -134,15 +134,6 @@ export class PlacementAnalyzer {
     // Default to quarter for other valid placement relationships
     return "quarter";
   }
-
-  /**
-   * Check if two placements are in the same group (can potentially form a loop)
-   */
-  areInSameGroup(placement1: GridPlacement, placement2: GridPlacement): boolean {
-    const group1 = this.getEndPlacementGroup(placement1);
-    const group2 = this.getEndPlacementGroup(placement2);
-    return group1 !== null && group1 === group2;
-  }
 }
 
 export const placementAnalyzer = new PlacementAnalyzer();

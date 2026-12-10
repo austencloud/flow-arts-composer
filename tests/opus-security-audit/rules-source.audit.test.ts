@@ -99,30 +99,45 @@ function allowClause(block: string, verbs: string): string {
 describe("SCOPE: the Realtime Database is outside this audit's evidence", () => {
   const rtdbScriptPath = "scripts/update-rtdb-rules.mjs";
 
-  it("firebase.json points at a database rules file that is not in the repo", () => {
+  // UPDATED 2026-12-05 (codex/tonight-sana-rooms): database.rules.json now
+  // holds the tightened rules from the rooms rules design, tested against the
+  // database emulator in tests/integration/database-rules/. Only presence and
+  // sync-rooms are open; gallery-sessions and every other path are refused.
+  it("firebase.json points at the database rules file, which opens only presence and sync-rooms", () => {
     const firebaseJson = JSON.parse(
       readFileSync(resolve(ROOT, "firebase.json"), "utf8")
     ) as { database?: { rules?: string } };
 
     expect(firebaseJson.database?.rules).toBe("database.rules.json");
-    // ...and there is no such file. There is no declarative RTDB source of
-    // truth to audit, and `firebase deploy --only database` cannot succeed.
-    expect(exists("database.rules.json")).toBe(false);
+    expect(exists("database.rules.json")).toBe(true);
+    const rules = JSON.parse(
+      readFileSync(resolve(ROOT, "database.rules.json"), "utf8")
+    ) as { rules: Record<string, unknown> };
+    expect(rules.rules[".read"]).toBe(false);
+    expect(rules.rules[".write"]).toBe(false);
+    expect(
+      Object.keys(rules.rules)
+        .filter((key) => !key.startsWith("."))
+        .sort()
+    ).toEqual(["presence", "sync-rooms"]);
   });
 
-  it("the only source-controlled RTDB policy is a partial imperative script", () => {
+  it("presence is not readable by every signed-in session", () => {
+    const rules = JSON.parse(
+      readFileSync(resolve(ROOT, "database.rules.json"), "utf8")
+    ) as { rules: { presence: Record<string, unknown> } };
+    expect(rules.rules.presence[".read"]).not.toBe("auth != null");
+  });
+
+  it("the old imperative rules script is retired and pushes nothing", () => {
     expect(exists(rtdbScriptPath)).toBe(true);
     const script = readFileSync(resolve(ROOT, rtdbScriptPath), "utf8");
 
-    // It sets rules through the Admin SDK, not from a reviewable rules file,
-    // and needs a service-account key this audit must never read.
-    expect(script).toContain("admin.database().setRules(newRules)");
-    expect(script).toContain("serviceAccountKey.json");
-
-    // Exactly three top-level keys are covered.
-    for (const covered of ["presence", "gallery-sessions", "sync-rooms"]) {
-      expect(script).toContain(covered);
-    }
+    expect(script).not.toContain("firebase-admin");
+    expect(script).not.toContain("setRules");
+    expect(script).not.toContain("serviceAccountKey.json");
+    expect(script).toContain("database.rules.json");
+    expect(script).toContain("process.exit(1)");
   });
 
   it("live clients use RTDB paths the script never covers", () => {
@@ -167,7 +182,9 @@ describe("SCOPE: the Realtime Database is outside this audit's evidence", () => 
     }
   });
 
-  it("no RTDB probe exists in this suite — the gap is unmeasured, not cleared", () => {
+  // UPDATED 2026-12-05 (codex/tonight-sana-rooms): the RTDB probes live in
+  // their own emulator suite, not in this audit's files.
+  it("RTDB probes live in the database-rules emulator suite, which has an emulator entry", () => {
     for (const file of [
       "tests/opus-security-audit/firestore-authz.audit.test.ts",
       "tests/opus-security-audit/storage-authz.audit.test.ts",
@@ -176,11 +193,13 @@ describe("SCOPE: the Realtime Database is outside this audit's evidence", () => 
       expect(contents).not.toContain("firebase/database");
       expect(contents).not.toContain("database:");
     }
-    // The emulator config carries no database emulator either.
+    expect(
+      exists("tests/integration/database-rules/database.rules.test.ts")
+    ).toBe(true);
     const firebaseJson = JSON.parse(
       readFileSync(resolve(ROOT, "firebase.json"), "utf8")
     ) as { emulators?: Record<string, unknown> };
-    expect(Object.keys(firebaseJson.emulators ?? {})).not.toContain("database");
+    expect(Object.keys(firebaseJson.emulators ?? {})).toContain("database");
   });
 });
 
@@ -189,11 +208,27 @@ describe("SCOPE: the Realtime Database is outside this audit's evidence", () => 
 // overwrite from ANY authenticated session, anonymous included.
 // ===========================================================================
 describe("F1: public render caches accept overwrites (storage.rules)", () => {
-  const overwritable = [
-    "/pictograph-cells/{fileName}",
+  // The two thumbnail layouts were closed 2026-12-05 (codex/tonight-sana-rules).
+  // Pictograph cells stay open: the verified QR warm path renders and uploads
+  // an unknown hash without probing, so it overwrites existing names.
+  const overwritable = ["/pictograph-cells/{fileName}"];
+  const firstWriterWins = [
     "/thumbnails/{variant}/{propType}/{fileName}",
     "/thumbnails/{propType}/{fileName}",
   ];
+
+  it.each(firstWriterWins)(
+    "%s is first-writer-wins with admin-only replace (FIXED)",
+    (path) => {
+      const block = matchBlock(storageRules, path);
+      expect(block).not.toMatch(/allow\s+create\s*,\s*update/);
+      expect(allowClause(block, "create")).toContain("resource == null");
+      expect(allowClause(block, "update, delete")).toContain(
+        "request.auth.token.role == 'admin'"
+      );
+      expect(allowClause(block, "read")).toContain("true");
+    }
+  );
 
   it.each(overwritable)(
     "%s grants `update` to any signed-in caller with no first-writer guard",
@@ -488,20 +523,28 @@ describe("F3: scan-count integrity rests on a client-chosen deviceId", () => {
 // ===========================================================================
 // F4 — errorTelemetry update carries no auth predicate at all.
 // ===========================================================================
+// CLOSED 2026-12-05 (codex/tonight-sana-rules) for the report's content:
+// update may change only the reporter's recurrence fields, count goes up by
+// one, and create has a key allow-list with string caps.
 describe("F4: errorTelemetry reports are rewritable by unauthenticated callers", () => {
   const block = matchBlock(firestoreRules, "/errorTelemetry/{docId}");
 
-  it("update requires no authentication and no ownership", () => {
+  it("update still needs no authentication, but only the recurrence fields may change (FIXED)", () => {
     const clause = allowClause(block, "update");
     expect(clause).not.toContain("request.auth");
-    // The only constraint is that `resolved` is untouched.
-    expect(clause).toContain("hasAny(['resolved'])");
-    // So every other field of an existing report is freely replaceable.
-    expect(clause).not.toContain("hasOnly");
+    expect(clause).toContain(
+      "hasOnly(['count', 'lastSeen', 'lastStack', 'lastAdditionalData', 'lastUserId'])"
+    );
+    expect(clause).toContain(
+      "request.resource.data.count == resource.data.count + 1"
+    );
   });
 
-  it("create is likewise unconditional, with no shape or size constraint", () => {
-    expect(allowClause(block, "create").trim()).toBe("if true");
+  it("create still needs no sign-in, but has a key allow-list and caps (FIXED)", () => {
+    const clause = allowClause(block, "create");
+    expect(clause.trim()).not.toBe("if true");
+    expect(clause).toContain("keys().hasOnly(");
+    expect(clause).toContain("request.resource.data.message.size() <= 8000");
   });
 
   it("read and delete are correctly closed (the part that holds)", () => {
@@ -627,11 +670,14 @@ describe("F5: video collaborator rosters are re-shareable by collaborators", () 
 describe("F6: shop_waitlist accepts unauthenticated arbitrary documents", () => {
   const block = matchBlock(firestoreRules, "/shop_waitlist/{entryId}");
 
-  it("create has no auth predicate and no field allowlist", () => {
+  // CLOSED 2026-12-05 (codex/tonight-sana-rules) for the shape: a key
+  // allow-list of what waitlist.ts sends. Still no auth predicate (policy).
+  it("create has no auth predicate but now a field allowlist (FIXED)", () => {
     const clause = allowClause(block, "create");
     expect(clause).not.toContain("request.auth");
-    expect(clause).not.toContain("hasOnly");
-    // The only validation is on one field's type and length.
+    expect(clause).toContain(
+      "request.resource.data.keys().hasOnly(['email', 'createdAt', 'source'])"
+    );
     expect(clause).toContain("request.resource.data.email is string");
   });
 
@@ -651,10 +697,8 @@ describe("F6: shop_waitlist accepts unauthenticated arbitrary documents", () => 
     expect(clause).not.toContain("request.auth");
     expect(clause).not.toContain("isFullUser");
     expect(clause).not.toContain("isAuthenticated");
-    // Only the email field is constrained; nothing distinguishes callers.
-    expect(clause.replace(/\s+/g, " ").trim()).toBe(
-      "if request.resource.data.email is string && request.resource.data.email.size() > 3 && request.resource.data.email.size() < 320"
-    );
+    // Only the document's shape is constrained; nothing distinguishes callers.
+    expect(clause).not.toContain("sign_in_provider");
   });
 
   // CORRECTION: a hasOnly allowlist bounds each document's SHAPE. It does not
@@ -787,14 +831,12 @@ describe("notes: lower-severity observations", () => {
     expect(declarations.length).toBe(2);
   });
 
-  it("N7: the two documented-open spec items are still open in current code", () => {
-    // Spec F1: qr-video PUT has a rate limit but still no user requirement.
-    const qrVideo = readFileSync(
-      resolve(ROOT, "src/routes/api/qr-video/[hash]/+server.ts"),
-      "utf8"
-    );
-    expect(qrVideo).toContain("withRateLimit");
-    expect(qrVideo).not.toContain("requireFirebaseUser");
+  it("N7: spec F1 is closed; spec F5 is still open in current code", () => {
+    // Spec F1: the unauthenticated qr-video PUT had no caller and was removed
+    // on 2026-12-05 (codex/tonight-sana-site).
+    expect(
+      existsSync(resolve(ROOT, "src/routes/api/qr-video/[hash]/+server.ts"))
+    ).toBe(false);
 
     // Spec F5: tika/sequence is still rate-limit-only (anon landing demo).
     const tika = readFileSync(

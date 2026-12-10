@@ -11,6 +11,7 @@
  */
 import {
   FUSE_ROW_COLUMN_GAP,
+  FUSE_ROW_COLUMN_MAX_CELL,
   FUSE_ROW_IDENTITY_W,
   FUSE_ROW_MIN_CELL,
   FUSE_ROW_SIDE_CELLS,
@@ -31,10 +32,13 @@ export const FUSE_ROW_ACTIONS_TWO = 102;
 export const FUSE_SIDE_COLUMN_MAX = 560;
 /** A result under this is no reason to move the paths aside. */
 export const FUSE_SIDE_MIN_FRAME = 240;
-/** Beside only while the stacked result stays under this... */
-export const FUSE_SIDE_SMALL_STACKED = 400;
-/** ...and beside makes it at least this much bigger (0 once it is beside). */
+/** Beside when it makes the result at least this much bigger, in px... */
 export const FUSE_SIDE_GAIN = 60;
+/** ...and by at least this share. Once beside, it stays while beside is not
+ * the smaller of the two. There is no size at which a stacked result counts as
+ * big enough: on a 1920x1080 window a cap of 400px kept a 467px result in a
+ * 1800px-wide stage when beside made it 768px (layout law, Hero first). */
+export const FUSE_SIDE_GAIN_SHARE = 1.25;
 const FUSE_SIDE_STEP = 8;
 /** The stage's controls fall to two lines under this inner width until the
  * stage has measured the buttons in the language on screen. */
@@ -101,29 +105,72 @@ interface RowNeeds {
   flowWidth: number;
 }
 
-/** The height of a path's row in today's stacked layout. */
-export function fuseStackedRowHeight({
+type StackedRowNeeds = RowNeeds & { width: number; budget: number };
+
+/** A stacked row with its name in a column at the left and its actions on
+ * their own line under the steps. */
+function actionsUnderRowHeight({
   width,
   budget,
   steps,
   gap,
-  actionsWidth,
   flowWidth,
-}: RowNeeds & { width: number; budget: number }): number {
+}: StackedRowNeeds): number {
+  const room = width - FUSE_ROW_IDENTITY_W - FUSE_ROW_COLUMN_GAP;
+  const grid = resolveFuseRowGrid({
+    width: room,
+    steps,
+    gap,
+    maxHeight: budget,
+  });
+  const actions =
+    flowWidth > 0 && room >= flowWidth
+      ? FUSE_ROW_ACTIONS_ONE
+      : FUSE_ROW_ACTIONS_TWO;
+  return FUSE_ROW_PAD + grid.height + FUSE_ROW_INNER_GAP + actions;
+}
+
+/** A row with its name and its actions on one line, and the steps under them
+ * across the row's whole width. */
+function headedRowHeight({
+  width,
+  budget,
+  steps,
+  gap,
+}: StackedRowNeeds): number {
+  const grid = resolveFuseRowGrid({ width, steps, gap, maxHeight: budget });
+  return (
+    FUSE_ROW_PAD + FUSE_ROW_ACTIONS_ONE + FUSE_ROW_INNER_GAP + grid.height
+  );
+}
+
+/**
+ * An upright tablet: the actions are already on their own line, so the name
+ * moves up beside them and the steps get the row's whole width. In the width
+ * left beside the name a usual path wrapped to two lines; across the whole row
+ * it fits one, and the height that frees goes to the result (the layout law's
+ * hero first). Only when the name and the actions share a line in this
+ * language, and only when the row comes out shorter: on a wider row the whole
+ * width would just grow the cells.
+ */
+export function fuseRowHeadsActions(needs: StackedRowNeeds): boolean {
+  const { width, steps, gap, actionsWidth, flowWidth } = needs;
+  if (width <= 0 || flowWidth <= 0) return false;
+  if (!fuseRowStacksActions({ width, steps, gap, actionsWidth })) return false;
+  if (FUSE_ROW_IDENTITY_W + FUSE_ROW_COLUMN_GAP + flowWidth > width) {
+    return false;
+  }
+  return headedRowHeight(needs) < actionsUnderRowHeight(needs);
+}
+
+/** The height of a path's row in today's stacked layout. */
+export function fuseStackedRowHeight(needs: StackedRowNeeds): number {
+  const { width, budget, steps, gap, actionsWidth } = needs;
   const identity = FUSE_ROW_IDENTITY_W + FUSE_ROW_COLUMN_GAP;
   if (fuseRowStacksActions({ width, steps, gap, actionsWidth })) {
-    const room = width - identity;
-    const grid = resolveFuseRowGrid({
-      width: room,
-      steps,
-      gap,
-      maxHeight: budget,
-    });
-    const actions =
-      flowWidth > 0 && room >= flowWidth
-        ? FUSE_ROW_ACTIONS_ONE
-        : FUSE_ROW_ACTIONS_TWO;
-    return FUSE_ROW_PAD + grid.height + FUSE_ROW_INNER_GAP + actions;
+    return fuseRowHeadsActions(needs)
+      ? headedRowHeight(needs)
+      : actionsUnderRowHeight(needs);
   }
   const room = width - identity - FUSE_ROW_COLUMN_GAP - actionsWidth;
   const grid = resolveFuseRowGrid({
@@ -153,6 +200,7 @@ export function fuseColumnRowHeight({
     steps,
     gap,
     maxHeight: half - fixed,
+    maxCell: FUSE_ROW_COLUMN_MAX_CELL,
   });
   const height = fixed + grid.height;
   return { height, fits: height <= half };
@@ -175,6 +223,8 @@ export interface FuseSideBySideInput {
   flowWidth: number;
   /** Beside now: it takes less to stay than to arrive. */
   current: boolean;
+  /** Customize is docked in the result's stage, beside the result. */
+  customizeDocked?: boolean;
   stepGap?: number;
 }
 
@@ -245,6 +295,8 @@ export function resolveFuseSideBySide(
   const stage = height - headerHeight - gap;
   const half = (stage - gap) / 2;
   const cols = Math.ceil(FUSE_ROW_SIDE_CELLS / 2);
+  // A usual path's cells at the usual floor: a long path's smaller floor is
+  // no reason to make the column narrower than a usual path needs.
   const least = Math.max(
     actionsWidth,
     cols * FUSE_ROW_MIN_CELL + (cols - 1) * stepGap
@@ -289,13 +341,15 @@ export function resolveFuseSideBySide(
   if (column < 0) return { ...NO_SIDE, frameStacked };
 
   // What the square cannot use goes to the column, for bigger cells, as long as
-  // the result does not lose by it.
+  // the result does not lose by it. Not while Customize is docked beside the
+  // result: the dock needs that width, and giving it to the column left the
+  // result a 240px square beside the dock at 1280x800 in English.
   let frameBeside = frameAt(column);
   const wrap = width - column - gap - chrome.x;
   const heightLimit =
     stage - chrome.base - fuseStageControlsHeight(chrome, wrap);
   const spare = Math.floor(wrap - heightLimit);
-  if (spare > 0) {
+  if (spare > 0 && !input.customizeDocked) {
     const wider = Math.min(most, column + spare);
     const widerFrame = frameAt(wider);
     if (widerFrame >= frameBeside) {
@@ -304,12 +358,16 @@ export function resolveFuseSideBySide(
     }
   }
 
-  const small = FUSE_SIDE_SMALL_STACKED * (current ? 1.1 : 1);
-  const gain = current ? 0 : FUSE_SIDE_GAIN;
+  // It takes less to stay beside than to arrive, so a resize near the line
+  // does not flip the paths back and forth.
+  const needed = current
+    ? frameStacked
+    : Math.max(
+        frameStacked + FUSE_SIDE_GAIN,
+        frameStacked * FUSE_SIDE_GAIN_SHARE
+      );
   const sideBySide =
-    frameBeside >= FUSE_SIDE_MIN_FRAME &&
-    frameStacked < small &&
-    frameBeside >= frameStacked + gain;
+    frameBeside >= FUSE_SIDE_MIN_FRAME && frameBeside >= needed;
 
   return {
     sideBySide,

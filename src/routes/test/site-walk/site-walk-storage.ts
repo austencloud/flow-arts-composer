@@ -75,6 +75,14 @@ export async function recallBanner(): Promise<Blob | null> {
   }
 }
 
+export async function forgetBanner(): Promise<void> {
+  try {
+    await request("readwrite", (store) => store.delete(BANNER_KEY));
+  } catch {
+    /* nothing to forget */
+  }
+}
+
 const AROUND_KEY = "site-walk:around";
 
 export function rememberAround(text: string): void {

@@ -13,17 +13,13 @@ import {
 
 import type { BlossomSceneConfig } from "../../domain/models/scene-configs";
 import type { BlossomRuntimeConfig } from "../../scenes/cherry-blossom/blossom-runtime";
-import {
-  createRainbowParticleField,
-  type RainbowParticleField,
-} from "../rainbow/rainbow-particle-field";
 import { createWinterStarfield } from "../winter/winter-starfield";
+import { BLOSSOM_MOON_DIRECTION } from "./blossom-garden-layout";
 
 export interface BlossomAtmosphereOptions {
   config: BlossomSceneConfig;
   runtime: BlossomRuntimeConfig;
   moonTexture: Texture;
-  decorativeAtmosphereEnabled: boolean;
   motionScale: number;
   random?: () => number;
 }
@@ -31,7 +27,8 @@ export interface BlossomAtmosphereOptions {
 export interface BlossomAtmosphere {
   object: Group;
   update(deltaSeconds: number, camera: Camera): void;
-  setLayout(atmosphereScale: number, stageZOffset: number): void;
+  /** The sky's moon direction: the same vector as BLOSSOM_MOON_DIRECTION. */
+  moonDirection: Vector3;
   dispose(): void;
 }
 
@@ -158,11 +155,11 @@ function createBlossomSky(
   moonTexture: Texture
 ): {
   object: Mesh<SphereGeometry, ShaderMaterial>;
+  moonDirection: Vector3;
   update(camera: Camera): void;
   dispose(): void;
 } {
   const moon = {
-    direction: [0.18, 0.22, 0.96] as const,
     angularDiameterDegrees: 4.8,
     opacity: 0.98,
     glowScale: 2.2,
@@ -182,7 +179,7 @@ function createBlossomSky(
       uGradientStart: { value: 0.41 },
       uGradientEnd: { value: 0.58 },
       uMoonTexture: { value: moonTexture },
-      uMoonDirection: { value: new Vector3(...moon.direction).normalize() },
+      uMoonDirection: { value: new Vector3().copy(BLOSSOM_MOON_DIRECTION) },
       uMoonAngularRadius: {
         value: MathUtils.degToRad(moon.angularDiameterDegrees * 0.5),
       },
@@ -204,6 +201,7 @@ function createBlossomSky(
   object.frustumCulled = false;
   return {
     object,
+    moonDirection: material.uniforms.uMoonDirection!.value as Vector3,
     update(camera) {
       object.position.copy(camera.position);
     },
@@ -214,32 +212,8 @@ function createBlossomSky(
   };
 }
 
-function createParticle(
-  config: NonNullable<BlossomSceneConfig["distantPetals"]>,
-  count: number,
-  atmosphereScale: number,
-  motionScale: number,
-  random?: () => number
-): RainbowParticleField | null {
-  if (count <= 0) return null;
-  return createRainbowParticleField({
-    type: config.type,
-    count,
-    area: {
-      ...config.area,
-      width: config.area.width * atmosphereScale,
-      depth: config.area.depth * atmosphereScale,
-    },
-    speed: config.speed,
-    colors: config.colors,
-    sizeRange: config.sizeRange,
-    spin: config.spin ?? false,
-    motionScale,
-    random,
-  });
-}
-
-/** Renderer-neutral owner of Blossom's moon sky, stars, petals, and fireflies. */
+/** Renderer-neutral owner of Blossom's moon sky and stars. Petals and
+ * fireflies live with the garden (blossom-garden-life.ts). */
 export function createBlossomAtmosphere(
   options: BlossomAtmosphereOptions
 ): BlossomAtmosphere {
@@ -267,58 +241,16 @@ export function createBlossomAtmosphere(
   starfield.object.name = "blossom-starfield";
   root.add(starfield.object);
 
-  const fields: RainbowParticleField[] = [];
-  const particleRoot = new Group();
-  particleRoot.name = "blossom-decorative-atmosphere";
-  particleRoot.position.z = options.runtime.stage.position[2];
-  const initialAtmosphereScale = options.runtime.stage.atmosphereScale;
-  if (options.decorativeAtmosphereEnabled) {
-    const definitions = [
-      [options.config.petals, options.runtime.particles.petals, "petals"],
-      [
-        options.config.distantPetals,
-        options.runtime.particles.distantPetals,
-        "distant-petals",
-      ],
-      [
-        options.config.fireflies,
-        options.runtime.particles.fireflies,
-        "fireflies",
-      ],
-    ] as const;
-    for (const [config, count, name] of definitions) {
-      if (!config) continue;
-      const field = createParticle(
-        config,
-        count,
-        options.runtime.stage.atmosphereScale,
-        options.motionScale,
-        options.random
-      );
-      if (!field) continue;
-      field.points.name = `blossom-${name}`;
-      fields.push(field);
-      particleRoot.add(field.points);
-    }
-  }
-  root.add(particleRoot);
-
   return {
     object: root,
     update(deltaSeconds, camera) {
       sky.update(camera);
       starfield.update(deltaSeconds);
-      for (const field of fields) field.update(deltaSeconds);
     },
-    setLayout(atmosphereScale, stageZOffset) {
-      const ratio = atmosphereScale / initialAtmosphereScale;
-      particleRoot.scale.set(ratio, 1, ratio);
-      particleRoot.position.z = stageZOffset;
-    },
+    moonDirection: sky.moonDirection,
     dispose() {
       sky.dispose();
       starfield.dispose();
-      for (const field of fields) field.dispose();
       root.clear();
     },
   };

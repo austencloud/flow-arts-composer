@@ -6,6 +6,7 @@ it, but the surface itself is now a focused modal workspace. The rule stays in
 one rail while the live matching grid gets the rest of the canvas.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { onMount } from "svelte";
   import BaseModal from "#lib/shared/foundation/ui/modal/BaseModal.svelte";
@@ -538,7 +539,7 @@ one rail while the live matching grid gets the rest of the canvas.
             ariaLabel={t("browse_audit_back_to_filters")}
             onclick={() => (mobilePreviewOpen = false)}
           >
-            <i class="fas fa-arrow-left" aria-hidden="true"></i>
+            <i class={actionIconClass("back")} aria-hidden="true"></i>
             {t("browse_audit_filters")}
           </PanelButton>
         </div>
@@ -607,7 +608,7 @@ one rail while the live matching grid gets the rest of the canvas.
             fullWidth
             onclick={() => (filterPickerOpen = false)}
           >
-            <i class="fas fa-arrow-left" aria-hidden="true"></i>
+            <i class={actionIconClass("back")} aria-hidden="true"></i>
             {t("browse_audit_return_to_rule")}
           </PanelButton>
         </div>

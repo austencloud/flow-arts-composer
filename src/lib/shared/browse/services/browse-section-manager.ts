@@ -97,65 +97,6 @@ export function organizeSections(
   return sortSections(sections, config.groupBy);
 }
 
-export function toggleSectionExpansion(
-  sectionId: string,
-  sections: SequenceSection[]
-): SequenceSection[] {
-  return sections.map((section) => ({
-    ...section,
-    isExpanded:
-      section.id === sectionId ? !section.isExpanded : section.isExpanded,
-  }));
-}
-
-export function getDefaultSectionConfig(): SectionConfig {
-  return {
-    groupBy: "letter",
-    sortMethod: "alphabetical" as BrowseSortMethod,
-    showEmptySections: false,
-  };
-}
-
-export function updateSectionConfig(
-  config: SectionConfig,
-  updates: Partial<SectionConfig>
-): SectionConfig {
-  return {
-    ...config,
-    ...updates,
-  };
-}
-
-export interface SectionStatistics {
-  totalSections: number;
-  totalSequences: number;
-  expandedSections: number;
-  averageSequencesPerSection: number;
-}
-
-export function getSectionStatistics(
-  sections: SequenceSection[]
-): SectionStatistics {
-  const totalSections = sections.length;
-  const totalSequences = sections.reduce(
-    (sum, section) => sum + section.count,
-    0
-  );
-  const expandedSections = sections.filter(
-    (section) => section.isExpanded
-  ).length;
-  const averageSequencesPerSection =
-    totalSections > 0 ? totalSequences / totalSections : 0;
-
-  return {
-    totalSections,
-    totalSequences,
-    expandedSections,
-    averageSequencesPerSection:
-      Math.round(averageSequencesPerSection * 10) / 10,
-  };
-}
-
 // Private helper functions
 function groupSequences(
   sequences: SequenceData[],
@@ -577,23 +518,4 @@ function formatDateForSection(dateString: string): string {
   if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
 
   return date.toLocaleDateString();
-}
-
-// Additional functions required by browse-interfaces.ts
-export function organizeIntoSections(
-  sequences: SequenceData[],
-  config: SectionConfig
-): SequenceSection[] {
-  // Use the existing organizeSections function
-  return organizeSections(sequences, config);
-}
-
-export function getSectionConfig(sortMethod: BrowseSortMethod): SectionConfig {
-  // Return a basic configuration based on sort method
-  return {
-    groupBy: "letter" as const,
-    sortMethod: sortMethod,
-    showEmptySections: false,
-    expandedSections: new Set<string>(),
-  };
 }

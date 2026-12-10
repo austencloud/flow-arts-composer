@@ -8,6 +8,7 @@ import {
 } from "#lib/shared/render/services/warm-sequence-cells.js";
 import { QR_IMAGE_CACHE_SCHEMA, type QrImageCache } from "./qr-image-cache";
 import type { QRCodeOptions, QRCodeResult } from "./types";
+import { writesToLiveSharedStores } from "#lib/shared/environment/live-store-writes.js";
 
 export interface PreparedQrStore {
   keyFor(
@@ -122,6 +123,9 @@ export class PreparedQrCache implements PreparedQrStore {
   async set(key: string, result: QRCodeResult): Promise<void> {
     if (!result.shortCode) return;
     await this.remember(`${PREFIX}:${key}`, result);
+    // The ready QR stays on this device either way; a dev-server copy just
+    // never shares it to the live store.
+    if (!writesToLiveSharedStores()) return;
     try {
       const { getAuthInstance, getStorageInstance } =
         await import("#lib/shared/auth/firebase.js");

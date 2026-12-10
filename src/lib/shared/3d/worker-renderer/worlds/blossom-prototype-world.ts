@@ -1,5 +1,10 @@
 import { Scene } from "three";
 
+import {
+  getAddedPerformerStageGrowth,
+  getCanonicalPerformerStageBounds,
+  getPerformerStageBounds,
+} from "../../environments/domain/performer-stage-bounds";
 import { detectBlossomQuality } from "../../environments/scenes/cherry-blossom/blossom-runtime";
 import {
   attachBlossomEnvironmentWorld,
@@ -12,6 +17,22 @@ import type {
 
 function absoluteAssetUrl(path: string): string {
   return new URL(path, globalThis.location.href).href;
+}
+
+/** The cast's stage radius and growth, as the main renderer's host gives
+ * them (the Rainbow adapter does the same). */
+function stageRadiusFor(performers: WorkerWorldContext["performers"]): {
+  radius: number;
+  growth: number;
+} {
+  const bounds = getPerformerStageBounds(
+    performers.map(({ position }) => ({ x: position[0], z: position[2] }))
+  );
+  const canonical = getCanonicalPerformerStageBounds(performers.length);
+  return {
+    radius: Math.max(bounds.radius, canonical.radius),
+    growth: getAddedPerformerStageGrowth(performers.length),
+  };
 }
 
 function getGpuRendererName(context: WorkerWorldContext): string {
@@ -27,6 +48,7 @@ export async function createBlossomPrototypeWorld(
   context: WorkerWorldContext
 ): Promise<WorkerEnvironmentWorld> {
   const scene = new Scene();
+  const initialStage = stageRadiusFor(context.performers);
   const world = await createLoadedBlossomEnvironmentWorld({
     renderer: context.renderer,
     resolveAssetUrl: absoluteAssetUrl,
@@ -34,6 +56,8 @@ export async function createBlossomPrototypeWorld(
     stageWidth: 6,
     stageDepth: 6,
     stageZOffset: 0,
+    stageRadius: initialStage.radius,
+    stageRadiusGrowth: initialStage.growth,
     showDirectionCues: true,
     qualityTier: detectBlossomQuality({
       userAgent: typeof navigator === "undefined" ? "" : navigator.userAgent,
@@ -43,7 +67,7 @@ export async function createBlossomPrototypeWorld(
           : (navigator.hardwareConcurrency ?? 4),
       gpuRenderer: getGpuRendererName(context),
     }),
-    reducedMotion: false,
+    reducedMotion: context.reducedMotion ?? false,
     onProgress: (fraction) => context.reportProgress("assets", fraction),
   });
   const detach = attachBlossomEnvironmentWorld(scene, world);
@@ -62,6 +86,8 @@ export async function createBlossomPrototypeWorld(
     },
     setPerformers(performers) {
       world.setGroundY(performers[0]?.groundY ?? -1.5);
+      const stage = stageRadiusFor(performers);
+      world.setStageRadius(stage.radius, stage.growth);
     },
     dispose() {
       detach();

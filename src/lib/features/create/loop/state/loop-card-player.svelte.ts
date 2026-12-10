@@ -46,22 +46,19 @@ export interface CopyRun {
    * so each copy crosses over.
    */
   backwards: readonly boolean[];
-  /** The square that was added to reach the ending, which plays first. */
-  arriving: number | null;
 }
 
 /** A long LOOP copies its later rows faster; the idea has landed by then. */
 const UNHURRIED_ROWS = 3;
 
 /**
- * Plays the card: a new step arriving, the rows copying down, the whole LOOP
- * being performed. Anything the person does stops the run and the card rests
- * on its finished drawing.
+ * Plays the card: the rows copying down and the whole LOOP being performed,
+ * and the explainer's lesson one beat at a time. A new run, or the card going
+ * away, ends the run before it.
  */
 export function createLoopCardPlayer() {
   let visuals = $state<CellVisual[]>([]);
   let flights = $state<CellFlight[]>([]);
-  let running = $state(false);
   let run = 0;
   let flightId = 0;
 
@@ -74,7 +71,6 @@ export function createLoopCardPlayer() {
 
   function rest(count: number): void {
     run++;
-    running = false;
     flights = [];
     visuals = Array.from({ length: count }, resting);
   }
@@ -122,16 +118,6 @@ export function createLoopCardPlayer() {
     );
     if (moved) Object.assign(visual, resting());
     return moved;
-  }
-
-  /** The newest step pops in and plays. Resolves when it has settled. */
-  async function arrive(index: number, step: StepData): Promise<boolean> {
-    rest(index + 1);
-    const mine = run;
-    running = true;
-    const done = await playArrival(mine, index, step);
-    if (mine === run) running = false;
-    return done;
   }
 
   async function copyRows(mine: number, copy: CopyRun): Promise<boolean> {
@@ -197,40 +183,19 @@ export function createLoopCardPlayer() {
     rest(copy.steps.length);
     if (reducedMotion()) return true;
     const mine = run;
-    running = true;
     for (let i = copy.partLength; i < copy.steps.length; i++)
       visuals[i]!.shown = false;
-    if (copy.arriving !== null) visuals[copy.arriving]!.shown = false;
     let alive = await play(mine, COPY_LEAD_MS);
-    if (alive && copy.arriving !== null)
-      alive = await playArrival(
-        mine,
-        copy.arriving,
-        copy.steps[copy.arriving]!
-      );
     alive = alive && (await copyRows(mine, copy));
     alive = alive && (await play(mine, COPIES_DONE_MS));
     alive = alive && (await performSteps(mine));
-    if (mine === run) running = false;
     return alive;
-  }
-
-  /** The finished card performed again from the top. */
-  async function perform(count: number): Promise<boolean> {
-    rest(count);
-    if (reducedMotion()) return true;
-    const mine = run;
-    running = true;
-    const done = await performSteps(mine);
-    if (mine === run) running = false;
-    return done;
   }
 
   /** The explainer's own lesson, one beat at a time, on the same card. */
   function lesson(steps: readonly StepData[]) {
     run++;
     const mine = run;
-    running = true;
     flights = [];
     visuals = steps.map(() => ({ ...resting(), shown: false }));
     return {
@@ -242,10 +207,6 @@ export function createLoopCardPlayer() {
     };
   }
 
-  function stop(): void {
-    rest(visuals.length);
-  }
-
   return {
     get visuals() {
       return visuals;
@@ -253,19 +214,11 @@ export function createLoopCardPlayer() {
     get flights() {
       return flights;
     },
-    /** Something is playing; a tap anywhere would stop it. */
-    get running() {
-      return running;
-    },
     rest,
-    arrive,
     make,
-    perform,
     lesson,
-    stop,
     dispose() {
       run++;
-      running = false;
     },
   };
 }

@@ -26,10 +26,13 @@
   import { viewer3DSwitchAssetsWarmed } from "#lib/shared/3d/scene-boot/scene-prefetch.js";
   import {
     captureViewer3DAbandoned,
+    captureViewer3DSpeed,
     captureViewer3DVisible,
     startViewer3DLoadRecord,
+    startViewer3DSpeedRecord,
     workerRendererAvailable,
     type Viewer3DLoadRecord,
+    type Viewer3DSpeedRecord,
   } from "#lib/shared/analytics/viewer-3d-load-events.js";
   import { releaseReplayHold } from "#lib/shared/analytics/services/replay-hold.js";
   import {
@@ -284,6 +287,51 @@
     return () => {
       window.removeEventListener("pagehide", onPageHide);
       abandon3DWait();
+    };
+  });
+  // One speed record per opening of 3D (viewer-3d-load-events.ts). It lives
+  // from entering 3D until leaving 3D or teardown, and sends at most once.
+  // A page hide sends it if it has 5 measured seconds; it is not cleared, and
+  // a page shown again keeps measuring into the same record, so one under
+  // 5 s at the hide can still send once later. The canvas feeds it frames.
+  let speed3DRecord = $state.raw<Viewer3DSpeedRecord | null>(null);
+  let firstSpeedViewing = true;
+  const opened3DDirectly = untrack(() => selectedPane === "animation-3d");
+  function send3DSpeedIfReady() {
+    const record = untrack(() => speed3DRecord);
+    if (record) captureViewer3DSpeed(record);
+  }
+  function end3DSpeedViewing() {
+    send3DSpeedIfReady();
+    speed3DRecord = null;
+  }
+  $effect(() => {
+    if (side !== "left") return;
+    if (!is3DActive) {
+      end3DSpeedViewing();
+      return;
+    }
+    if (untrack(() => speed3DRecord)) return;
+    speed3DRecord = startViewer3DSpeedRecord({
+      entry: firstSpeedViewing && opened3DDirectly ? "direct_open" : "switch",
+      codeWarm: viewer3DCodeWarmed(),
+      assetsWarm: viewer3DSwitchAssetsWarmed(),
+      workerCapable: workerRendererAvailable(),
+    });
+    firstSpeedViewing = false;
+  });
+  $effect(() => {
+    if (side !== "left") return;
+    const onPageHide = () => send3DSpeedIfReady();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") send3DSpeedIfReady();
+    };
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      end3DSpeedViewing();
     };
   });
   let animatorReady = $state(false);
@@ -796,6 +844,7 @@
               scene3DRevealed = revealed;
             },
             initialRevealMode: "build",
+            speedRecord: side === "left" ? speed3DRecord : null,
           }}
         />
       {/if}

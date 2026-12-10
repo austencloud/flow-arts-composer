@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    actionIconClass,
+    MIRROR_RTL_CLASS,
+  } from "#lib/shared/ui/icons/action-icons.js";
   import LinkChip from "#lib/shared/ui/components/LinkChip.svelte";
   import LegalPageShell from "#lib/shared/legal/components/LegalPageShell.svelte";
   import Seo from "#lib/shared/components/Seo.svelte";
@@ -50,7 +54,7 @@
 
     <section class="card deleted">
       <div class="card-icon">
-        <i class="fas fa-trash-can" aria-hidden="true"></i>
+        <i class={actionIconClass("delete")} aria-hidden="true"></i>
       </div>
       <h2>What's Deleted</h2>
       <ul>
@@ -84,7 +88,8 @@
   <footer>
     <a href="/" class="cta-button">
       <span>Open Flow Arts Composer</span>
-      <i class="fas fa-arrow-right" aria-hidden="true"></i>
+      <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}" aria-hidden="true"
+      ></i>
     </a>
     <p class="help">
       Need help? <LinkChip size="inline" href="mailto:tkaflowarts@gmail.com"

@@ -1,10 +1,9 @@
 import { browser } from '$app/env';
 import { OptionFilter } from './services/option-filter';
-import { getPlacementAnalyzer } from './get-placement-analyzer';
 
 let instance: OptionFilter | null = null;
 
 export function getOptionFilter(): OptionFilter {
 	if (!browser) throw new Error('getOptionFilter() is browser-only');
-	return instance ??= new OptionFilter(getPlacementAnalyzer());
+	return instance ??= new OptionFilter();
 }

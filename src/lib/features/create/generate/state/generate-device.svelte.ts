@@ -27,8 +27,11 @@ export function createDeviceState() {
     return responsiveSettings?.allowScrolling ?? true;
   });
 
+  // The device service offers 32px when there is no touch screen, but the
+  // layout law asks 44px on tablets and computers whatever the pointer, and
+  // Construct and Fuse already use the app's 44px. Keep 44 as the floor.
   const minTouchTarget = $derived.by(() => {
-    return responsiveSettings?.minTouchTarget ?? 44;
+    return Math.max(44, responsiveSettings?.minTouchTarget ?? 44);
   });
 
   const elementSpacing = $derived.by(() => {

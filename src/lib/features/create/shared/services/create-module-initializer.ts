@@ -16,7 +16,6 @@
 
 import { bootProfiler } from "#lib/shared/analytics/boot-profiler.js";
 import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
-import { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
 import type { StartPlacementManager } from "#lib/shared/create/services/start-placement-manager.js";
 import { createCreateModuleState } from "#lib/features/create/shared/state/create-module-state.svelte.js";
 import { createConstructTabState } from "#lib/features/create/shared/state/construct-tab-state.svelte.js";
@@ -174,7 +173,7 @@ export class CreateModuleInitializer {
       `[Create init] Orchestrator: ${Math.round(performance.now() - t1)}ms`
     );
 
-    // Initialize all tab states + start placements in parallel (independent of each other)
+    // Initialize all tab states in parallel (independent of each other)
     const t2 = performance.now();
     await Promise.all([
       bootProfiler.measureAsync("create:construct-tab", () =>
@@ -186,12 +185,9 @@ export class CreateModuleInitializer {
       bootProfiler.measureAsync("create:assemble-tab", () =>
         assembleTabState.initializeAssembleTab()
       ),
-      bootProfiler.measureAsync("create:start-placements", () =>
-        this.loadStartPlacements(GridMode.DIAMOND)
-      ),
     ]);
     console.log(
-      `[Create init] Tabs + start placements: ${Math.round(performance.now() - t2)}ms`
+      `[Create init] Tabs: ${Math.round(performance.now() - t2)}ms`
     );
     console.log(`[Create init] Total: ${Math.round(performance.now() - t0)}ms`);
 
@@ -331,9 +327,5 @@ export class CreateModuleInitializer {
     seqState.onAnimationEnd = () => {
       panelState.setAnimating(false);
     };
-  }
-
-  async loadStartPlacements(gridMode: GridMode): Promise<void> {
-    await this.StartPlacementManager.getDefaultStartPlacements(gridMode);
   }
 }

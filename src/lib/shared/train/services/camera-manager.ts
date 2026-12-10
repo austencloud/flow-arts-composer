@@ -269,7 +269,7 @@ export class CameraManager {
       console.error("Failed to start camera:", error);
 
       // A denied prompt or missing device is an expected user state, not a bug.
-      // Every consumer (CameraPreview, VideoRecordPanel, PerformancePreview)
+      // Every consumer (CameraPreview, VideoRecordPanel)
       // renders this message inline with its own retry affordance — no global
       // error modal.
       let message = t("train_camera_error_generic");

@@ -1,5 +1,5 @@
 import { render } from "vitest-browser-svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { createRawSnippet } from "svelte";
 import demo from "#lib/shared/landing/data/demo-sequence.json";
@@ -69,6 +69,17 @@ function expectInsideViewport(rect: DOMRect, label: string) {
     window.innerWidth + 0.5
   );
 }
+
+// Every dialog's top inset reads --safe-top, which src/app.css defines and
+// this test does not load. Without it that inset is invalid, the dialog loses
+// its top anchor and sinks to the bottom edge, so the centring checks below
+// failed from Nov 17 while the real app stayed centred. Same value as app.css.
+beforeAll(() => {
+  document.documentElement.style.setProperty(
+    "--safe-top",
+    "var(--safe-area-inset-top, env(safe-area-inset-top, 0px))"
+  );
+});
 
 afterEach(() => {
   document.body.replaceChildren();

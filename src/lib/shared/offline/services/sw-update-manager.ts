@@ -10,6 +10,26 @@
  * Wired in src/hooks.client.ts (production registration only).
  */
 
+/**
+ * What happened to one update, for the visitor numbers. "shown": the notice
+ * appeared. "quiet-switch": the page already ran the new deploy, so the new
+ * worker was switched in without a notice. "reload-tapped": the person tapped
+ * Reload; `waiting` says whether a worker was there to switch in.
+ */
+export type UpdateNoticeEvent =
+  | { kind: "shown" }
+  | { kind: "quiet-switch" }
+  | { kind: "reload-tapped"; waiting: boolean };
+
+/**
+ * True when the open page already runs the newest deploy, false when it does
+ * not, null when that cannot be told (offline, a failed lookup).
+ */
+export type PageCurrentCheck = () => Promise<boolean | null>;
+
+/** How long Reload waits for the new worker to take over before reloading anyway. */
+export const APPLY_TAKEOVER_TIMEOUT_MS = 3_000;
+
 export interface SwUpdateManagerDeps {
   /** The app worker's registration, from getRegistration() or register(). */
   registration: ServiceWorkerRegistration;
@@ -27,6 +47,16 @@ export interface SwUpdateManagerDeps {
   markReload?: () => void;
   /** A startup path already posted SKIP_WAITING and is awaiting takeover. */
   activationAlreadyRequested?: boolean;
+  /**
+   * Asked before the notice shows. Since every deploy installs a new worker
+   * (stamp-service-worker.js), most returning visits load the new page from
+   * the network and then see the new worker install a few seconds in; a
+   * Reload there would change nothing. When this says the page is already
+   * current, the worker is switched in quietly and no notice shows.
+   */
+  isPageCurrent?: PageCurrentCheck;
+  /** Told about every notice, quiet switch and Reload tap. */
+  onRecord?: (event: UpdateNoticeEvent) => void;
 }
 
 export interface StartupSwUpdateDeps {
@@ -49,6 +79,8 @@ export interface SwStartupDeps {
   reload?: () => void;
   markReload?: () => void;
   timeoutMs?: number;
+  isPageCurrent?: PageCurrentCheck;
+  onRecord?: (event: UpdateNoticeEvent) => void;
 }
 
 export type SwStartupResult = "start" | "reloading";
@@ -145,22 +177,86 @@ export function createSwUpdateManager(deps: SwUpdateManagerDeps): () => void {
   const reload = deps.reload ?? (() => location.reload());
   const markReload = deps.markReload ?? markSwUpdateReload;
 
+  const record = (event: UpdateNoticeEvent) => {
+    try {
+      deps.onRecord?.(event);
+    } catch {
+      // Recording is an observer; it never stands between a person and Reload.
+    }
+  };
+
   let notified = false;
   let activationRequested = deps.activationAlreadyRequested ?? false;
   let refreshing = false;
+  let takeoverFallback: ReturnType<typeof setTimeout> | null = null;
   const installingListeners = new Map<ServiceWorker, () => void>();
 
+  const reloadOnce = () => {
+    if (refreshing) return;
+    refreshing = true;
+    if (takeoverFallback !== null) clearTimeout(takeoverFallback);
+    markReload();
+    reload();
+  };
+
+  // Reload always reloads. With a worker waiting, it is switched in and the
+  // takeover reloads the page; if the takeover never comes (the worker was
+  // dropped, or iOS lost it), the page reloads anyway. With no worker waiting
+  // (it already took over, or was discarded), a plain reload still fetches
+  // the newest page: the network comes first for page loads.
   const apply = () => {
     const waiting = registration.waiting;
-    if (!waiting) return;
+    record({ kind: "reload-tapped", waiting: Boolean(waiting) });
+    if (!waiting) {
+      reloadOnce();
+      return;
+    }
     activationRequested = true;
-    waiting.postMessage({ type: "SKIP_WAITING" });
+    try {
+      waiting.postMessage({ type: "SKIP_WAITING" });
+    } catch {
+      reloadOnce();
+      return;
+    }
+    takeoverFallback = setTimeout(reloadOnce, APPLY_TAKEOVER_TIMEOUT_MS);
+  };
+
+  const show = () => {
+    record({ kind: "shown" });
+    onUpdateReady(apply);
+  };
+
+  // The page already runs the new deploy: switch the worker in without a
+  // reload (activationRequested stays false, so the takeover does not reload)
+  // and stay ready to notify for a later deploy in this same tab.
+  const switchQuietly = () => {
+    const waiting = registration.waiting;
+    if (!waiting) {
+      notified = false;
+      return;
+    }
+    try {
+      waiting.postMessage({ type: "SKIP_WAITING" });
+    } catch {
+      show();
+      return;
+    }
+    record({ kind: "quiet-switch" });
+    notified = false;
   };
 
   const notify = () => {
     if (notified) return;
     notified = true;
-    onUpdateReady(apply);
+    const check = deps.isPageCurrent;
+    if (!check) {
+      show();
+      return;
+    }
+    check().then(
+      (current) => (current === true ? switchQuietly() : show()),
+      () => show()
+    );
   };
 
   // Case A: a worker is already waiting when we wire up (installed on a prior
@@ -196,10 +292,8 @@ export function createSwUpdateManager(deps: SwUpdateManagerDeps): () => void {
   // waiting update's activation; otherwise a first-time visitor gets bounced
   // back through the route's loading screen after the page has already opened.
   const onControllerChange = () => {
-    if (!activationRequested || refreshing) return;
-    refreshing = true;
-    markReload();
-    reload();
+    if (!activationRequested) return;
+    reloadOnce();
   };
   container.addEventListener("controllerchange", onControllerChange);
 
@@ -224,6 +318,7 @@ export function createSwUpdateManager(deps: SwUpdateManagerDeps): () => void {
     }
     installingListeners.clear();
     container.removeEventListener("controllerchange", onControllerChange);
+    if (takeoverFallback !== null) clearTimeout(takeoverFallback);
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", onVisibility);
     }
@@ -257,6 +352,8 @@ export async function prepareSwBeforeStart(
       reload: deps.reload,
       markReload: deps.markReload,
       activationAlreadyRequested,
+      isPageCurrent: deps.isPageCurrent,
+      onRecord: deps.onRecord,
     });
 
   const existing = await container.getRegistration("/");

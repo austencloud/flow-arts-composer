@@ -106,6 +106,7 @@
   import { supportsWorkerEnvironmentRenderer } from "../worker-renderer/services/worker-environment-renderer";
   import { resolveWorkerScenePreparationProgress } from "../worker-renderer/domain/worker-scene-preparation-progress";
   import { releaseReplayHold } from "#lib/shared/analytics/services/replay-hold.js";
+  import type { Viewer3DSpeedRecord } from "#lib/shared/analytics/viewer-3d-load-events.js";
 
   interface Props {
     sequenceData: SequenceData | null;
@@ -225,6 +226,11 @@
     /** Production-graph instrumentation hook used by focused benchmark hosts. */
     onPerformanceSample?: (sample: RendererPerformanceSample) => void;
     performanceWarmupMs?: number;
+    /**
+     * The visitor record of how fast this 3D viewing runs. The host owns when
+     * it starts and sends; the canvas only feeds it frames and scene state.
+     */
+    speedRecord?: Viewer3DSpeedRecord | null;
     /** Review-only escape hatch for reproducing world-scale camera poses. */
     cameraMaxOrbitDistance?: number;
     /** Review-only field-of-view override; ordinary viewers retain 50 degrees. */
@@ -283,6 +289,7 @@
     renderEmptyScene = false,
     onPerformanceSample,
     performanceWarmupMs = 0,
+    speedRecord = null,
     cameraMaxOrbitDistance,
     cameraFov,
   }: Props = $props();
@@ -376,7 +383,12 @@
   // effects, lighting, or environment detail for a cheaper look mid-session.
   const qualityTierDetector = getQualityTierDetector();
   qualityTierDetector.detectFromBrowserCapabilities();
-  const adaptiveQuality = createAdaptiveQualityState(qualityTierDetector);
+  // The speed record reads the frames the governor is handed, with the same
+  // active flag, on both the worker and the main-thread renderer.
+  const adaptiveQuality = createAdaptiveQualityState(qualityTierDetector, {
+    frameObserver: (deltaSeconds, active) =>
+      speedRecord?.observeFrame(deltaSeconds, active),
+  });
   setAdaptiveQualityContext(adaptiveQuality);
   const environmentTransitionVisual = createEnvironmentTransitionVisualState();
   setEnvironmentTransitionVisualContext(environmentTransitionVisual);
@@ -698,6 +710,20 @@
     ) {
       sceneReady = true;
     }
+  });
+
+  // What the speed record says at its end: scene, tier, resolution, cast.
+  $effect(() => {
+    const record = speedRecord;
+    if (!record) return;
+    const performers = viewer3DState.performerManager.performers.length;
+    record.noteState({
+      scene: viewer3DState.environmentId,
+      tier: adaptiveQuality.tier,
+      pixelRatio: adaptiveQuality.pixelRatio,
+      performerCount: Math.min(visiblePerformerCount ?? performers, performers),
+      sceneReady,
+    });
   });
 
   function handleRendererReadyChange(ready: boolean): void {

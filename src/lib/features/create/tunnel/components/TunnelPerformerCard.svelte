@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
   import { Crossfade } from "#lib/shared/transitions/motion.js";
@@ -310,7 +311,7 @@
           <i class="fas fa-chevron-down compact-more-chevron" aria-hidden="true"
           ></i>
           <i
-            class="fas fa-ellipsis-vertical compact-more-icon"
+            class="{actionIconClass('more')} compact-more-icon"
             aria-hidden="true"
           ></i>
         {/snippet}

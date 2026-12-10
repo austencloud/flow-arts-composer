@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { tick, untrack } from "svelte";
   import { browser } from "$app/env";
   import { afterNavigate, replaceState } from "$app/navigation";
@@ -216,7 +217,7 @@
               <span class="source-preview">{source.preview}</span>
               <span class="source-action"
                 >Read discussion <i
-                  class="fa-solid fa-arrow-up-right-from-square"
+                  class={actionIconClass("external")}
                   aria-hidden="true"
                 ></i></span
               >

@@ -730,6 +730,14 @@
       grid-auto-rows: minmax(0, 1fr) auto;
     }
 
+    /* Construct alone on the first row keeps the height its card needs; an
+       equal share of the board was 10px short on a 375 x 812 phone, so the
+       next row drew over its bottom edge. The rows below share the rest. */
+    .front-door-inner:not(.two-methods)
+      .method-index:has(> .method-item.default-method:first-child) {
+      grid-template-rows: auto auto;
+    }
+
     .front-door-inner:not(.two-methods) .method-item:not(.default-method),
     .front-door-inner:not(.two-methods)
       .method-item:not(.default-method)

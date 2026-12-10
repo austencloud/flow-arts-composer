@@ -100,13 +100,17 @@
   // tiles' 4px frame. Measured on the page, not listed by device.
   const TILE_MIN = 88;
   let heroEl: HTMLElement | undefined = $state();
-  let heroRoom = $state({ w: 0, h: 0 });
+  let heroRoom = $state({ w: 0, h: 0, gap: 0 });
   let heroRow = $state(true);
   function measureHeroRoom() {
     if (!heroEl) return;
+    const style = getComputedStyle(heroEl);
     heroRoom = {
       w: heroEl.clientWidth,
-      h: parseFloat(getComputedStyle(heroEl).getPropertyValue("--fit-area-h")) || 0,
+      h: parseFloat(style.getPropertyValue("--fit-area-h")) || 0,
+      // The words-to-picture gap as the page sets it (--hero-gap on a
+      // phone), so this check and the player's CSS sums agree.
+      gap: parseFloat(style.rowGap) || 0,
     };
   }
   $effect(() => {
@@ -119,9 +123,11 @@
     return () => ro.disconnect();
   });
   $effect(() => {
-    const gap = 0.6 * 16;
     const phone = typeof window !== "undefined" && window.innerWidth < 768;
-    const rowPlayer = Math.min((heroRoom.h - heroCopyH - gap - 4) / 1.25, heroRoom.w);
+    const rowPlayer = Math.min(
+      (heroRoom.h - heroCopyH - heroRoom.gap - 4) / 1.25,
+      heroRoom.w
+    );
     heroRow = !phone || !heroRoom.h || rowPlayer >= TILE_MIN * 4 + 4;
   });
   onMount(() => watchSmallScreen((v) => (small = v)));
@@ -366,20 +372,19 @@
     gap: 0.5em;
   }
 
-  /* Start: the welcome and the way in beside a pictograph drawing itself.
-     Only the picture grows with the window (--fit); the words keep their
-     size. */
+  /* Start: the welcome and the way in beside a pictograph drawing itself,
+     one pair centred in the screen. Only the picture grows with the window
+     (--fit); the words keep their size. */
   .hero {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: center;
-    gap: clamp(1rem, 4vw, 5rem);
+    gap: clamp(2rem, 5vw, 5rem);
   }
   .hero-copy {
     display: flex;
-    flex: 1 1 22rem;
-    max-width: 36rem;
+    flex: 0 1 26rem;
     min-width: 0;
     flex-direction: column;
     align-items: flex-start;
@@ -397,9 +402,25 @@
     gap: 0.75rem;
     margin-top: clamp(1rem, 3vh, 2rem);
   }
+  /* As wide as the picture itself, so the pair centres on what is seen.
+     The showcase sizes its player from the fit box's height (SequenceShowcase,
+     the word stack's --room and --stack-w, with no words over the player);
+     the box can't read that back, so this is the same sum. Change the two
+     together. The beat strip under the player never goes under four 88px
+     beats (the showcase's --strip-w, 22rem), so on a short wide window the
+     box is the strip's width, not the smaller player's. */
   .hero-art {
+    --hero-room: calc(var(--fit-area-h, 100vh) - 3.5rem);
     flex: 0 1 auto;
-    width: min(100%, calc(36rem * var(--fit, 1)));
+    width: max(
+      min(100%, 22rem),
+      min(
+        100%,
+        calc(36rem * var(--fit, 1)),
+        calc(var(--hero-room) - 5.5rem),
+        calc(var(--hero-room) * 0.8)
+      )
+    );
     min-width: 0;
   }
 
@@ -665,10 +686,13 @@
      progress line lies along the canvas edge instead of in a band of its
      own. The laptop layout is untouched. */
   @media (width < 768px) {
+    /* The words as one calm block, then the picture. --hero-gap is the
+       room between them; the player's sums below and the beat-row check in
+       the script (heroRow) read it, so they follow it. */
     .hero {
+      --hero-gap: 0.6rem;
       flex-direction: column;
-      flex-wrap: nowrap;
-      gap: 0.6rem;
+      gap: var(--hero-gap);
     }
     .hero-copy {
       flex: 0 0 auto;
@@ -676,6 +700,8 @@
     }
     .lead {
       text-align: center;
+      text-wrap: balance;
+      line-height: 1.5;
     }
     .intro-actions {
       width: 100%;
@@ -700,7 +726,10 @@
     .hero-art :global(.word-stack) {
       --stack-w: min(
         calc(
-          (var(--fit-area-h, 100vh) - var(--copy-h, 0px) - 1.3rem - 4px) / 1.25
+          (
+              var(--fit-area-h, 100vh) - var(--copy-h, 0px) - var(--hero-gap) -
+                0.7rem - 4px
+            ) / 1.25
         ),
         100cqw,
         calc(36rem * var(--fit, 1))
@@ -714,7 +743,9 @@
     }
     .hero.no-row .hero-art :global(.word-stack) {
       --stack-w: min(
-        calc(var(--fit-area-h, 100vh) - var(--copy-h, 0px) - 0.6rem - 4px),
+        calc(
+          var(--fit-area-h, 100vh) - var(--copy-h, 0px) - var(--hero-gap) - 4px
+        ),
         100cqw,
         calc(36rem * var(--fit, 1))
       );
@@ -740,7 +771,7 @@
      up any size. */
   @media (width < 768px) and (height <= 700px) {
     .hero {
-      gap: 0.4rem;
+      --hero-gap: 0.4rem;
     }
     .lead {
       font-size: var(--font-size-sm);

@@ -17,6 +17,10 @@
   import type { Snippet } from "svelte";
   import type { HTMLAnchorAttributes } from "svelte/elements";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import {
+    actionIconClass,
+    MIRROR_RTL_CLASS,
+  } from "#lib/shared/ui/icons/action-icons.js";
 
   type Props = Omit<HTMLAnchorAttributes, "href" | "children"> & {
     href: string;
@@ -40,12 +44,15 @@
   }: Props = $props();
 
   const external = $derived(/^https?:\/\//.test(href));
+  // Another site uses the icon set's leave-the-app picture. Another page keeps
+  // the pill's own arrow, turned around in a right-to-left language so it
+  // points the way the page reads; down stays down.
   const icon = $derived(
     external
-      ? "fa-arrow-up-right-from-square"
+      ? actionIconClass("external")
       : href.startsWith("#")
-        ? "fa-arrow-down"
-        : "fa-arrow-right"
+        ? "fa-solid fa-arrow-down"
+        : `fa-solid fa-arrow-right ${MIRROR_RTL_CLASS}`
   );
 </script>
 
@@ -56,7 +63,7 @@
   target={external ? "_blank" : undefined}
   rel={external ? "noopener noreferrer" : undefined}
   {...rest}
-  >{@render children()}<i class="fa-solid {icon}" aria-hidden="true"
+  >{@render children()}<i class={icon} aria-hidden="true"
   ></i>{#if external}<span class="sr-only"> {newTabLabel ?? t("animation_opens_new_tab")}</span>{/if}</a
 >
 
@@ -72,7 +79,7 @@
     color: var(--theme-text, #ececf2);
     font-weight: 600;
     text-decoration: none;
-    text-align: left;
+    text-align: start;
     transition:
       border-color var(--duration-fast) var(--ease-standard),
       background-color var(--duration-fast) var(--ease-standard);
@@ -114,7 +121,7 @@
   }
 
   .inline i {
-    margin-left: 0.4em;
+    margin-inline-start: 0.4em;
   }
 
   .wrap {

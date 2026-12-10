@@ -171,6 +171,25 @@ describe("live card rendering lifecycle", () => {
     }
     engine.dispose();
   });
+  // Post Studio photographs its card once per beat. A photograph taken while
+  // the wave is under way kept every cell blank, or on its old drawing, for
+  // the rest of the card (Tess's reel, renders r48 and r49 on 2026-12-03).
+  it("stamps no wave on a card that has the wave switched off", async () => {
+    const { engine, model, deps, setDeps } = setup();
+    setDeps({ ...deps, redrawWave: false });
+    await engine.renderAllCells();
+    setDeps({
+      ...deps,
+      redrawWave: false,
+      sequence: { ...deps.sequence, id: "regenerated" },
+    });
+    await engine.renderAllCells();
+    expect(model.cells).toHaveLength(9);
+    expect(model.cells.every((cell) => cell.live!.wave === undefined)).toBe(
+      true
+    );
+    engine.dispose();
+  });
   // A keyed card glides its props and arrows when a transform swaps its
   // sequence, as the workspace cells do. Each cell needs its own identity,
   // the same before and after, so the old pose is found for the new one.

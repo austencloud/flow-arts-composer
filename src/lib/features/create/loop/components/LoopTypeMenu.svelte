@@ -472,8 +472,9 @@
   }
 
   /* An upright phone: five changes and five ways fit with nothing scrolling.
-     At 360x591 the room under the bar is about 527 - 60 = 467px; this adds
-     up to about 430px in English, German and Arabic. Rows keep 32px. */
+     At 360x591 the room under the bar is about 527 - 60 = 467px; with every
+     change ticked this adds up to about 452px in English and 442px in
+     German. Rows keep 32px. */
   @container loop (max-height: 40rem) {
     .menu {
       padding: 0.375rem;
@@ -494,8 +495,11 @@
       line-height: 1.25;
     }
 
+    /* A time's name often takes two lines here. Without a little air above
+       and below, five of them read as one block of text and nobody can see
+       where one choice ends. A one-line name still sits inside its 32px. */
     .timing {
-      padding-block: 0;
+      padding-block: 0.1875rem;
     }
 
     .timing b {

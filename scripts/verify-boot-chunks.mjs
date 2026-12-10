@@ -73,6 +73,7 @@ const lazyChunks = [
   "vendor-three",
   "vendor-backgrounds",
   "vendor-media-export",
+  "vendor-h264-encoder",
   "vendor-audio-inference",
   "vendor-video-editor",
 ];

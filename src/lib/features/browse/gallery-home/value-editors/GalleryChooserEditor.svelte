@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import CategoryTile from "../CategoryTile.svelte";
   import type { GalleryWorkspaceProps } from "../gallery-workspace-types";
 
@@ -37,13 +38,11 @@
   <header class="drill-head">
     <h2 tabindex="-1">
       {chooserTitle ??
-        (sheet ? "Filter sequences" : "How do you want to browse?")}
+        (sheet ? t("browse_ui_filter_sequences") : t("browse_ui_how_browse"))}
     </h2>
     <p>
       {chooserHint ??
-        (sheet
-          ? "Counts update with your current filters."
-          : "Pick one to narrow it down.")}
+        (sheet ? t("browse_ui_counts_update") : t("browse_ui_pick_one"))}
     </p>
   </header>
   <div class="unified-choice-grid">

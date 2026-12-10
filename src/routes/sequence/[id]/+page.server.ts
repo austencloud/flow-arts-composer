@@ -66,6 +66,9 @@ interface PreparedShortCode {
   sequence: SequenceData | null;
 }
 
+/** The short-code store answered, and no record has this code. */
+const SHORT_CODE_MISSING = "missing";
+
 /**
  * A shared link names its sequence by short code. The browser used to resolve
  * that code itself, which waited for the Firestore SDK to boot and then parsed
@@ -81,14 +84,16 @@ interface PreparedShortCode {
 async function prepareShortCode(
   code: string,
   platformCredential: string | undefined
-): Promise<PreparedShortCode | null> {
+): Promise<PreparedShortCode | typeof SHORT_CODE_MISSING | null> {
   if (!isScannableShortCode(code)) return null;
   try {
     const record = await fetchPublicShortCodeRecord(code, {
       projectId: PROJECT_ID,
       timeoutMs: PUBLISHED_META_TIMEOUT_MS,
     });
-    if (!record) return null;
+    // A clean "not found" (a 404), not a failed read: the reader throws on
+    // every other status, which lands in the catch below.
+    if (!record) return SHORT_CODE_MISSING;
     const [sequence, meta] = await Promise.all([
       prepareScanViewerPayload(code, record).then(
         (prepared) => prepared?.sequence ?? null,
@@ -120,6 +125,11 @@ export const load: PageServerLoad = async ({ params, url }) => {
   const fallback = createUnverifiedMeta(url);
   let meta = fallback;
   let preparedSequence: SequenceData | null = null;
+  // The server looked for this short code and the store has no such record.
+  // The browser still tries its own stores (a device's codes, the signed-in
+  // library), but gives up on screen within a few seconds instead of after
+  // every lookup has run (18 to 28 s on a phone, 2026-12-05).
+  let sequenceMissing = false;
 
   try {
     const parsed = parseSequenceRouteId(params.id);
@@ -155,12 +165,14 @@ export const load: PageServerLoad = async ({ params, url }) => {
       // release metadata, and the visit is not a crawl target. Waiting on
       // Firestore here held every scanned card on a loading screen.
       const credential = workerEnv()?.FIREBASE_SERVICE_ACCOUNT_JSON;
-      const [published, shortCode] = await Promise.all([
+      const [published, prepared] = await Promise.all([
         loadPublishedMeta(parsed.legacyId, fallback, credential),
         prepareShortCode(parsed.legacyId, credential),
       ]);
+      const shortCode = prepared === SHORT_CODE_MISSING ? null : prepared;
       const resolvedPublished =
         published.source === "catalog" || published.source === "public";
+      sequenceMissing = prepared === SHORT_CODE_MISSING && !resolvedPublished;
       // A published record of the same id wins; otherwise the code names it.
       meta = !resolvedPublished && shortCode ? shortCode.meta : published;
       preparedSequence = shortCode?.sequence ?? null;
@@ -172,9 +184,12 @@ export const load: PageServerLoad = async ({ params, url }) => {
   return {
     meta,
     seo: buildSequenceSeo(params.id, meta),
-    // Prototype: `?frame=1` server-renders the record's first frame while the
-    // viewer loads. Read here so the server and the client agree.
-    firstFrame: url.searchParams.get("frame") === "1",
+    // The record's first frame (word, facts, stored picture), drawn by the
+    // server and kept until the sequence plays. On by default since
+    // 2026-12-06; `?frame=0` turns it off for comparison. Read here so the
+    // server and the client agree.
+    firstFrame: url.searchParams.get("frame") !== "0",
+    sequenceMissing,
     // A released catalog card plays its catalog record, never the code's copy.
     preparedSequence: meta.source === "catalog" ? null : preparedSequence,
   };

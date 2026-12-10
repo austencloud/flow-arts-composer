@@ -15,13 +15,6 @@ function relationshipState(
     isLoadingLength: false,
     pendingSide: null,
     isFusing: false,
-    tndSelection: {
-      mode: "TO",
-      quarterOffset: "cw",
-      invert: false,
-      rewind: false,
-    },
-    tndCheck: null,
     ruleAdjusted: false,
     previewSequence: null,
     setMode: vi.fn(),

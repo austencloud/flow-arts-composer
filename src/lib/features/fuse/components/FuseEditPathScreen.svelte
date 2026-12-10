@@ -5,7 +5,9 @@
   happens here rather than in a popover over a busy card. Everything on this
   screen changes the path that is on screen; nothing here is a setting for new
   paths (those live beside Regenerate). The changes are Construct's sequence
-  transforms, gated by Fuse so every result still closes as a LOOP.
+  transforms, gated by Fuse so every result still closes as a LOOP. A
+  different path altogether (a saved LOOP, a shape, one built step by step) is
+  picked from the path's own menu, not here.
 -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
@@ -14,8 +16,6 @@
   import SequenceTransformActions from "#lib/shared/create/components/SequenceTransformActions.svelte";
   import { loopStartPickTarget } from "#lib/features/create/shared/services/choose-start-analyzer.js";
   import { getSettings } from "#lib/shared/application/state/app-state.svelte.js";
-  import { ensureGuestIdentity } from "#lib/shared/auth/services/guest-identity.js";
-  import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
   import { Crossfade, flyFade } from "#lib/shared/transitions/motion.js";
   import { getFuseContext } from "../context/fuse-context";
@@ -28,18 +28,13 @@
     type FuseEditArrangement,
   } from "../services/fuse-workspace-split";
   import FuseLivePathGrid from "./FuseLivePathGrid.svelte";
-  import FuseSoloLoopPicker from "./FuseSoloLoopPicker.svelte";
-  import FuseVtgPathPicker from "./FuseVtgPathPicker.svelte";
 
   let {
     side,
     onClose,
-    onBuildPath,
   }: {
     side: FuseSide;
     onClose: () => void;
-    /** Opens the step-by-step builder for this hand. */
-    onBuildPath: (side: FuseSide) => void;
   } = $props();
 
   const { state: fuseState } = getFuseContext();
@@ -149,38 +144,10 @@
     return () => observer.disconnect();
   });
 
-  // --- Replace it: a different path for this hand altogether. ---
-  let pickerOpen = $state(false);
-  let vtgOpen = $state(false);
-
-  async function openSavedLoops(): Promise<void> {
-    await ensureGuestIdentity();
-    pickerOpen = true;
-  }
-
-  async function handleLibrarySelect(selected: SequenceData): Promise<void> {
-    await fuseState.setSource(side, selected, {
-      kind: "library",
-      id: selected.id,
-      word: selected.word,
-      name: selected.name,
-    });
-  }
-
-  async function handleVtgSelect(
-    selected: SequenceData,
-    shapeLabel: string
-  ): Promise<void> {
-    await fuseState.setSource(side, selected, {
-      kind: "vtg",
-      label: shapeLabel,
-    });
-  }
-
   let doneButton = $state<HTMLElement | null>(null);
 
   function handleKeydown(event: KeyboardEvent): void {
-    if (event.key !== "Escape" || pickerOpen || vtgOpen) return;
+    if (event.key !== "Escape") return;
     if (picking) {
       cancelPicking();
       return;
@@ -223,7 +190,9 @@
         </PanelButton>
       </div>
     {:else}
-      <span class="step-count">{t("fuse_steps_count", { count: stepCount })}</span>
+      <span class="step-count"
+        >{t("fuse_steps_count", { count: stepCount })}</span
+      >
       <div class="edit-done" bind:this={doneButton}>
         <PanelButton variant="primary" onclick={onClose}
           >{t("fuse_action_done")}</PanelButton
@@ -233,7 +202,9 @@
   </header>
 
   <div class="edit-body">
-    <section class="path-stage" aria-label={t(
+    <section
+      class="path-stage"
+      aria-label={t(
         side === "left" ? "fuse_side_left_path" : "fuse_side_right_path"
       )}
     >
@@ -273,7 +244,8 @@
     </section>
 
     <section class="change-panel" aria-label={t("fuse_edit_change_title")}>
-      <span class="panel-label change-label">{t("fuse_edit_change_title")}</span>
+      <span class="panel-label change-label">{t("fuse_edit_change_title")}</span
+      >
       <div class="change-box" bind:this={changeBox}>
         <SequenceTransformActions
           fitBox={changeFitBox}
@@ -304,56 +276,8 @@
         />
       </div>
     </section>
-
-    <section class="replace-panel" aria-label={t("fuse_edit_replace_aria")}>
-      <span class="panel-label">{t("fuse_edit_replace_title")}</span>
-      <div class="replace-actions">
-        <PanelButton
-          variant="secondary"
-          disabled={busy}
-          onclick={() => void openSavedLoops()}
-        >
-          <i class="fas fa-book" aria-hidden="true"></i>
-          {t("fuse_picker_saved_loop")}
-        </PanelButton>
-        <PanelButton
-          variant="secondary"
-          disabled={busy}
-          onclick={() => (vtgOpen = true)}
-        >
-          <i class="fas fa-fan" aria-hidden="true"></i>
-          {t("fuse_edit_a_shape")}
-        </PanelButton>
-        <PanelButton
-          variant="secondary"
-          disabled={busy}
-          onclick={() => onBuildPath(side)}
-        >
-          <i class="fas fa-route" aria-hidden="true"></i>
-          {t("fuse_edit_build_it")}
-        </PanelButton>
-      </div>
-    </section>
   </div>
 </div>
-
-{#if pickerOpen}
-  <FuseSoloLoopPicker
-    open
-    {side}
-    length={source.recipe.requestedLength}
-    onSelect={handleLibrarySelect}
-    onClose={() => (pickerOpen = false)}
-  />
-{/if}
-
-{#if vtgOpen}
-  <FuseVtgPathPicker
-    {side}
-    onSelect={handleVtgSelect}
-    onClose={() => (vtgOpen = false)}
-  />
-{/if}
 
 <style>
   .edit-screen {
@@ -362,6 +286,10 @@
     z-index: 20;
     inset: 0;
     display: grid;
+    /* One column the screen's own width. Left to grow, it took the width of
+       the longest unwrapped label, and in German or Russian that pushed Done
+       and the right-hand tiles off a phone. */
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     gap: var(--settings-spacing-sm, 10px);
     padding: var(--settings-spacing-sm, 10px);
@@ -439,15 +367,18 @@
     background: var(--source-color);
   }
 
+  /* The title says which hand is being edited, so it is never cut short: a
+     long language ("Linken Pfad bearbeiten") wraps to a second line between
+     words instead of ending in "…". */
   .edit-head h2 {
     min-width: 0;
     margin: 0;
-    overflow: hidden;
     color: var(--theme-text, #fff);
     font-size: var(--font-size-base, 16px);
     font-weight: 700;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.2;
+    overflow-wrap: break-word;
+    text-wrap: balance;
   }
 
   .step-count {
@@ -475,23 +406,20 @@
     font-weight: 700;
   }
 
-  /* Phone first: the path is the hero, with the change tiles and one row of
-     replace buttons under it. */
+  /* Phone first: the path is the hero, with the change tiles under it. */
   .edit-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas:
       "stage"
-      "change"
-      "replace";
+      "change";
     gap: var(--settings-spacing-sm, 10px);
     min-height: 0;
   }
 
   .path-stage,
-  .change-panel,
-  .replace-panel {
+  .change-panel {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -514,10 +442,6 @@
 
   .change-panel {
     grid-area: change;
-  }
-
-  .replace-panel {
-    grid-area: replace;
   }
 
   .panel-label {
@@ -571,23 +495,6 @@
     min-height: 0;
   }
 
-  .replace-actions {
-    display: grid;
-    flex: 1 1 auto;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .replace-actions :global(.panel-btn) {
-    justify-content: center;
-    gap: 6px;
-    width: 100%;
-    min-height: 40px;
-    padding: 4px 6px;
-    font-size: var(--font-size-compact, 12px);
-    white-space: nowrap;
-  }
-
   .edit-screen.phone .change-panel {
     padding: 6px;
   }
@@ -608,16 +515,8 @@
       padding-block: 3px;
     }
 
-    .edit-screen.phone :is(.path-stage, .replace-panel) {
+    .edit-screen.phone .path-stage {
       padding: 6px;
-    }
-
-    .edit-screen.phone .replace-panel .panel-label {
-      display: none;
-    }
-
-    .edit-screen.phone .replace-actions :global(.panel-btn) {
-      min-height: 36px;
     }
 
     .edit-screen.phone .change-box :global(.grid-btn) {
@@ -650,10 +549,6 @@
     .edit-screen.phone .change-box :global(.grid-btn) {
       min-height: 80px;
     }
-
-    .edit-screen.phone .replace-actions :global(.panel-btn) {
-      min-height: 48px;
-    }
   }
 
   /* A tablet held upright, an open Fold: the same stack, with room for the
@@ -675,26 +570,12 @@
     display: inline;
   }
 
-  .edit-screen.stacked .replace-actions :global(.panel-btn) {
-    min-height: var(--min-touch-target, 44px);
-    font-size: var(--font-size-sm, 14px);
-  }
-
-  /* Wider than tall: the path fills the left; the change tiles and the replace
-     buttons stack in a column on the right. */
+  /* Wider than tall: the path fills the left; the change tiles take a column
+     on the right. */
   .edit-screen.beside .edit-body {
     grid-template-columns: minmax(0, 1fr) clamp(322px, 32%, 460px);
-    grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "stage change"
-      "stage replace";
-  }
-
-  /* The side column is narrow too, so each label sits under its icon. */
-  .edit-screen.beside .replace-actions :global(.panel-btn) {
-    flex-direction: column;
-    gap: 4px;
-    min-height: 56px;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "stage change";
   }
 
   .edit-screen.beside .change-box {
@@ -702,13 +583,13 @@
   }
 
   /* The panel already insets the tiles; their own inset would set them in from
-     the heading above and the buttons below. */
+     the heading above. */
   .edit-screen.beside .change-box :global(.actions-container.desktop) {
     padding-inline: 0;
   }
 
-  /* A sideways phone: the tiles and buttons say what they do, and they need
-     the headings' height. */
+  /* A sideways phone: the tiles say what they do, and they need the headings'
+     height. */
   @container fuse (max-height: 480px) {
     .edit-screen.beside {
       gap: 8px;
@@ -722,11 +603,6 @@
     .edit-screen.beside .panel-label,
     .edit-screen.beside .stage-banner.hint {
       display: none;
-    }
-
-    .edit-screen.beside .replace-actions :global(.panel-btn) {
-      gap: 2px;
-      min-height: 44px;
     }
   }
 </style>

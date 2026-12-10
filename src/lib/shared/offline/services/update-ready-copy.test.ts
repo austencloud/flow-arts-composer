@@ -30,4 +30,17 @@ describe("updateReadyMessage", () => {
       await updateReadyMessage("0.50.0", () => new Promise(() => {}), 5)
     ).toBe(GENERIC_UPDATE_MESSAGE);
   });
+
+  it("uses the visitor's words when given them", async () => {
+    const words = {
+      generic: "Ein Update ist bereit.",
+      release: (v: string) => `TKA v${v} ist bereit.`,
+    };
+    expect(await updateReadyMessage("0.50.0", async () => "0.51.0", 50, words)).toBe(
+      "TKA v0.51.0 ist bereit."
+    );
+    expect(await updateReadyMessage("0.51.0", async () => "0.51.0", 50, words)).toBe(
+      "Ein Update ist bereit."
+    );
+  });
 });

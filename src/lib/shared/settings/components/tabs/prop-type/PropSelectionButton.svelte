@@ -112,7 +112,9 @@
     justify-content: flex-start;
     gap: 6px;
     padding: 10px 8px 8px;
-    overflow: hidden;
+    /* Visible, so the corner tick can sit half outside the tile; the picture
+       and the name each clip themselves. */
+    overflow: visible;
     color: var(--theme-text);
     background:
       linear-gradient(
@@ -300,10 +302,14 @@
     pointer-events: none;
   }
 
+  /* The tick sits on the tile's top-right corner, half outside it, so it
+     never covers the prop drawing: on a small phone tile the drawing fills
+     the corner where the tick used to sit. A ring in the panel colour cuts it
+     cleanly out of the selection outline. */
   .checkmark-container {
     position: absolute;
-    top: 7px;
-    right: 7px;
+    top: -8px;
+    right: -8px;
     z-index: 10;
     display: flex;
     gap: 3px;
@@ -319,6 +325,7 @@
     border-radius: 50%;
     font-size: 11px;
     font-weight: 700;
+    outline: 2px solid var(--theme-panel-bg, #0b0b12);
     animation: ios-checkmark-pop var(--transition-bounce);
   }
 

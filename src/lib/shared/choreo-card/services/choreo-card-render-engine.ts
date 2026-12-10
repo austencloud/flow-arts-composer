@@ -89,6 +89,11 @@ export interface ChoreoCardRenderDeps {
   readonly livePictographs?: boolean;
   /** The card's stable identity; each live cell extends it with its index. */
   readonly transitionKey?: string | null;
+  /**
+   * False keeps a card that is handed a new sequence from redrawing on the
+   * wave (card-redraw-wave.ts): each cell shows its new drawing at once.
+   */
+  readonly redrawWave?: boolean;
   readonly sequence: SequenceData;
   readonly renderOptions: PreviewCellRenderOptions;
   readonly leftPropType: PropType | undefined;
@@ -381,10 +386,12 @@ export function createChoreoCardRenderEngine(
         const cells = cardCells(deps);
         // A card already drawing live is being handed new content: each cell
         // whose drawing changes redraws on one wave from the top-left cell
-        // (card-redraw-wave.ts). The first paint has nothing to replace.
-        const waveStartedAt = model.cells.some((cell) => cell.live)
-          ? performance.now()
-          : null;
+        // (card-redraw-wave.ts). The first paint has nothing to replace,
+        // and a card that has the wave switched off swaps at once.
+        const waveStartedAt =
+          deps.redrawWave !== false && model.cells.some((cell) => cell.live)
+            ? performance.now()
+            : null;
         model.cells = buildPlaceholders(deps, columns).map((cell) => ({
           ...cell,
           live: {

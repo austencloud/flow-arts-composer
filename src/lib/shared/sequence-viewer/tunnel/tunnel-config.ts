@@ -64,13 +64,6 @@ export interface TunnelConfig {
   speedOverrides: Record<number, number>;
 }
 
-/** A generated copy: baked spatial ops + its sample-time modulators. */
-export interface TunnelCopy {
-  ops: CopyOp[];
-  staggerSteps: number;
-  speed: number;
-}
-
 /** Selectable rotational folds (ascending — the ladder `clampConfig` walks). */
 export const FOLD_OPTIONS = [1, 2, 4, 8];
 
@@ -212,15 +205,6 @@ export function copyModulators(cfg: TunnelConfig): { staggerSteps: number; speed
   return out;
 }
 
-/** Full copy descriptors (ops + modulators). Used by tests + the playground. */
-export function generateCopies(cfg: TunnelConfig): TunnelCopy[] {
-  const ops = generateCopyOps(cfg);
-  const mods = copyModulators(cfg);
-  return ops.map((o, i) => {
-    const m = mods[i] ?? { staggerSteps: 0, speed: 1 };
-    return { ops: o, staggerSteps: m.staggerSteps, speed: m.speed };
-  });
-}
 
 /**
  * Clamp the generators (Fold, then Flip, then Mirror) so the image count fits a

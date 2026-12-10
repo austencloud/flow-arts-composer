@@ -143,6 +143,30 @@ describe("PropPlacementGrid", () => {
       .toHaveTextContent("Position ready");
   });
 
+  it("keeps a caller's complete line up except while a prop is being moved", async () => {
+    const line = "To move a prop, tap Left or Right, then a point";
+    render(PropPlacementGrid, {
+      gridMode: GridMode.DIAMOND,
+      leftPropType: PropType.TORCH,
+      rightPropType: PropType.BIGTORCH,
+      editAfterCompletion: true,
+      completePrompt: line,
+    });
+    const prompt = page.getByTestId("placement-prompt");
+
+    await expect.element(prompt).toHaveTextContent("Place the left prop");
+    await page.getByRole("button", { name: "East point" }).click();
+    await page.getByRole("button", { name: "West point" }).click();
+    await expect.element(prompt).toHaveTextContent(line);
+
+    await page.getByRole("button", { name: "Move left prop" }).click();
+    await expect
+      .element(prompt)
+      .toHaveTextContent("Choose a new location for the left prop");
+    await page.getByRole("button", { name: "North point" }).click();
+    await expect.element(prompt).toHaveTextContent(line);
+  });
+
   it("edits either prop after completion and restores one placement with Undo", async () => {
     const onChange = vi.fn();
     render(PropPlacementGrid, {

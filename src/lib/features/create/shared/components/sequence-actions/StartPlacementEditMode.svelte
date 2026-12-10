@@ -318,6 +318,18 @@
     display: contents;
   }
 
+  /* Hands stay physical in every language (Austen, 12-05): in Arabic the page
+     mirrors, but the Left / Right hand picker keeps the left hand on the left and the right hand on
+     the right, as on the body and in the pictograph. The words inside still
+     read right to left. */
+  .hand-picker-slot:dir(rtl) :global(.ui-segments) {
+    direction: ltr;
+  }
+
+  .hand-picker-slot:dir(rtl) :global(.ui-segments > button) {
+    direction: rtl;
+  }
+
   /* Side: the controls stand in the column beside the board, so Location and
      Orientation stack. Stack: they share the full width when two fit. */
   .start-placement-controls.phone.side .prop-controls,

@@ -80,6 +80,10 @@ export interface UserFeatureOverrides {
 const CORE_USER_MODULES: ModuleId[] = [
   "create",
   "browse",
+  // Creators became its own section on 2026-07-27, meant to be open to
+  // guests with a menu entry; it was never added here, so only admins saw it
+  // in the menu. Austen, 2026-12-05: in the menu for everyone.
+  "creators",
   "settings",
   "feedback",
 ];
@@ -101,7 +105,7 @@ const TESTER_MODULES: ModuleId[] = ["choreo"];
  * regardless of the parent module's role.
  * Format: "moduleId:tabId"
  */
-const ADMIN_ONLY_TABS: string[] = ["create:loop"];
+const ADMIN_ONLY_TABS: string[] = [];
 
 /** Whether a tab is still being built, and so held back from visitors. */
 export function isTabInDevelopment(moduleId: string, tabId: string): boolean {

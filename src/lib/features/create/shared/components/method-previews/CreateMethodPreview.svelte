@@ -150,13 +150,26 @@
     destroyed = true;
   });
 
+  // Boot timing marks, read by scripts/startup-waterfall.mjs: when each
+  // card's scene code arrived and when its finished picture was drawn. On a
+  // first visit the boot screen waits for the last of these.
+  function mark(step: string): void {
+    try {
+      performance.mark(`create:preview:${methodId}:${step}`);
+    } catch {
+      // Marks are timing only.
+    }
+  }
+
   function handleReady(): void {
     if (destroyed || ready) return;
     ready = true;
+    mark("ready");
     onready?.(methodId);
   }
 
   function handleStatus(status: "loading" | "loaded" | "error"): void {
+    if (status === "loaded") mark("loaded");
     if (status === "error" && !destroyed && !ready) onfailed?.(methodId);
   }
 </script>

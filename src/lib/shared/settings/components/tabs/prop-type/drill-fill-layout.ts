@@ -32,15 +32,17 @@ export interface DrillFillLayout {
 export function drillFillLayout(
   count: number,
   width: number,
-  height: number
+  height: number,
+  /** The grid's gap; a picker short of room draws its tiles 4px apart. */
+  gap = TILE_GAP
 ): DrillFillLayout | null {
   if (count === 0 || width <= 0 || height <= 0) return null;
   let best: { cols: number; rowHeight: number; art: number } | null = null;
   for (let cols = 1; cols <= Math.min(count, MAX_COLS); cols += 1) {
     const rows = Math.ceil(count / cols);
-    const colWidth = (width - TILE_GAP * (cols - 1)) / cols;
+    const colWidth = (width - gap * (cols - 1)) / cols;
     const rowHeight = Math.min(
-      (height - TILE_GAP * (rows - 1)) / rows,
+      (height - gap * (rows - 1)) / rows,
       colWidth * MAX_ROW_ASPECT
     );
     const art = Math.min(

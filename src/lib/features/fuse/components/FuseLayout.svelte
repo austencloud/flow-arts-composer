@@ -1,7 +1,12 @@
 <script lang="ts">
   import { flushSync, tick, untrack } from "svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
-  import { growFade, motionDuration } from "#lib/shared/transitions/motion.js";
+  import {
+    flyFade,
+    growFade,
+    motionDuration,
+  } from "#lib/shared/transitions/motion.js";
+  import { DURATION } from "#lib/shared/transitions/transitions.js";
   import { startMorph } from "#lib/shared/transitions/results-morph.js";
   import {
     createLayoutMotion,
@@ -13,15 +18,14 @@
     LANDSCAPE_THRESHOLDS,
   } from "#lib/shared/device/domain/constants/device-constants.js";
   import { openSequenceViewer } from "#lib/shared/sequence-viewer/services/sequence-viewer-navigator.js";
-  import { getLibrarySaveService } from "#lib/features/library/get-library-save-service.js";
+  import { isSequenceOverlayOpen } from "#lib/shared/sequence-viewer/state/sequence-viewer-overlay-state.svelte.js";
   import WorkspaceShareSheet from "#lib/features/create/shared/workspace-panel/shared/components/buttons/WorkspaceShareSheet.svelte";
+  import SaveToLibraryView from "#lib/features/create/shared/components/SaveToLibraryView.svelte";
   import { getSettings } from "#lib/shared/application/state/app-state.svelte.js";
   import {
     createSequenceData,
     type SequenceData,
   } from "#lib/shared/foundation/domain/models/sequence-data.js";
-  import { showToast } from "#lib/shared/toast/state/toast-state.svelte.js";
-  import { LibraryError } from "#lib/shared/library/domain/library-error.js";
   import { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
   import {
     fitsFuseRecipeColumn,
@@ -65,6 +69,10 @@
   let containerElement = $state<HTMLDivElement | null>(null);
   let compact = $state(true);
   let shortLandscape = $state(false);
+  // A phone on its side has height for nothing but the result: the Separate |
+  // Linked switch joins the controls in the column beside it instead of
+  // taking a row of its own above it.
+  const headerBeside = $derived(compact && shortLandscape);
   // The rule editor is a recipe destination whenever Linked is on: the rule
   // line in the header (beside the switch on a wide screen, under it on a
   // phone) opens it as its own screen or in the recipe column. Separate has no
@@ -82,7 +90,14 @@
   let editSide = $state<FuseSide | null>(null);
   let pathBuilderOpen = $state(false);
   let pathBuilderSide = $state<FuseSide | null>(null);
-  let isSavingResult = $state(false);
+  // Save opens the Save to Library panel Generate and Construct use, for the
+  // result as built when Save was pressed: props, public or private, a note,
+  // then Save or Cancel. Nothing is saved until that Save.
+  let saveSequence = $state.raw<SequenceData | null>(null);
+  let saveOpen = $state(false);
+  let preparingSave = false;
+  let saveReturnFocus: HTMLElement | null = null;
+  let saveScreenEl = $state<HTMLDivElement | null>(null);
   // Share opens the shared share sheet over Fuse; the sequence viewer is never
   // involved. The sheet shares the fused result as built when Share was pressed.
   let shareSequence = $state.raw<SequenceData | null>(null);
@@ -173,6 +188,13 @@
       )
   );
   const recipeColumn = $derived(fuseRecipePanel.open && recipeColumnFits);
+  // Where the recipe column fits, the save panel takes that column and the
+  // result keeps playing beside it, as Create keeps the sequence beside its
+  // save panel. Anywhere narrower, saving is a screen of its own over the
+  // page, with the steps in the middle (Create's phone save screen).
+  const saveColumn = $derived(saveOpen && recipeColumnFits);
+  const saveScreen = $derived(saveOpen && !recipeColumnFits);
+  const sideColumn = $derived(recipeColumn || saveColumn);
   // What the three columns are worth to each other. Each states the width it
   // wants and the width it can survive on, and any shortfall is shared between
   // all three rather than dropped on whichever one has no floor of its own —
@@ -227,10 +249,10 @@
   // whole animation squished, reflowing its own contents every frame.
   const openColumnWidths = $derived(settleColumnWidths(true));
   const columnWidths = $derived(
-    recipeColumn ? openColumnWidths : settleColumnWidths(false)
+    sideColumn ? openColumnWidths : settleColumnWidths(false)
   );
   const recipeTargetWidth = $derived(openColumnWidths.recipe);
-  const recipeColumnWidth = $derived(recipeColumn ? recipeTargetWidth : 0);
+  const recipeColumnWidth = $derived(sideColumn ? recipeTargetWidth : 0);
 
   // The grid track animating open is the one moment on this page where the
   // frame budget is fully spoken for, and the animated backdrop repaints a
@@ -274,8 +296,70 @@
     return () => clearTimeout(timer);
   });
 
+  // The control that opened the hand settings, the rule or Customize gets
+  // focus back when the panel closes, the way Edit path's does. Without it a
+  // keyboard user was dropped on the page body, dozens of Tab stops from where
+  // they were.
+  let recipeReturnFocus: HTMLElement | null = null;
+
+  // What gets focus back when a panel or screen closes: the control that
+  // opened it, or, for a menu item, which is gone by then, the menu's own
+  // button.
+  function focusOpener(): HTMLElement | null {
+    let active = document.activeElement;
+    const menu =
+      active instanceof HTMLElement ? active.closest('[role="menu"]') : null;
+    if (menu) {
+      active =
+        menu.parentElement?.querySelector<HTMLElement>("[aria-haspopup]") ??
+        active;
+    }
+    return active instanceof HTMLElement && active !== document.body
+      ? active
+      : null;
+  }
+
+  function rememberRecipeOpener(): void {
+    const opener = focusOpener();
+    // Opening one panel from inside another keeps the first opener.
+    if (opener?.closest(".fuse-recipe-column, .customize-dock")) return;
+    recipeReturnFocus = opener;
+  }
+
+  // A control outside this file can open the panel by itself (the Linked
+  // badge on the stage opens the rule), so a panel that opens with no opener
+  // noted takes whatever has focus at that moment.
+  let recipeWasOpen = false;
+  $effect(() => {
+    const open = fuseRecipePanel.open;
+    if (open && !recipeWasOpen && !recipeReturnFocus) rememberRecipeOpener();
+    // Closed some other way than closeRecipe: forget the old opener.
+    if (!open) recipeReturnFocus = null;
+    recipeWasOpen = open;
+  });
+
+  // The save panel leaves the way the recipe does: it stays in its column
+  // while the track closes over it, switched off so Enter and Escape are no
+  // longer its.
+  let saveColumnMounted = $state(false);
+  $effect(() => {
+    if (saveColumn) {
+      saveColumnMounted = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      saveColumnMounted = false;
+    }, motionDuration(RECIPE_TRANSITION_MS));
+    return () => clearTimeout(timer);
+  });
+
   function closeRecipe(): void {
     fuseRecipePanel.open = false;
+    const target = recipeReturnFocus;
+    recipeReturnFocus = null;
+    void tick().then(() => {
+      if (target?.isConnected) target.focus({ preventScroll: true });
+    });
   }
 
   // Widening past the column threshold with the sheet open closes the sheet,
@@ -331,8 +415,11 @@
     if (!element || typeof ResizeObserver === "undefined") return;
 
     const updateLayoutMode = (width: number, height: number) => {
+      // A small phone on its side counts too: at 667x375 the app's rail leaves
+      // Fuse 595px, and under the old 600px floor the result was stacked into
+      // an 89px thumbnail between the paths' toolbar and the buttons.
       const useShortLandscape =
-        width >= BREAKPOINTS.PORTRAIT_MOBILE &&
+        width >= BREAKPOINTS.SMALL_MOBILE &&
         width > height &&
         height < LANDSCAPE_THRESHOLDS.MAX_PHONE_HEIGHT;
       const useTallPortrait = fitsFuseTallPortraitWorkspace({
@@ -373,7 +460,7 @@
   let rowsBeside = $state(false);
   let rowsGliding = $state(false);
   const recipeRoom = $derived(
-    recipeColumn ? recipeTargetWidth + (workspaceColumnGap || CARD_GAP) : 0
+    sideColumn ? recipeTargetWidth + (workspaceColumnGap || CARD_GAP) : 0
   );
   const sideDecision = $derived(
     compact
@@ -395,6 +482,11 @@
           actionsWidth: fuseRowActions.width || ACTIONS_FALLBACK_W,
           flowWidth: fuseRowActions.flow,
           current: rowsBeside,
+          // customizeOpen is declared further down; this is the same test.
+          customizeDocked:
+            fuseRecipePanel.open &&
+            fuseRecipePanel.content === "customize" &&
+            !recipeColumn,
         })
   );
   // The first layout is a starting state; only a change after it glides.
@@ -464,7 +556,13 @@
     )
   );
 
+  // Building the result pauses the preview, as it does for Share. Coming back
+  // from the viewer puts it back the way it was: a result that was playing
+  // plays again.
+  let resumePreviewAfterViewer = false;
+
   async function handleOpenViewer(): Promise<void> {
+    const wasPlaying = fuseState.clockRunning;
     const sequence = await fuseState.buildFusedSequence();
     if (!sequence) return;
 
@@ -475,10 +573,20 @@
         returnLabel: t("fuse_layout_return_label"),
         initialBpm: fuseState.bpm,
       });
+      resumePreviewAfterViewer = wasPlaying;
     } catch (failure) {
       fuseState.reportViewerFailure(failure);
     }
   }
+
+  $effect(() => {
+    if (isSequenceOverlayOpen()) return;
+    untrack(() => {
+      if (!resumePreviewAfterViewer) return;
+      resumePreviewAfterViewer = false;
+      if (!fuseState.clockRunning) fuseState.toggleClock();
+    });
+  });
 
   async function handleShare(): Promise<void> {
     // Building the result pauses the preview. Closing the sheet puts Fuse back
@@ -500,12 +608,13 @@
   }
 
   async function handleSaveResult(): Promise<void> {
-    if (isSavingResult) return;
-    const sequence = await fuseState.buildFusedSequence();
-    if (!sequence) return;
-    isSavingResult = true;
+    if (saveOpen || preparingSave) return;
+    preparingSave = true;
+    const opener = focusOpener();
     try {
-      const intended = createSequenceData({
+      const sequence = await fuseState.buildFusedSequence();
+      if (!sequence) return;
+      saveSequence = createSequenceData({
         ...sequence,
         intendedProp: {
           leftPropType: settings.leftPropType ?? PropType.STAFF,
@@ -513,43 +622,41 @@
           catDogMode: settings.catDogMode ?? false,
         },
       });
-      const name = intended.word || intended.name || "Fused LOOP";
-      await getLibrarySaveService().saveSequence(intended, {
-        name,
-        visibility: "private",
-        tags: [],
-        notes: "Created in Fuse",
-        analyticsSource: "fuse",
-      });
-      showToast(t("fuse_layout_toast_saved"), "success");
-    } catch (failure) {
-      if (
-        failure instanceof LibraryError &&
-        failure.code === "ALREADY_EXISTS"
-      ) {
-        showToast(t("fuse_layout_toast_already_saved"), "info");
-        return;
+      saveReturnFocus = opener;
+      // The panel takes the recipe's place, as Create's save view takes the
+      // tools' place.
+      fuseRecipePanel.open = false;
+      saveOpen = true;
+      // The save screen covers the page and makes it inert, which would drop
+      // focus to the document: it goes to the screen instead.
+      if (saveScreen) {
+        await tick();
+        saveScreenEl?.focus({ preventScroll: true });
       }
-      console.error("[FuseLayout] Failed to save fused LOOP", failure);
-      const message =
-        failure instanceof Error
-          ? failure.message
-          : t("fuse_layout_toast_save_failed");
-      showToast(message, "error");
     } finally {
-      isSavingResult = false;
+      preparingSave = false;
     }
   }
+
+  function closeSave(): void {
+    saveOpen = false;
+    const target = saveReturnFocus;
+    saveReturnFocus = null;
+    void tick().then(() => {
+      if (target?.isConnected) target.focus({ preventScroll: true });
+    });
+  }
+
+  const saveWord = $derived(
+    saveSequence?.word || saveSequence?.name || "Fused LOOP"
+  );
 
   // The control that opened the edit screen gets focus back when it closes,
   // once the workspace is no longer inert.
   let editReturnFocus: HTMLElement | null = null;
 
   function openEditPath(side: FuseSide): void {
-    editReturnFocus =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    editReturnFocus = focusOpener();
     editSide = side;
   }
 
@@ -562,7 +669,10 @@
     });
   }
 
+  let pathBuilderReturnFocus: HTMLElement | null = null;
+
   function openPathBuilder(side: FuseSide): void {
+    pathBuilderReturnFocus = focusOpener();
     pathBuilderSide = side;
     pathBuilderOpen = true;
   }
@@ -570,6 +680,11 @@
   function closePathBuilder(): void {
     pathBuilderOpen = false;
     pathBuilderSide = null;
+    const target = pathBuilderReturnFocus;
+    pathBuilderReturnFocus = null;
+    void tick().then(() => {
+      if (target?.isConnected) target.focus({ preventScroll: true });
+    });
   }
 
   function openSettings(
@@ -577,6 +692,7 @@
     side?: FuseSide
   ): void {
     if (side) fuseRecipePanel.side = side;
+    rememberRecipeOpener();
     fuseRecipePanel.content = "recipe";
     fuseRecipePanel.destination = destination;
     fuseRecipePanel.open = true;
@@ -589,6 +705,45 @@
   const customizeOpen = $derived(
     fuseRecipePanel.open && fuseRecipePanel.content === "customize"
   );
+  // On a short laptop the two paths under the result left the stage a strip
+  // (1280x600, the height a 720p screen leaves the page): Customize docked in
+  // it showed its tabs and a cut-off row of effects beside a thumbnail. While
+  // Customize is docked there, the paths step aside and the stage takes the
+  // height; Done brings them back. Decided on the rows' height as last shown,
+  // so hiding them does not undo the decision.
+  const STAGE_DOCK_MIN_PX = 420; // heading, tabs and four rows of effects
+  let rowsHeight = $state(0);
+  $effect(() => {
+    const el = workspaceEl;
+    if (!el || compact || typeof ResizeObserver === "undefined") return;
+    const rows = [
+      ...el.querySelectorAll<HTMLElement>(
+        ':scope > [data-fuse-layout-region^="source-"]'
+      ),
+    ];
+    if (rows.length === 0) return;
+    const measure = () => {
+      const total = rows.reduce((sum, row) => sum + row.offsetHeight, 0);
+      // Stepped aside they measure 0; keep the height they were shown at.
+      if (total > 0) rowsHeight = total;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const row of rows) observer.observe(row);
+    return () => observer.disconnect();
+  });
+  const rowsAside = $derived(
+    !compact &&
+      customizeOpen &&
+      !recipeColumn &&
+      !rowsBeside &&
+      rowsHeight > 0 &&
+      workspaceGridHeight -
+        headerHeight -
+        rowsHeight -
+        3 * (workspaceColumnGap || CARD_GAP) <
+        STAGE_DOCK_MIN_PX
+  );
   // Where Customize has no column it docks inside the preview stage, and the
   // stage recomposes: the solos give way, the result grows and the button row
   // becomes the dock. A view transition carries the result, its frame and that
@@ -599,9 +754,13 @@
     const docking = customizeOpen ? !recipeColumn : !recipeColumnFits;
     const apply = () => {
       if (customizeOpen) {
+        // Customize's own button closed it, or the dock's Done, which puts
+        // focus back on that button itself.
         fuseRecipePanel.open = false;
+        recipeReturnFocus = null;
         return;
       }
+      rememberRecipeOpener();
       fuseRecipePanel.content = "customize";
       fuseRecipePanel.open = true;
     };
@@ -637,15 +796,17 @@
   <div
     class="fuse-workspace themed-scrollbar"
     bind:this={workspaceEl}
-    inert={editSide !== null}
+    inert={editSide !== null || saveScreen}
     class:compact-workspace={compact}
+    class:header-beside={headerBeside}
     class:short-landscape-workspace={shortLandscape}
     class:full-card-workspace={fullCard}
     class:wide-workspace={wideWorkspace}
-    class:recipe-workspace={recipeColumn}
+    class:recipe-workspace={sideColumn}
     class:layout-recomposing={layoutRecomposing}
     class:rows-beside={rowsBeside && rowsColumnWidth > 0}
     class:rows-gliding={rowsGliding}
+    class:rows-aside={rowsAside}
     style:--fuse-rows-w={`${rowsColumnWidth}px`}
     style:--fuse-rows-gap={rowsColumnWidth > 0
       ? `${workspaceColumnGap || CARD_GAP}px`
@@ -656,11 +817,12 @@
       fuseState.pendingSide !== null ||
       fuseState.isFusing}
   >
-    <div class="fuse-header-region" bind:clientHeight={headerHeight}>
+    {#snippet modeHeader(bare: boolean)}
       <FuseWorkspaceHeader
         onModeChange={changeMode}
         onOpenRule={() => openSettings("pairing")}
         {compact}
+        {bare}
       />
       {#if compact && fuseState.mode === "symmetry"}
         <!-- A phone has no room beside the switch: the rule is one summary row
@@ -669,8 +831,30 @@
           <FuseLinkedRuleRow onOpen={() => openSettings("pairing")} />
         </div>
       {/if}
-    </div>
-    {#if recipeMounted && fullCard}
+    {/snippet}
+    {#snippet besideModeHeader()}
+      {@render modeHeader(true)}
+    {/snippet}
+    {#if !headerBeside}
+      <div class="fuse-header-region" bind:clientHeight={headerHeight}>
+        {@render modeHeader(false)}
+      </div>
+    {/if}
+    {#if saveColumnMounted && saveSequence}
+      <aside
+        class="fuse-save-column"
+        aria-label={t("create_review_add_to_gallery")}
+        inert={!saveColumn}
+      >
+        <SaveToLibraryView
+          sequence={saveSequence}
+          word={saveWord}
+          analyticsSource="fuse"
+          open={saveColumn}
+          onClose={closeSave}
+        />
+      </aside>
+    {:else if recipeMounted && fullCard}
       <FuseRecipeColumn
         bind:destination={fuseRecipePanel.destination}
         onClose={closeRecipe}
@@ -680,7 +864,6 @@
       onOpenViewer={handleOpenViewer}
       onShare={handleShare}
       onSave={handleSaveResult}
-      isSaving={isSavingResult}
       onBuildPath={openPathBuilder}
       onEditPath={openEditPath}
       onOpenSettings={openHandSettings}
@@ -689,6 +872,7 @@
       customizeDocked={customizeOpen && !recipeColumn}
       {compact}
       sideControls={shortLandscape}
+      sideHeader={headerBeside ? besideModeHeader : undefined}
     />
     {#if !compact}
       <!-- The stage is first and takes the height the two paths leave; each
@@ -720,12 +904,24 @@
     bind:destination={fuseRecipePanel.destination}
     onDismiss={dismissDrawer}
   />
+  {#if saveScreen && saveSequence}
+    <div
+      class="fuse-save-screen"
+      bind:this={saveScreenEl}
+      tabindex="-1"
+      transition:flyFade={{ y: 14, duration: DURATION.normal }}
+    >
+      <SaveToLibraryView
+        sequence={saveSequence}
+        word={saveWord}
+        analyticsSource="fuse"
+        screen
+        onClose={closeSave}
+      />
+    </div>
+  {/if}
   {#if editSide}
-    <FuseEditPathScreen
-      side={editSide}
-      onClose={closeEditPath}
-      onBuildPath={openPathBuilder}
-    />
+    <FuseEditPathScreen side={editSide} onClose={closeEditPath} />
   {/if}
   <FusePathBuilderDialog
     bind:isOpen={pathBuilderOpen}
@@ -766,6 +962,54 @@
         transparent 38%
       ),
       var(--theme-page-bg, transparent);
+  }
+
+  /* The save panel in the recipe's column, pinned to the column's open width
+     so the growing track reveals a laid-out panel (see FuseRecipeColumn). */
+  .fuse-save-column {
+    position: relative;
+    isolation: isolate;
+    grid-area: recipe;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--theme-stroke, rgba(255, 255, 255, 0.12));
+    border-radius: var(--settings-radius-lg, 20px);
+    background: var(--theme-panel-bg, rgba(20, 20, 28, 0.92));
+  }
+
+  .fuse-save-column > :global(.save-view) {
+    flex: 0 0 auto;
+    width: var(--fuse-recipe-open-w, 100%);
+    min-width: 0;
+    height: 100%;
+  }
+
+  /* Narrower than the column fits, saving covers the page from inside this
+     box, like the Edit path screen: opaque, the workspace inert beneath. */
+  .fuse-save-screen {
+    position: absolute;
+    z-index: 20;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background:
+      linear-gradient(var(--theme-panel-bg), var(--theme-panel-bg)),
+      color-mix(in srgb, var(--theme-text) 6%, black);
+  }
+
+  .fuse-save-screen:focus {
+    outline: none;
+  }
+
+  .fuse-save-screen > :global(.save-view) {
+    flex: 1 1 auto;
+    min-height: 0;
   }
 
   .fuse-header-region {
@@ -823,8 +1067,28 @@
       "preview . right . recipe";
   }
 
+  /* Customize docked on a short laptop: the paths step aside and the result's
+     stage takes their height (rowsAside). */
+  .fuse-workspace.rows-aside {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "header header header header header"
+      "preview . . . recipe";
+  }
+
+  .fuse-workspace.rows-aside > :global([data-fuse-layout-region^="source-"]) {
+    display: none;
+  }
+
   .fuse-workspace.rows-gliding {
     transition: none;
+  }
+
+  /* A phone on its side: the switch sits in the column of controls beside the
+     result (FusePreviewStage), and the result takes the whole height. */
+  .fuse-workspace.compact-workspace.header-beside {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "preview";
   }
 
   /* The phone keeps its own arrangement: the switch, then the result with the

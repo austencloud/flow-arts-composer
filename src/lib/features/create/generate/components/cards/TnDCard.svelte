@@ -1,6 +1,6 @@
 <!--
   TnDCard: the timing-and-direction bento card. Two tiles, Hands and Props,
-  each tinted with its mode's element: a small H or P tag, the element icon,
+  each tinted with its mode's element: its name (Hands, Props), the element icon,
   the mode's words beneath. Free shows an empty dashed ring so it reads as a
   choice, not a gap. A hand mode the LOOP cannot keep shows its icon greyed
   under a LOOP tag. A link between the tiles says turns are matched.
@@ -64,7 +64,7 @@
   const tiles = $derived([
     {
       key: "hands" as const,
-      tag: t("create_ui_hands_tag"),
+      tag: t("create_ui_hands"),
       element: display.handBlockedElement ?? display.hands.element,
       blocked: display.handBlocked,
       words: describeCreateTnDSelection(handRelationship),
@@ -75,7 +75,7 @@
     },
     {
       key: "props" as const,
-      tag: t("create_ui_props_tag"),
+      tag: t("create_ui_props"),
       element: display.props.element,
       blocked: false,
       words: describeCreateTnDSelection(propRelationship),
@@ -233,7 +233,10 @@
 
   .tile-tag {
     min-width: 1.6em;
-    padding: 0.15em 0.5em;
+    max-width: 100%;
+    /* The tag is a word now (Hands, Props; Requisiten in German), so its
+       side padding is slim enough for that word in an 80px phone tile. */
+    padding: 0.15em 0.35em;
     border-radius: 999px;
     background: color-mix(in srgb, black 28%, transparent);
     /* 12px floor: on a phone the shared text size is 16px, which put the tag
@@ -243,7 +246,7 @@
       calc(var(--card-text-size) * 0.6)
     );
     font-weight: 800;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.02em;
     line-height: 1.1;
     color: color-mix(in srgb, white 88%, transparent);
   }

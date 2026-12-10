@@ -259,8 +259,9 @@
 </section>
 
 <style>
-  /* The panel holding this is 480–620px wide, and every part of the editor has
-     to be visible in it at once — a form that clips itself into an inner
+  /* The panel holding this runs from about 330px wide on a phone to over 850px
+     on a phone held sideways, and every part of the editor has to be visible
+     in it at once — a form that clips itself into an inner
      scroller is the bug this layout exists to avoid. It fills the panel's width
      rather than capping short of it, so the result chain below reads across the
      same span the step cards above it do. */
@@ -336,12 +337,15 @@
      short rather than as breathing room. */
   .result-chain {
     display: grid;
-    /* The path nodes name one path each, so they take exactly the width of
-       their words and never wrap or clip. Everything left over goes to the rule
-       node, which is the one carrying a sentence. */
+    /* The path nodes take the width of their words while the row has it, and
+       everything left over goes to the rule node, which carries a sentence. In
+       a language whose names are long ("Trayectoria izquierda", "Juntas,
+       dirección opuesta") the row runs short: the rule keeps 9rem, enough for
+       its longest single word, and all three names wrap onto two lines rather
+       than the rule's name spilling over its neighbours. */
     grid-template-columns:
-      max-content auto minmax(0, 1fr) auto
-      max-content;
+      minmax(0, max-content) auto minmax(9rem, 1fr) auto
+      minmax(0, max-content);
     align-items: center;
     gap: 10px;
     min-width: 0;
@@ -350,6 +354,12 @@
   .result-chain > i {
     color: var(--theme-text-dim, rgba(255, 255, 255, 0.5));
     font-size: var(--font-size-compact, 12px);
+  }
+
+  /* The chain reads leader first in the page's direction, so in a
+     right-to-left language its arrows point left, the way it reads. */
+  .result-chain > i:dir(rtl) {
+    transform: scaleX(-1);
   }
 
   .node-copy {
@@ -381,17 +391,20 @@
     font-size: var(--font-size-compact, 12px);
   }
 
-  /* The mode is two words and stays on one line. The operation chain under it
-     can name four operations, and "Rotate 90° + Mirror + Invert + Rewind" left
-     to itself is several stacked lines — tall enough to push the controls that
-     built it out of the panel. Two is the cap; the mode above it is the rule
+  /* The mode reads whole: one line while it fits, two balanced lines in a
+     language where it does not. It used to be cut with an ellipsis, but a
+     centred grid item sizes to its whole line, so the cut never happened and
+     the name ran over both path names. The operation chain under it can name
+     four operations, and "Rotate 90° + Mirror + Invert + Rewind" left to itself
+     is several stacked lines — tall enough to push the controls that built it
+     out of the panel. Two is the cap there; the mode above it is the rule
      whether or not every operation fits. */
   .rule-node .node-copy strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    justify-self: stretch;
+    max-width: 100%;
     line-height: 1.25;
     text-align: center;
+    text-wrap: balance;
   }
 
   .rule-node .node-ops {
@@ -403,14 +416,16 @@
   }
 
   .rule-node .node-copy {
+    justify-self: stretch;
     justify-items: center;
+    max-width: 100%;
     text-align: center;
   }
 
-  /* "Blue path" is one thing, so it stays on one line rather than breaking
-     across two the way the rule's sentence legitimately does. */
+  /* "Left path" stays on one line wherever the row has room; only a long
+     language that would otherwise squeeze the rule breaks it in two. */
   .path-node .node-copy strong {
-    white-space: nowrap;
+    text-wrap: balance;
   }
 
   /* A path is identified by its prop colour, so a dot says it — no capsule, no
@@ -506,7 +521,7 @@
   /* A folded phone in landscape is 412px tall, and this block is sticky — every
      row it keeps is a row of controls it covers. Which path you edit is stated
      in step 1 directly above, so the chain drops to the one node that changes
-     as you work — and under 480px even that goes, because the dial and the chips
+     as you work — and under 480px even that goes, because the six mode chips
      directly above already say the rule and step 1 says which path. */
   @media (max-height: 620px) {
     .result-chain {
@@ -527,9 +542,9 @@
 
   /* Narrow host: the chain becomes a top-to-bottom list, arrows turned to match,
      so nothing has to shrink below its own words. Keyed to the editor's own
-     width rather than the viewport's, because the same editor is 620px wide in a
-     drawer and 400px wide in the desktop recipe column — the viewport says
-     nothing about which. */
+     width rather than the viewport's, because the same editor is 650 to 780px
+     wide in a tablet's sheet and under 450px in a laptop's recipe column — the
+     viewport says nothing about which. */
   @container pairing-editor (max-width: 25rem) {
     .result-chain {
       grid-template-columns: minmax(0, 1fr);
@@ -539,8 +554,8 @@
     /* Stacked, the chain plus the two stacked buttons pinned together ran to a
        third of the panel and buried the chips behind them. In a column this
        narrow the chain says nothing the panel is not already saying: step 1
-       names the path you edit, the dial and the chips name the rule, and the
-       note under the preview states the applied relationship in full. */
+       names the path you edit, the mode chips name the rule, and the page's
+       rule row, which stays on screen, states the applied rule in full. */
     .result {
       display: none;
     }

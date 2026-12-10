@@ -9,7 +9,10 @@ import {
   isModuleAccessible,
   isTabAccessible,
 } from "../guest-access-config";
-import { isTabInDevelopment } from "../models/feature-flag";
+import {
+  getDefaultFeatureRole,
+  isTabInDevelopment,
+} from "../models/feature-flag";
 
 describe("guest Settings access", () => {
   it("allows device settings and sign-in before sign-in", () => {
@@ -81,5 +84,12 @@ describe("guestSettingsEntryTab", () => {
     expect(guestSettingsEntryTab(order, "notifications")).not.toBe(
       "notifications"
     );
+  });
+});
+
+describe("Creators in the menu", () => {
+  it("is open to every account and to guests, not only admins", () => {
+    expect(getDefaultFeatureRole("module:creators")).toBe("user");
+    expect(isModuleAccessible("creators", "guest")).toBe(true);
   });
 });

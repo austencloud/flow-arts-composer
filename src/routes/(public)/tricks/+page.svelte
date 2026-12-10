@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import Seo from "#lib/shared/components/Seo.svelte";
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
   import { TND_BY_FAMILY } from "#lib/features/choreo-card/domain/tnd-element.js";
@@ -99,7 +100,7 @@
               accentColor={mode?.accentColor}
               ariaLabel={`${trick.link.label}: ${trick.name}`}
               >{trick.link.label}<i
-                class="fa-solid fa-arrow-right"
+                class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
                 aria-hidden="true"
               ></i></PanelButton
             >

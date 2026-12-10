@@ -60,6 +60,15 @@
 /data/pictographs/TrigridPictographDataframe.csv
   Content-Type: text/plain; charset=utf-8
 
+# The retro era pages are static files, so the frame and CSP headers that
+# src/hooks.server.ts sets never reach them. Only this site may frame them
+# (the History Lab and retro-eras/index.html both frame them from the same
+# origin). This file lives in the project root, not static/: adapter-cloudflare
+# refuses a static/_headers and merges this one into the build's _headers.
+/retro-eras/*
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
+
 # These filenames include the source post ID. Changing the media means changing
 # the URL, so browsers can keep the old bytes without revalidating every visit.
 /assets/landing/hero-video-DAME3bEvN3N.mp4

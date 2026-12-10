@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { getLibraryRepository } from "#lib/shared/library/get-library-repository.js";
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
   import { onMount, untrack } from "svelte";
@@ -284,7 +285,7 @@
     <div class="error-with-action">
       <PanelState type="error" title={failureTitle} message={failureMessage} />
       <PanelButton variant="secondary" onclick={handleBack}>
-        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        <i class={actionIconClass("back")} aria-hidden="true"></i>
         {t("creators_go_back")}
       </PanelButton>
     </div>

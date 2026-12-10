@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   /**
    * The public-site FAQ list: one centered reading column, open answers, no
    * accordion. Questions are set in the site serif as spoken lines; each
@@ -24,6 +25,7 @@
   } from "../faq/faq-items";
   import { siteCopy } from "../site-copy";
   import { composerIntent } from "../services/composer-prefetch";
+  import LinkChip from "#lib/shared/ui/components/LinkChip.svelte";
 
   let {
     items = FAQ_ITEMS,
@@ -91,7 +93,9 @@
         {#if faq.note}
           {@const [before, after] = splitNote(faq.note)}
           <p class="answer note">
-            {before}<a href={faq.note.href}>{faq.note.linkLabel}</a>{after}
+            {before}<LinkChip size="inline" href={faq.note.href}
+              >{faq.note.linkLabel}</LinkChip
+            >{after}
           </p>
         {/if}
         {#if faq.cta?.opensApp}
@@ -102,12 +106,18 @@
             use:composerIntent
           >
             {faq.cta.label}
-            <i class="fas fa-arrow-right" aria-hidden="true"></i>
+            <i
+              class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
+              aria-hidden="true"
+            ></i>
           </a>
         {:else if faq.cta}
           <a class="faq-cta" href={faq.cta.href}>
             {faq.cta.label}
-            <i class="fas fa-arrow-right" aria-hidden="true"></i>
+            <i
+              class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
+              aria-hidden="true"
+            ></i>
           </a>
         {/if}
       </article>
@@ -171,11 +181,6 @@
      gap so it reads as the same thought. */
   .note {
     margin-top: -0.4rem;
-  }
-  .note a {
-    color: #ffffff;
-    text-decoration: underline;
-    text-underline-offset: 0.18em;
   }
 
   /* The door: a button, not a text link (clickables look like buttons).

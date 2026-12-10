@@ -110,11 +110,19 @@
     }
   }
 
+  /* At 360 wide a wide action (the 136px language menu) left "Language" too
+     little room and it broke mid-word. The heading keeps 9rem; an action that
+     does not fit beside it drops under it. */
   @container (max-width: 32rem) {
     .section-header {
+      flex-wrap: wrap;
       align-items: flex-start;
       min-height: 0;
       padding: 0.9rem;
+    }
+
+    .section-heading {
+      flex: 1 1 9rem;
     }
 
     .section-header.title-only {

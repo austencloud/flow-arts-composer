@@ -2,15 +2,17 @@
  * Client-side hooks
  */
 import type { ClientInit, HandleClientError } from "@sveltejs/kit/hooks";
-import { browser, dev } from "$app/env";
+import { browser, dev, version } from "$app/env";
 import { Capacitor } from "@capacitor/core";
 import { isRunningAsStandalone } from "#lib/shared/mobile/services/platform-detector.js";
 import { showToast } from "#lib/shared/toast/state/toast-state.svelte.js";
 import {
   markSwUpdateReload,
   prepareSwBeforeStart,
+  type UpdateNoticeEvent,
 } from "#lib/shared/offline/services/sw-update-manager.js";
 import {
+  importWithoutRecovery,
   preloadFailuresAreQuiet,
   reloadUnlessHeld,
 } from "#lib/shared/offline/services/reload-hold.js";
@@ -30,15 +32,83 @@ import { viewer3DWarmupOwnsPreloadErrors } from "#lib/shared/3d/scene-boot/viewe
 
 const UPDATE_ACTION_TOAST_MS = 15_000;
 
+interface UpdateWords {
+  generic: string;
+  release: (version: string) => string;
+  reload: string;
+}
+
+const ENGLISH_UPDATE_WORDS: UpdateWords = {
+  generic: "An update is ready.",
+  release: (v) => `TKA v${v} is ready. Reload to see what's new.`,
+  reload: "Reload",
+};
+
+// The update prompt in the visitor's language. The translations are already
+// loaded by the time a prompt can show; if they cannot load, English.
+async function updateWords(): Promise<UpdateWords> {
+  try {
+    const { t } = await import("#lib/shared/i18n/i18n.svelte.js");
+    return {
+      generic: t("settings_app_update_ready"),
+      release: (v) => t("settings_app_update_release_ready", { version: v }),
+      reload: t("nav_ui_reload"),
+    };
+  } catch {
+    return ENGLISH_UPDATE_WORDS;
+  }
+}
+
 // A reload held back by a running export (reload-hold.ts) is offered once the
 // export ends, in the same words as the update toast.
 function offerReload(reload: () => void): void {
-  showToast({
-    message: "An update is ready.",
-    type: "info",
-    duration: UPDATE_ACTION_TOAST_MS,
-    action: { label: "Reload", onClick: reload },
-  });
+  void updateWords().then((words) =>
+    showToast({
+      message: words.generic,
+      type: "info",
+      duration: UPDATE_ACTION_TOAST_MS,
+      action: { label: words.reload, onClick: reload },
+    })
+  );
+}
+
+// Asks the server which deploy is live. SvelteKit writes the build's version
+// to /_app/version.json and into this page's code; when they match, the page
+// already runs the newest deploy. The service worker passes this file to the
+// network. Null when it cannot be told.
+async function pageRunsLiveDeploy(): Promise<boolean | null> {
+  try {
+    const response = await fetch("/_app/version.json", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) return null;
+    const live = ((await response.json()) as { version?: unknown }).version;
+    return typeof live === "string" ? live === version : null;
+  } catch {
+    return null;
+  }
+}
+
+// One "update_notice" event per notice, quiet switch and Reload tap, so the
+// visitor numbers show when the notice appears and whether Reload had
+// anything to switch in. Loaded without the stale-file repair: analytics
+// never gets to reload the page.
+function recordUpdateNotice(event: UpdateNoticeEvent): void {
+  const properties = {
+    outcome: event.kind,
+    worker_waiting: event.kind === "reload-tapped" ? event.waiting : null,
+    seconds_into_visit: Math.round(performance.now() / 1000),
+    page_version: version,
+    app_version: __APP_VERSION__,
+  };
+  void importWithoutRecovery(
+    () => import("#lib/shared/analytics/services/posthog.js")
+  )
+    .then(({ captureWhenReady }) =>
+      captureWhenReady("update_notice", properties)
+    )
+    .catch(() => {});
 }
 
 // Dev: explain the previous automatic reload (if any) before the boot noise
@@ -496,25 +566,33 @@ export const init: ClientInit = async () => {
           markSwUpdateReload();
           location.reload();
         }, offerReload),
+      isPageCurrent: pageRunsLiveDeploy,
+      onRecord: recordUpdateNotice,
       onUpdateReady: (apply) => {
         void (async () => {
+          const words = await updateWords();
           // A deploy that carries a published release says so; anything else,
           // or a failed lookup, keeps the plain wording.
           const message =
             await import("#lib/shared/offline/services/update-ready-copy.js")
               .then(({ updateReadyMessage }) =>
-                updateReadyMessage(__APP_VERSION__, async () => {
-                  const { getLatestVersion } =
-                    await import("#lib/shared/feedback/services/version-service.js");
-                  return getLatestVersion();
-                })
+                updateReadyMessage(
+                  __APP_VERSION__,
+                  async () => {
+                    const { getLatestVersion } =
+                      await import("#lib/shared/feedback/services/version-service.js");
+                    return getLatestVersion();
+                  },
+                  undefined,
+                  words
+                )
               )
-              .catch(() => "An update is ready.");
+              .catch(() => words.generic);
           showToast({
             message,
             type: "info",
             duration: UPDATE_ACTION_TOAST_MS,
-            action: { label: "Reload", onClick: apply },
+            action: { label: words.reload, onClick: apply },
           });
         })();
       },

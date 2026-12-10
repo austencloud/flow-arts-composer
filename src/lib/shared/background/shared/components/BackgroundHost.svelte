@@ -33,6 +33,11 @@
 	import { sharedAnimationState } from '#lib/shared/animation-engine/state/shared-animation-state.svelte.js';
 	import { mountBackgroundAtDisplayResolution } from '../background-canvas-resolution';
 	import { installBackgroundQualityRecovery } from '../background-quality-recovery';
+	import { holdBackgroundBehindBootScreen, BOOT_SCREEN_HOLD_KEY } from '../background-boot-hold';
+	import {
+		bootScreenCovers,
+		runAfterBootScreen
+	} from '#lib/shared/application/services/boot-screen.js';
 
 	const {
 		backgroundType = BackgroundType.COSMIC,
@@ -107,6 +112,17 @@
 		if (!browser || !containerRef || !controller) return;
 		mounted = true;
 		const disposeQualityRecovery = installBackgroundQualityRecovery(controller);
+		// Nothing under the opaque boot screen is seen; keep its frames for the
+		// app's own start (see background-boot-hold.ts).
+		const cancelBootHold = holdBackgroundBehindBootScreen({
+			isReady: () => controller.isReady(),
+			covers: bootScreenCovers,
+			runAfter: runAfterBootScreen,
+			hold: () => holdBackground(BOOT_SCREEN_HOLD_KEY),
+			release: () => releaseBackground(BOOT_SCREEN_HOLD_KEY),
+			frame: (cb) => requestAnimationFrame(cb),
+			cancelFrame: (id) => cancelAnimationFrame(id)
+		});
 		markLanding('background:first-frame');
 		onReady?.();
 
@@ -215,6 +231,7 @@
 		});
 
 		return () => {
+			cancelBootHold();
 			disposeQualityRecovery();
 			window.removeEventListener('pointermove', onPointerMove);
 			window.removeEventListener('pointerleave', onPointerLeaveWin);

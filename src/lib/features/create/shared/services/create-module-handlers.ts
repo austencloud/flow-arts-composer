@@ -105,11 +105,3 @@ export class CreateModuleHandlers {
     panelState.openSequenceActionsPanel("workflow");
   }
 }
-
-import { createModuleOrchestrator } from "./create-module-orchestrator";
-import { stepOperator } from "./step-operator";
-
-export const createModuleHandlers = new CreateModuleHandlers(
-  createModuleOrchestrator,
-  stepOperator
-);

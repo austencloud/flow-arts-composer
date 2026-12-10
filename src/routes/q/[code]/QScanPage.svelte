@@ -307,6 +307,11 @@
 <svelte:window ononline={handleBackOnline} />
 
 {#if ingressState.kind === "error"}
+  <!-- Retrying only helps when loading failed. A code with no sequence
+       behind it, or no code at all, fails the same way every time. -->
+  {@const canRetry =
+    failedWhileOffline ||
+    (failureCategory !== "not_found" && failureCategory !== "missing_code")}
   <section class="error-state" aria-labelledby="scan-error-title">
     <div class="error-card">
       <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
@@ -321,16 +326,18 @@
           : ingressState.message}
       </p>
       <div class="actions">
-        <button
-          type="button"
-          onclick={() => {
-            reportRecoveryAction("retry");
-            location.reload();
-          }}
-        >
-          <i class="fas fa-rotate-right" aria-hidden="true"></i>
-          Try Again
-        </button>
+        {#if canRetry}
+          <button
+            type="button"
+            onclick={() => {
+              reportRecoveryAction("retry");
+              location.reload();
+            }}
+          >
+            <i class="fas fa-rotate-right" aria-hidden="true"></i>
+            Try Again
+          </button>
+        {/if}
         <a
           href="/browse/gallery"
           onclick={() => reportRecoveryAction("browse")}

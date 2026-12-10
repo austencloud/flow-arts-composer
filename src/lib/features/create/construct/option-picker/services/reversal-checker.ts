@@ -56,10 +56,6 @@ export function getReversalCount(
   return Math.min(maxReversals, 2); // Keep within the available filter buckets
 }
 
-export function hasReversals(option: PictographData): boolean {
-  return getReversalCount(option) > 0;
-}
-
 /**
  * Count reversals based ONLY on rotation-direction continuity versus the previous
  * sequence step — ignoring the intrinsic turn-magnitude heuristic in

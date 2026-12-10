@@ -18,10 +18,27 @@ const serverSource = readFileSync(
 // This unit config compiles components for the client and cannot mount them,
 // so these read the source, like the sibling route tests. The server HTML
 // itself is checked with curl against a dev server in the lever report.
-describe("sequence landing first frame (?frame=1)", () => {
+const viewerSource = readFileSync(
+  resolve(process.cwd(), "src/routes/sequence/[id]/SequenceViewerPage.svelte"),
+  "utf8"
+);
+
+describe("sequence landing first frame (on unless ?frame=0)", () => {
   it("reads the flag on the server so SSR and the client agree", () => {
     expect(serverSource).toContain(
-      'firstFrame: url.searchParams.get("frame") === "1"'
+      'firstFrame: url.searchParams.get("frame") !== "0"'
+    );
+  });
+
+  // The route's frame gave way to a bare "Loading sequence" as soon as the
+  // viewer's code arrived, seconds before the sequence itself was ready.
+  it("stays on screen through the viewer's own loading state", () => {
+    const loadingBlock = viewerSource.slice(
+      viewerSource.indexOf("{#if isLoading}"),
+      viewerSource.indexOf("{:else if loadError || !sequence}")
+    );
+    expect(loadingBlock).toContain(
+      "<SequenceFirstFrame meta={data.meta} session={loadingSession} />"
     );
   });
 

@@ -2242,7 +2242,7 @@
 
   .card-facing {
     color: var(--ink-faint);
-    font-size: 0.64rem;
+    font-size: 0.75rem;
     font-weight: 640;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -2276,7 +2276,7 @@
 
   .card-style {
     color: var(--ink-faint);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 640;
     letter-spacing: 0.06em;
     text-transform: uppercase;

@@ -316,6 +316,12 @@ function describeSelection(selection) {
       (test) => `${test}  <- ${detail(test, "domain")}`
     )
   );
+  printGroup(
+    "app-wide",
+    (selection.byReason["app-wide"] ?? []).map(
+      (test) => `${test}  <- walks ${detail(test, "app-wide")}`
+    )
+  );
 }
 
 function describeExtras(selection) {

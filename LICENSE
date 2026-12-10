@@ -64,6 +64,9 @@ The following packages are also MIT-licensed to enable community tooling:
 
   - @tka/render-core        (packages/render-core/)
   - @tka/sequence-engine    (packages/sequence-engine/)
+  - @tka/shape-domain       (packages/shape-domain/)
+  - @tka/shape-engine       (packages/shape-engine/)
+  - @austencloud/camera-3d  (packages/camera-3d/)
 
 These provide platform-agnostic calculation and rendering primitives.
 

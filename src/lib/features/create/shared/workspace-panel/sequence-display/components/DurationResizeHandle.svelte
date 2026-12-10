@@ -55,6 +55,17 @@
   function handleKeyDown(e: KeyboardEvent) {
     let newDuration: number | null = null;
 
+    // Escape still closes the step editor (the shortcut runs as usual), and
+    // this handle leaves with it, which dropped focus to the page. Focus goes
+    // to the step's own cell first, where Escape from the cell leaves it.
+    if (e.key === "Escape") {
+      const handle = e.currentTarget as HTMLElement;
+      handle.parentElement
+        ?.querySelector<HTMLElement>(".step-cell")
+        ?.focus({ preventScroll: true });
+      return;
+    }
+
     if (e.key === "ArrowRight" || e.key === "ArrowUp") {
       e.preventDefault();
       e.stopPropagation();

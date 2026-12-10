@@ -376,14 +376,14 @@
   // is how the height the slim bars give back reaches the sequence as well
   // as the picker.
   const constructPhoneRows = $derived(constructPhoneSequenceRows(layoutWidth));
-  // A sequence longer than two rows yields part of that floor, down to 1.25
-  // rows, until the picker's tiles reach their 68px floor
-  // (constructPhoneWorkspaceFloor). A shorter one keeps the full floor.
-  const constructSequenceRows = $derived(
-    sequenceRowCount(
-      CreateModuleState.sequenceState.currentSequence?.steps?.length ?? 0
-    )
-  );
+  // The sequence yields part of that floor, down to 1.25 rows, until the
+  // picker's tiles reach their 68px floor (constructPhoneWorkspaceFloor),
+  // from the first step on. It used to yield only once the sequence passed
+  // two rows, so on a small phone the 9th step rearranged the screen: the
+  // choices jumped from six across to four across under the finger and the
+  // sequence window shrank. Austen's pick (12-05): the bigger arrangement
+  // from the start, so nothing jumps and a beginner picks first steps from
+  // the bigger tiles.
   const constructWorkspaceFloor = $derived.by(() => {
     if (!hasWorkspaceContent || constructPhoneRows === undefined) {
       return workspaceFloor;
@@ -393,7 +393,6 @@
       chromeHeight: workspaceChromeHeight,
       rows: constructPhoneRows,
     });
-    if (constructSequenceRows <= 2) return fullFloor;
     return constructPhoneWorkspaceFloor({
       height: layoutHeight,
       fullFloor,
@@ -413,6 +412,21 @@
           workspaceFloor: constructWorkspaceFloor,
         })
       : null
+  );
+  // The corner controls (Undo, Redo, Save) keep the phone tier's 40px while a
+  // step is open. The editor stacks its own way, so the split above, and with
+  // it the tier's sizes, drop out; the corner grew to 44px and Redo stepped
+  // 4px right each time a step opened.
+  const constructPhoneCorner = $derived(
+    constructPhoneSizes !== null ||
+      (stepEditorStack &&
+        isConstructWorkbench(navigationState.activeTab) &&
+        constructPhoneSplit({
+          width: layoutWidth,
+          height: layoutHeight,
+          stacked: !useSideBySidePanels,
+          workspaceFloor: constructWorkspaceFloor,
+        }) !== null)
   );
   const usualStackedSizes = $derived.by((): [number, number] | null => {
     if (useSideBySidePanels || shortSaveStack || layoutHeight <= 0) {
@@ -924,6 +938,7 @@
   bind:this={layoutWrapperRef}
   class="layout-wrapper"
   class:construct-phone-tier={constructPhoneSizes !== null}
+  class:construct-phone-corner={constructPhoneCorner}
 >
   <PanelGroup
     direction={useSideBySidePanels ? "horizontal" : "vertical"}
@@ -990,6 +1005,23 @@
     --workspace-rail-touch-target: 36px;
     --workspace-rail-play-size: 36px;
     --workspace-rail-padding: 4px;
+  }
+
+  /* While a step is open on the phone tier, the top row keeps the tier's
+     40px: Undo, Redo and Save in whichever of their two homes they sit (a
+     step open swaps them to the workspace ones), and the word between them,
+     whose room the workspace reads from the same size. The bar under the
+     steps keeps its editing size: shrinking it would hand the step editor
+     18px and change which arrangement the editor picks. */
+  .layout-wrapper.construct-phone-corner
+    :is(
+      .workspace-container,
+      .compact-history-actions,
+      .compact-save-action,
+      .workspace-history-actions,
+      .workspace-save-action
+    ) {
+    --min-touch-target: 40px;
   }
 
   /* The start placement morph flies one card over a live workspace slide.

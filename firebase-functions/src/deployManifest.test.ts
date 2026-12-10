@@ -12,16 +12,18 @@ import * as path from "path";
 
 import { RUN_AS_SERVICE_ACCOUNT } from "./runtime/runAs";
 
-const KEY_SECRETS = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "BREVO_API_KEY"];
+const PAYMENT_KEYS = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"];
+const KEY_SECRETS = [...PAYMENT_KEYS, "BREVO_API_KEY"];
 
-// The only functions allowed to see each key.
+// Stripe checkout is switched off (see index.ts, Austen's decision of
+// 2026-12-05), so no exported function holds a payment key. The only functions
+// allowed to see each key:
 const EXPECTED_KEY_SECRETS: Record<string, string[]> = {
-  handleMerchWebhook: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
-  createMerchCheckout: ["STRIPE_SECRET_KEY"],
-  createCartCheckout: ["STRIPE_SECRET_KEY"],
-  createDonationCheckout: ["STRIPE_SECRET_KEY"],
   sendMagicLink: ["BREVO_API_KEY"],
 };
+
+// Exported functions with Stripe checkout switched off.
+const EXPECTED_EXPORT_COUNT = 87;
 
 type Endpoint = {
   serviceAccountEmail?: unknown;
@@ -46,6 +48,18 @@ describe("deploy manifest", () => {
   it("finds the exported functions", () => {
     // Guard against a load that silently exports nothing.
     expect(names.length).toBeGreaterThan(80);
+  });
+
+  it("exports the expected number of functions, none of them Stripe checkout", () => {
+    expect(names.length).toBe(EXPECTED_EXPORT_COUNT);
+    for (const name of [
+      "createMerchCheckout",
+      "createCartCheckout",
+      "createDonationCheckout",
+      "handleMerchWebhook",
+    ]) {
+      expect(names).not.toContain(name);
+    }
   });
 
   it("every export is a function with a deploy endpoint", () => {
@@ -90,7 +104,12 @@ describe("deploy manifest", () => {
       declaredParams: Array<{ name: string; toSpec(): { type?: string } }>;
     };
     const declared = declaredParams.filter((param) => KEY_SECRETS.includes(param.name));
-    expect(declared.map((param) => param.name).sort()).toEqual([...KEY_SECRETS].sort());
+    // The payment keys are declared only in the switched-off Stripe files, so
+    // they may be absent; the email key must be there.
+    const declaredNames = declared.map((param) => param.name);
+    expect(declaredNames.filter((name) => !PAYMENT_KEYS.includes(name))).toEqual([
+      "BREVO_API_KEY",
+    ]);
     for (const param of declared) {
       expect({ name: param.name, type: param.toSpec().type }).toEqual({
         name: param.name,

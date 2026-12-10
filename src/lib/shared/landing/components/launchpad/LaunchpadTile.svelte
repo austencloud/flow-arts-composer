@@ -31,6 +31,7 @@
   import demoJson from "#lib/shared/landing/data/demo-sequence.json";
   import { siteCopy } from "../../site-copy";
   import { composerIntent } from "../../services/composer-prefetch";
+  import { wordsFit } from "./launchpad-words-fit";
   import {
     isPlainPress,
     tileFlight,
@@ -328,7 +329,12 @@
         </span>
       {/if}
 
-      <span class="body">
+      <span
+        class="body"
+        use:wordsFit={variant === "home"
+          ? `${siteCopy(tile.heading)}|${siteCopy(tile.descriptor)}`
+          : ""}
+      >
         <h2>{siteCopy(tile.heading)}</h2>
         <p>{siteCopy(tile.descriptor)}</p>
       </span>
@@ -379,6 +385,15 @@
 	   grid; span rules apply here even though the grid itself is declared in
 	   LaunchpadGrid.svelte, because grid-column/grid-row are properties of
 	   this element, not of its owning component). ---- */
+  /* The tile reads from its start side: the words, their dark backing and
+     the corner mark sit at the start, the picture at the end. In Arabic the
+     start is the right, so the pictures move left, the backing fades the
+     other way, and nothing sits on the words. Left-to-right tiles are
+     unchanged. */
+  .tile:dir(rtl) {
+    --tile-reading-way: to left;
+  }
+
   .tile {
     list-style: none;
     border-radius: var(--tile-glass-radius);
@@ -513,7 +528,7 @@
   .mark {
     position: absolute;
     top: 0.95rem;
-    left: 1.05rem;
+    inset-inline-start: 1.05rem;
     z-index: 2;
     font-size: 1.15rem;
     color: var(--c);
@@ -659,7 +674,7 @@
     gap: 0.45rem;
     width: min(70%, 14rem);
     color: var(--theme-text, #f2f1fb);
-    text-align: left;
+    text-align: start;
   }
   .poster-dictionary strong {
     font-family: Georgia, serif;
@@ -696,7 +711,7 @@
 
   .choreo-card-box {
     position: absolute;
-    right: -6%;
+    inset-inline-end: -6%;
     top: 50%;
     width: 10.625rem;
     aspect-ratio: 5 / 7;
@@ -706,7 +721,7 @@
   }
 
   .tile.variant-home.t-choreo-cards .choreo-card-box {
-    right: 6%;
+    inset-inline-end: 6%;
     width: auto;
     height: 78%;
     max-width: 32%;
@@ -722,7 +737,7 @@
 
   .pictograph-box {
     position: absolute;
-    right: 0;
+    inset-inline-end: 0;
     top: 0;
     bottom: 0;
     aspect-ratio: 1;
@@ -754,7 +769,7 @@
 
   .guide-cover-box {
     position: absolute;
-    right: 8%;
+    inset-inline-end: 8%;
     top: 50%;
     translate: 0 -50%;
     width: 8.75rem;
@@ -782,8 +797,8 @@
   /* Scrim + text, bottom-anchored, sits above the media layer. */
   .body {
     position: absolute;
-    left: 0;
-    right: 0;
+    inset-inline-start: 0;
+    inset-inline-end: 0;
     bottom: 0;
     z-index: 2;
     padding: 1.05rem 1.15rem;
@@ -868,8 +883,8 @@
   /* ---- chips: real links, siblings of .tile-link, stacked above it ---- */
   .chips {
     position: absolute;
-    left: 1.15rem;
-    right: 1.15rem;
+    inset-inline-start: 1.15rem;
+    inset-inline-end: 1.15rem;
     bottom: 1.05rem;
     z-index: 5;
     list-style: none;
@@ -932,7 +947,7 @@
     }
     .tile.variant-home .mark {
       top: 50%;
-      left: 0.9rem;
+      inset-inline-start: 0.9rem;
       font-size: 1rem;
       transform: translateY(-50%);
     }
@@ -941,9 +956,10 @@
       display: flex;
       flex-direction: column;
       justify-content: center;
-      padding: 0.8rem 0.9rem 0.8rem 3rem;
+      padding-block: 0.8rem;
+      padding-inline: 3rem 0.9rem;
       background: linear-gradient(
-        to right,
+        var(--tile-reading-way, to right),
         oklch(0.13 0.02 270 / 0.98) 0%,
         oklch(0.13 0.02 270 / 0.88) 40%,
         oklch(0.13 0.02 270 / 0.42) 62%,
@@ -979,8 +995,8 @@
       max-width: 48%;
     }
     .tile.variant-home .chips {
-      left: 3rem;
-      right: 0.75rem;
+      inset-inline-start: 3rem;
+      inset-inline-end: 0.75rem;
       bottom: 0.6rem;
       flex-wrap: nowrap;
       gap: 0.3rem;
@@ -1012,17 +1028,18 @@
       filter: saturate(1.08) brightness(1.04);
     }
     .tile.variant-home .dictionary-box {
-      inset: 0.75rem 0.75rem 0.75rem 52%;
+      inset-block: 0.75rem;
+      inset-inline: 52% 0.75rem;
     }
     .tile.variant-home .guide-cover-box {
-      right: 5%;
+      inset-inline-end: 5%;
       width: 5rem;
       opacity: 0.96;
       filter: saturate(1.06) brightness(1.05);
     }
     .tile.variant-home .static-media {
       place-items: center end;
-      padding-right: 6%;
+      padding-inline-end: 6%;
     }
     .tile.variant-home .poster-orbit {
       width: auto;
@@ -1037,7 +1054,7 @@
     }
     .tile.variant-home .poster-dictionary {
       width: 44%;
-      margin-right: 3%;
+      margin-inline-end: 3%;
     }
     .tile.variant-home.t-faq .body p {
       max-width: 62%;
@@ -1072,16 +1089,24 @@
     }
   }
 
+  /* Words that would spill from a home tile (a long language on a laptop)
+     step back the way the paired cards do in a narrow pane: the name, links
+     and picture stay. launchpad-words-fit.ts decides by measuring. */
+  .tile.variant-home .body:global(.words-tight) p {
+    display: none;
+  }
+
   /* Short tablet landscape still keeps all six primary destinations. The
 	   rows become icon + title buttons; descriptors and deep-link chips remain
 	   available on taller tablets and on each destination page. */
   @media (width >= 42rem) and (width < 105rem) and (height >= 500px) and (max-height: 850px) {
     .tile.variant-home .mark {
-      left: 0.8rem;
+      inset-inline-start: 0.8rem;
     }
     .tile.variant-home .body,
     .tile.variant-home .card:has(.chips) .body {
-      padding: 0.5rem 0.75rem 0.5rem 2.7rem;
+      padding-block: 0.5rem;
+      padding-inline: 2.7rem 0.75rem;
     }
     .tile.variant-home .body h2,
     .tile.variant-home.s-2x2 .body h2,
@@ -1100,8 +1125,8 @@
     /* About Composer chip: stays, in line with the title, above a body that
        leaves room for it (it is the launchpad's only way to /composer). */
     .tile.variant-home.t-composer .chips {
-      left: 2.25rem;
-      right: auto;
+      inset-inline-start: 2.25rem;
+      inset-inline-end: auto;
       bottom: 0.5rem;
     }
     .tile.variant-home.t-composer .card:has(.chips) .body {
@@ -1209,7 +1234,7 @@
     }
     .tile.variant-home .mark {
       top: 50%;
-      left: 0.625rem;
+      inset-inline-start: 0.625rem;
       font-size: var(--font-size-min, 0.875rem);
       opacity: 1;
       transform: translateY(-50%);
@@ -1220,9 +1245,10 @@
       display: flex;
       flex-direction: column;
       justify-content: center;
-      padding: 0.375rem 0.5rem 0.375rem 2.25rem;
+      padding-block: 0.375rem;
+      padding-inline: 2.25rem 0.5rem;
       background: linear-gradient(
-        to right,
+        var(--tile-reading-way, to right),
         oklch(0.13 0.02 270 / 0.98) 0%,
         oklch(0.13 0.02 270 / 0.9) 38%,
         oklch(0.13 0.02 270 / 0.48) 58%,
@@ -1264,7 +1290,7 @@
       max-height: 100%;
     }
     .tile.variant-home .guide-cover-box {
-      right: 4%;
+      inset-inline-end: 4%;
       width: 3.25rem;
     }
     .tile.variant-home .pictograph-box {
@@ -1272,7 +1298,7 @@
     }
     .tile.variant-home .static-media {
       place-items: center end;
-      padding-right: 0.5rem;
+      padding-inline-end: 0.5rem;
       --poster-opacity: 0.86;
     }
     .tile.variant-home .poster-orbit,
@@ -1282,11 +1308,11 @@
     }
     .tile.variant-home .poster-dictionary {
       width: 42%;
-      margin-right: 0.25rem;
+      margin-inline-end: 0.25rem;
     }
     .tile.variant-home.t-choreo-cards .poster-card-stack {
-      -webkit-mask-image: linear-gradient(to right, transparent, black 50%);
-      mask-image: linear-gradient(to right, transparent, black 50%);
+      -webkit-mask-image: linear-gradient(var(--tile-reading-way, to right), transparent, black 50%);
+      mask-image: linear-gradient(var(--tile-reading-way, to right), transparent, black 50%);
     }
     .tile.variant-home .poster-dictionary span {
       font-size: var(--font-size-compact, 0.75rem);
@@ -1301,8 +1327,8 @@
     /* About Composer chip: stays, in line with the title, above a body that
        leaves room for it (it is the launchpad's only way to /composer). */
     .tile.variant-home.t-composer .chips {
-      left: 2.25rem;
-      right: auto;
+      inset-inline-start: 2.25rem;
+      inset-inline-end: auto;
       bottom: 0.5rem;
     }
     .tile.variant-home.t-composer .card:has(.chips) .body {
@@ -1345,7 +1371,8 @@
       position: relative;
       inset: auto;
       min-height: var(--settings-home-mobile-tile-height);
-      padding: 0.625rem 0.625rem 0.625rem 2.25rem;
+      padding-block: 0.625rem;
+      padding-inline: 2.25rem 0.625rem;
     }
     .tile.variant-home .body h2,
     .tile.variant-home.s-2x2 .body h2,
@@ -1376,7 +1403,7 @@
     .tile.variant-home.t-composer .body,
     .tile.variant-home.t-composer .card:has(.chips) .body {
       background: linear-gradient(
-        to right,
+        var(--tile-reading-way, to right),
         oklch(0.13 0.02 270 / 0.98) 0%,
         oklch(0.13 0.02 270 / 0.9) 36%,
         oklch(0.13 0.02 270 / 0.4) 55%,
@@ -1384,7 +1411,8 @@
       );
     }
     .tile.variant-home.t-composer .mandala-box {
-      inset: -0.25rem -0.25rem -0.25rem 0;
+      inset-block: -0.25rem;
+      inset-inline: 0 -0.25rem;
       width: auto;
       height: auto;
       opacity: 0.98;
@@ -1392,23 +1420,24 @@
         drop-shadow(0 0 0.75rem color-mix(in oklch, var(--c) 42%, transparent));
     }
     .tile.variant-home.t-guide .guide-cover-box {
-      right: 0.3rem;
+      inset-inline-end: 0.3rem;
       width: 4.45rem;
       opacity: 0.9;
       filter: saturate(1.08) brightness(1.08);
     }
     .tile.variant-home.t-notation .pictograph-box {
-      right: 0.15rem;
+      inset-inline-end: 0.15rem;
       opacity: 0.86;
       filter: saturate(1.12) brightness(1.08);
     }
     .tile.variant-home.t-glossary .dictionary-box {
       display: block;
-      inset: 0.45rem 0.35rem 0.45rem auto;
+      inset-block: 0.45rem;
+      inset-inline: auto 0.35rem;
       width: 4.75rem;
       opacity: 0.72;
-      -webkit-mask-image: linear-gradient(to right, transparent, black 30%);
-      mask-image: linear-gradient(to right, transparent, black 30%);
+      -webkit-mask-image: linear-gradient(var(--tile-reading-way, to right), transparent, black 30%);
+      mask-image: linear-gradient(var(--tile-reading-way, to right), transparent, black 30%);
     }
     .tile.variant-home.t-glossary .dictionary-box :global(.entry) {
       justify-content: center;
@@ -1416,7 +1445,7 @@
     .tile.variant-home.t-glossary .dictionary-box :global(.headword) {
       justify-content: flex-end;
       font-size: 1rem;
-      text-align: right;
+      text-align: end;
     }
     .tile.variant-home.t-glossary .dictionary-box :global(.cat),
     .tile.variant-home.t-glossary .dictionary-box :global(.def) {
@@ -1425,7 +1454,7 @@
     .tile.variant-home.t-faq .card::after {
       content: none;
       position: absolute;
-      right: 0.85rem;
+      inset-inline-end: 0.85rem;
       top: 50%;
       z-index: 0;
       color: var(--c);
@@ -1480,10 +1509,11 @@
       }
       .tile.variant-home .body,
       .tile.variant-home .card:has(.chips) .body {
-        padding: 0.625rem 0.75rem 0.625rem 2.5rem;
+        padding-block: 0.625rem;
+        padding-inline: 2.5rem 0.75rem;
       }
       .tile.variant-home .mark {
-        left: 0.75rem;
+        inset-inline-start: 0.75rem;
         font-size: 1rem;
       }
       .tile.variant-home .body h2,

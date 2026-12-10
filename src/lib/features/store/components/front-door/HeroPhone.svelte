@@ -44,6 +44,7 @@
   Nothing loads until the first scan press.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { untrack } from "svelte";
   import { opaqueFade } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
@@ -350,7 +351,7 @@
       transition:opaqueFade={{ duration: DURATION.fast }}
     >
       Open this scan
-      <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>
+      <i class={actionIconClass("external")} aria-hidden="true"></i>
     </a>
   {/if}
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   /**
    * tkaflowarts.com/start — the festival signup funnel.
    *
@@ -180,7 +181,10 @@
               </button>
             {/if}
             <a class="open-app-button" href="/create">
-              <i class="fas fa-arrow-right" aria-hidden="true"></i>
+              <i
+                class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
+                aria-hidden="true"
+              ></i>
               Open Flow Arts Composer
             </a>
           </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import type { Snippet } from "svelte";
 
   /**
@@ -20,7 +21,7 @@
   <div class="legal-container">
     <div class="top-bar">
       <a href="/" class="back-link">
-        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        <i class={actionIconClass("back")} aria-hidden="true"></i>
         <span>Back</span>
       </a>
       <a href="/" class="logo-chip">TKA</a>

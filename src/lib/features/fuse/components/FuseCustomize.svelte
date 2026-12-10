@@ -39,7 +39,9 @@
         layout="sidebar"
         navigation="tabs"
         fillPages
-        controlledSection={fuseRecipePanel.section}
+        controlledSection={fuseRecipePanel.section === "playback"
+          ? "motion"
+          : fuseRecipePanel.section}
         onActiveSectionChange={(section) => {
           if (section) fuseRecipePanel.section = section;
         }}

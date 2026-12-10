@@ -111,22 +111,28 @@
     "(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 599px)"
   );
   const phone = $derived(phoneQuery.current);
+  const touchQuery = new MediaQuery("(pointer: coarse)");
 
-  // Every setting on one screen where the panel is tall enough. Where it is
-  // not, the three groups are tabs, and on a phone boxes that open one at a
-  // time.
+  // Every setting on one screen where a computer's panel is tall enough. Where
+  // it is not, the three groups are tabs. A touch screen always opens folded:
+  // one row per group, each saying what it is set to, and a tap opens that one
+  // group. Thirty choices at once is a wall on a phone or a tablet, even when
+  // it fits.
+  const folded = $derived(phone || touchQuery.current);
   let formWidth = $state(0);
   let formHeight = $state(0);
   const wholeForm = $derived(
-    resolveFuseRecipeForm({
-      width: formWidth,
-      height: formHeight,
-      groups: FUSE_RECIPE_GROUPS,
-      phone,
-    })
+    folded
+      ? null
+      : resolveFuseRecipeForm({
+          width: formWidth,
+          height: formHeight,
+          groups: FUSE_RECIPE_GROUPS,
+          phone,
+        })
   );
   const tabs = $derived(
-    wholeForm
+    wholeForm || folded
       ? null
       : resolveFuseRecipeTabs({
           width: formWidth,
@@ -333,8 +339,40 @@
     gap: 8px;
   }
 
+  /* `start`, not the row's own `left`, so in Arabic the group's name and its
+     settings line up on the right like the rest of the sheet. */
   .group-boxes > :global(.drill-row) {
     flex: 1 1 0;
+    text-align: start;
+  }
+
+  /* An upright tablet gives each box well over a phone's height; the words
+     step up with it so three tall boxes do not read as empty. */
+  @container fuse-group-boxes (min-height: 560px) {
+    .group-boxes > :global(.drill-row.has-facts) {
+      padding: 1.25rem 1.5rem;
+    }
+
+    .group-boxes :global(.drill-row.has-facts .row-text) {
+      gap: 1.25rem;
+    }
+
+    .group-boxes :global(.drill-row.has-facts .row-label) {
+      font-size: var(--font-size-2xl, 24px);
+    }
+
+    .group-boxes :global(.drill-row.has-facts .fact-name) {
+      font-size: var(--font-size-base, 16px);
+    }
+
+    .group-boxes :global(.drill-row.has-facts .fact-value) {
+      font-size: var(--font-size-xl, 20px);
+    }
+
+    .group-boxes :global(.drill-row.has-facts .row-chevron) {
+      width: 1.25rem;
+      height: 1.25rem;
+    }
   }
 
   .regenerate-foot {

@@ -2,8 +2,8 @@
 
 `gait-clips.json` is what the `GaitAnimator`
 (`src/lib/shared/3d/locomotion/gait/`) plays: one cycle each of a walk, a run,
-a crouched walk and a crouched run, a walk and a run up stairs, a standing and a crouched
-idle, two jumps, a fall, two landings, a slide, two rolls and four turns. `gait-gestures.json` holds the gestures, and
+a run round a curve, a crouched walk and a crouched run, a walk and a run up stairs, a standing and a crouched
+idle, two jumps, a fall, two landings, a slide, two rolls, four turns and a stop from a run. `gait-gestures.json` holds the gestures, and
 loads the first time one is asked for.
 
 ## Provenance
@@ -11,7 +11,7 @@ loads the first time one is asked for.
 - Provider: Adobe Mixamo, through the Mixamo archive the turn and sidestep
   clips already use: `huggingface.co/datasets/Linzhan/Mixamo-Animations-Characters`,
   `animation_motion/`. Mixamo motion IDs: not carried by the archive.
-- Downloaded: 2026-11-22 to 2026-11-25, plain downloads into
+- Downloaded: 2026-11-22 to 2026-11-25 and 2026-12-05, plain downloads into
   `E:/tka-studio/walk-sources/` (outside the repository; the raw FBX is not
   committed).
 
@@ -19,6 +19,7 @@ loads the first time one is asked for.
 | ----------- | -------------------------------- | -------------------------- | ------------------------------------------------------------------ |
 | walk        | `Standard_Walk.fbx`              | one cycle, 1.15 s, 1.73 m  | `d9daf2b6e6faff6c455e222181b79e63455068f0127a10f90ee90d2bea9b04c6` |
 | run         | `Slow_Run.fbx`                   | one cycle, 0.733 s, 2.20 m | `7a93050ae3c581c03826b94ec7e50606264f905faee9a38911e10951063bbb3f` |
+| runBend     | `Run_Forward_Arc_Left.fbx`       | one cycle, 0.733 s, 1.98 m | `a76f5f30ca54b28c135671c60298a67923d86bf7ffe9dc3a228bddd9fc9853f7` |
 | crouchWalk  | `Crouch_Torch_Walk_Forward.fbx`  | one cycle, 1.10 s, 1.65 m  | `25914e0b7379334d55f75872910391acc7cbe2ea4448373d0acf51b82b2ae779` |
 | crouchRun   | `Crouched_Run.fbx`               | one cycle, 0.75 s, 1.95 m  | `abf47453b7ef3d78f81dd31f677858b85923712219f155e670193a99745d32ba` |
 | stairsUp    | `Ascending_Stairs.fbx`           | one cycle, 1.37 s, 2 steps | `e06357a43a1742edd795fb714c5bf84f69a47c3792a0f650180e3d5bfb02b53b` |
@@ -26,18 +27,20 @@ loads the first time one is asked for.
 | (arms)      | `Sneaking_Forward.fbx`           | one cycle, 1.65 s, arms    | `4847ede6ab6ae1f07b7237fdd9cd82a28901d86e567e0f619ce07ec841e22d65` |
 | stand       | `Breathing_Idle.fbx`             | all of it, 9.93 s, at 0.2  | `7b3a548b065736c0901041e19c70c64ae03b09583471620454e847fbe3f5696c` |
 | crouch      | `Crouch_Torch_Idle_01.fbx`       | all of it, 6.83 s, looped  | `a294ee16b57c23e1e13e38247aaad15dd897cf5ad8acb12b6df83b21e9fb2df9` |
-| jump        | `Unarmed_Jump.fbx`               | 0.4 to 2.3 s               | `e59147a9af2a1496ac6cfc0ba913447432e7d119782dad9b61a02f08d37c8b20` |
-| leap        | `Unarmed_Jump_Running.fbx`       | 0.2 to 1.4 s               | `bab8be91291378ed05a5c3bb0ad0f82cf4cc57d013d9c08cb007c95b5dbf7145` |
+| jump        | `Jumping_9.fbx`                  | 0.4 to 2.2 s               | `ef55902bb304988883a2ead9866278e5a9681e206078f5038f76bddc8081267f` |
+| leap        | `Running_Jump.fbx`               | all of it, 0.9 s           | `e6bfd0b1d2e612c8976777ce3042a807f0fbfe524a50b54351f05e8842c14b11` |
 | fall        | `Fall_A_Loop.fbx`                | all of it, looped          | `7af44510121d39413e2ccaed14366f43131671887bc9ef3a3c8c29174a6f1127` |
 | landRun     | `Fall_A_Land_To_Run_Forward.fbx` | all of it, 0.93 s          | `24803f22163ddcee355a83e03cb8396e3f3741555b19316293c022509af2c7f6` |
 | landHard    | `Hard_Landing.fbx`               | 0.03 to 2.0 s              | `a2fadc3e77c9b7308177fd7f024afceddab1700de88628b023dd5a95f42c7314` |
 | slide       | `Running_Slide.fbx`              | all of it, 1.53 s          | `98df4ae580cfc65e0e21a4a070247658d6b8ac578ffa7248c8f943275a2f51e0` |
-| roll        | `Sprinting_Forward_Roll.fbx`     | all of it, 1.17 s          | `d154d7b25ffa439d0ebdb38df412e865bf7840ade8d8aafcae57018e5b6714ba` |
-| rollStand   | `Stand_To_Roll.fbx`              | 0.2 to 2.37 s              | `7da39bc246f96855a348cc780d94c78b9ddea76b978ae8ef79c7ca98cd982188` |
+| roll        | `Falling_To_Roll_2.fbx`          | 0.28 to 0.95 s             | `68abbf9619087b0fa06eca9484fc1948fe66dc051e16f60d0829bb8d686a8b49` |
+| roll        | `Quick_Roll_To_Run.fbx`          | 0.95 to 1.4 s, mirrored    | `10afb4931483f1d0d978aaba0c1e0f4b0fb72265b22f3eab1826fc0f414856a6` |
+| rollStand   | `Falling_To_Roll_2.fbx`          | 0.13 to 1.8 s              | `68abbf9619087b0fa06eca9484fc1948fe66dc051e16f60d0829bb8d686a8b49` |
 | turnStand   | `Right_Turn_10.fbx`              | all of it, 1 s             | `ca15217a2156aa656313e6568166a1fe17e0d5f7b4729aec99259596edd574dc` |
 | turnWalk    | `Walking_Turn_180.fbx`           | all of it, 1 s             | `839a8bec689ac0c95628267811836e110eedcea16ed8905fcd5142cad8516535` |
 | turnRun     | `Running_Turn_180.fbx`           | all of it, 0.67 s          | `ffe541f851c64f6811cf0da75497b0ec3ce3cf4e2c0ec652da614b8289ea47ec` |
 | turnCrouch  | `Crouch_Torch_Turn_Left_90.fbx`  | 0.1 to 1.2 s               | `645b041fd3968bc2fd45aabbf198c0aab0e57f0f4c2bd0d780d98bc90a2f9dfe` |
+| stopRun     | `Run_To_Stop_3.fbx`              | all of it, 0.9 s           | `68398c725881d02cb4d367f01d03b9b333024c7437426ccc4e8fbfd8da514dba` |
 | wave        | `Waving_3.fbx`                   | all of it, looped          | `4824aed57dbd38bd42553e69140cb91cc22f9775e8d136bf9d9df80f989f1e72` |
 | point       | `Pointing_3.fbx`                 | 0.2 to 2.6 s               | `71613d2f5a7db1fe741648a9903b74d7ec3ffcde45457e72ae68a1fcf8cda5ea` |
 | clap        | `Clapping.fbx`                   | all of it, looped          | `c208f7b01efe34c458a068c4b9c84ad418e1c4d05f9c33af92cddfc58527b78b` |
@@ -72,9 +75,18 @@ following, and no frame is drawn by hand.
 - Moves: the stretch in the table, the travel kept beside it as a distance, and
   for the jumps the height above the take-off taken out, because the body's own
   fall gives it.
+- Run round a curve: each frame is seen from a point that goes round the curve
+  with the runner, facing along it, so the turning comes out and the lean into
+  the curve (12 degrees) and where the feet land stay. How fast it turned, 48
+  degrees a second, is kept beside it. It plays in place of the run as far as
+  the body is pulled to the side as hard as that runner was, under the run's
+  own arms; its mirror, half a cycle on, serves curves to the right.
 - Turns: which way the hips face and where they get to are kept beside the pose
   as the body's own way, so the body follows the recording. One side is
   recorded; the other is its mirror.
+- Stop from a run: baked as a turn, so the body turns off line as the runner
+  does to brake. It is played only until it has braked to a walk; the walk's
+  own stop then brings the back foot up beside the planted one.
 - Crouched: the idle, the walk and the turn are one performer's, who carries a
   torch in the left hand, so the turn starts and ends in the idle's own stance.
   The idle is turned to face straight ahead. The arms under all of them are the
@@ -86,9 +98,25 @@ following, and no frame is drawn by hand.
   The sneak's arms lead with one side, so they are first blended half way to
   their own mirror half a cycle on. Upright arms alone hang down into the
   raised thighs.
-- The rolls go up to 8 cm higher while they are on the floor, because the clips
+- Jump from a run: the archive's leap with the legs split. Its arms fly out
+  straight, so they are blended 0.8 toward the run's own where it lands on the
+  left foot: the arm opposite the leading leg forward, the elbows bent. The
+  archive's other jump from a run holds both hands up in front of the face, as
+  if aiming.
+- Roll from a run: the archive's shoulder roll, over the left shoulder with the
+  head tucked, from the crouch it dives out of; it comes up into a run on the
+  archive's roll into a run, mirrored. At 0.85 s into the first and 0.95 s
+  into the second their poses are 10 cm apart, joint for joint, and the two
+  are crossfaded over the next 0.1 s, the second turned and moved to go on
+  from the first. The archive's other rolls from a run go over the head.
+- Roll from standing: the same shoulder roll alone, from its crouch to where
+  it stands still again.
+- The rolls go up to 5 cm higher while they are on the floor, because the clips
   put the head and the shoulder through it on a body this size.
-- All: when each foot holds the floor is recorded, and rotations are 16-bit
+- Jumps: a foot that comes down out of the air holds the floor from then until
+  it lifts, though the leap's recording lets it slide 13 cm on.
+- All: when each foot holds the floor is recorded, as shares of the stretch's
+  seconds, and rotations are 16-bit
   integers beside the source skeleton's rest pose, so one file serves every
   body.
 

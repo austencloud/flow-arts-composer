@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   /**
    * The escape machinery, target-driven and inline.
    *
@@ -222,7 +223,7 @@
       onclick={handleEscape}
       disabled={primaryDisabled}
     >
-      <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+      <i class={actionIconClass("external")} aria-hidden="true"></i>
       {primaryLabel}
     </button>
   {/if}

@@ -75,6 +75,7 @@ describe("getAccessibleTabs", () => {
       "fuse",
       "tunnel",
       "assemble",
+      "loop",
     ]);
   });
 

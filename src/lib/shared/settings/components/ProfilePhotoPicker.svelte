@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { getProviderIds } from "#lib/shared/auth/services/profile-picture-manager.js";
   import Drawer from "#lib/shared/foundation/ui/Drawer.svelte";
   import BaseModal from "#lib/shared/foundation/ui/modal/BaseModal.svelte";
@@ -326,7 +327,7 @@
             onclick={() => wizardRef?.goBack()}
             aria-label={t("common_back")}
           >
-            <i class="fas fa-arrow-left"></i>
+            <i class={actionIconClass("back")}></i>
           </button>
           <h2 id="photo-picker-title">
             {#if wizardStep === "style"}{t("settings_pick_style")}

@@ -30,12 +30,10 @@
     rightOrientation,
     initialLeftLocation = null,
     initialRightLocation = null,
-    showCenter = false,
     onLeftOrientationChange,
     onRightOrientationChange,
     onGridModeChange,
     onApply,
-    onApplyPlacement,
   } = $props<{
     gridMode: GridMode;
     leftPropType: PropType;
@@ -44,16 +42,12 @@
     rightOrientation: Orientation;
     initialLeftLocation?: GridLocation | null;
     initialRightLocation?: GridLocation | null;
-    showCenter?: boolean;
     onLeftOrientationChange: (orientation: Orientation) => void | Promise<void>;
     onRightOrientationChange: (
       orientation: Orientation
     ) => void | Promise<void>;
     onGridModeChange?: (gridMode: GridMode) => void | Promise<void>;
     onApply?: (placement: PictographData) => void | Promise<void>;
-    onApplyPlacement?: (
-      placement: StartPlacementPlacement
-    ) => void | Promise<void>;
   }>();
 
   let leftLocation = $state<GridLocation | null>(initialLeftLocation);
@@ -69,6 +63,16 @@
         Math.max(128, Math.min(placementWidth, placementHeight - 112)) /
         2
     )
+  );
+  // Once both props are down a tap on a free point does nothing; moving one
+  // takes the Left or Right button first. The board keeps saying so, naming
+  // the buttons by their own words (Austen's pick, 12-05: "Hint now,
+  // dragging later").
+  const moveHint = $derived(
+    t("create_build_start_move_hint", {
+      left: t("create_ui_left"),
+      right: t("create_ui_right"),
+    })
   );
   const gridModes = $derived([
     { value: GridMode.DIAMOND, label: t("browse_grid_diamond") },
@@ -98,8 +102,9 @@
 
   const builtPictograph = $derived.by(() => {
     if (!builtPlacement) return null;
-    // Center placements do not have a canonical TKA placement name. Assemble
-    // accepts the two poses directly, while Construct still requires one.
+    // A start needs a named TKA placement, and a center point has none. The
+    // board shows no center point here, so this only guards a center location
+    // handed in from outside.
     if (
       builtPlacement.leftLocation === GridLocation.CENTER ||
       builtPlacement.rightLocation === GridLocation.CENTER
@@ -111,11 +116,7 @@
     );
   });
 
-  const canApply = $derived(
-    builtPlacement !== null &&
-      (onApplyPlacement !== undefined ||
-        (onApply !== undefined && builtPictograph !== null))
-  );
+  const canApply = $derived(onApply !== undefined && builtPictograph !== null);
 
   const placementLabel = $derived(
     builtPictograph ? getStartPlacementDisplayLabel(builtPictograph) : ""
@@ -151,9 +152,7 @@
     if (!builtPlacement || !canApply || isApplying) return;
     isApplying = true;
     try {
-      if (onApplyPlacement) {
-        await onApplyPlacement(builtPlacement);
-      } else if (onApply && builtPictograph) {
+      if (onApply && builtPictograph) {
         await onApply(builtPictograph);
       }
     } finally {
@@ -177,9 +176,9 @@
         {rightOrientation}
         {initialLeftLocation}
         {initialRightLocation}
-        {showCenter}
         {hitTargetRadius}
         editAfterCompletion
+        completePrompt={moveHint}
         onChange={handlePlacementChange}
         onOrientationChange={handleOrientationChange}
       />
@@ -287,6 +286,18 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+  }
+
+  /* Hands stay physical in every language (Austen, 12-05): in Arabic the page
+     mirrors, but the pair of prop controls keeps the left hand on the left and the right hand on
+     the right, as on the body and in the pictograph. The words inside still
+     read right to left. */
+  .orientation-controls:dir(rtl) {
+    direction: ltr;
+  }
+
+  .orientation-controls:dir(rtl) > * {
+    direction: rtl;
   }
   .prop-control,
   .grid-mode-control {

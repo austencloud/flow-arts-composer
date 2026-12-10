@@ -268,15 +268,14 @@ function buildAuthorizeUrl(input: {
 }
 
 /**
- * Enough of the authorization code to diagnose it, and none of it to use.
+ * The authorization code's length, and nothing of its content.
  *
  * Meta answers a code it will not honour with one sentence about redirect_uri,
- * whatever the real cause. Two of the causes are visible right here, before the
- * exchange: Express parses the query as form-encoded, where `+` decodes to a
- * space, so a code carrying one arrives corrupted; and the redirect_uri we are
- * about to redeem with is a constant that must match what the dialog was given.
- * Recording both alongside the code's shape is what separates those from a
- * grant Meta minted against some other callback.
+ * whatever the real cause. The redirect_uri we are about to redeem with is a
+ * constant that must match what the dialog was given, so it is logged. Of the
+ * code itself only lengths are logged (decoded and as sent): a mismatch between
+ * them still shows a code corrupted by form decoding. Since 2026-12-05 no part
+ * of the code's text goes to the logs (the first and last 8 characters used to).
  */
 function logCodeShape(
   target: MetaConnectionTarget,
@@ -288,11 +287,7 @@ function logCodeShape(
     target,
     redirectUri: META_CONNECT_CALLBACK_URL,
     codeLength: code.length,
-    codeHead: code.slice(0, 8),
-    codeTail: code.slice(-8),
-    codeHasSpace: code.includes(" "),
     rawEncodedLength: rawCode.length,
-    rawHasPlus: rawCode.includes("+"),
   });
 }
 

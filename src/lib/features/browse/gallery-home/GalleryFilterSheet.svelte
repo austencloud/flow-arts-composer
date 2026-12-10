@@ -22,6 +22,7 @@ their own copies drifted (dropdown popovers, stale search) within days.
   import { tryGetBrowseHeaderContext } from "#lib/shared/browse/context/browse-header-context.js";
   import type { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
   import type { BrowseFilterSurface } from "#lib/shared/analytics/browse-events.js";
+  import { t } from "#lib/shared/i18n/i18n.svelte.js";
 
   let {
     engine,
@@ -29,7 +30,7 @@ their own copies drifted (dropdown popovers, stale search) within days.
     isMobile,
     allowSearch = true,
     allowShowAll = true,
-    title = "Filters",
+    title,
     chooserTitle,
     chooserHint,
     onOpenMandala,
@@ -43,7 +44,7 @@ their own copies drifted (dropdown popovers, stale search) within days.
     allowSearch?: boolean;
     /** Builder hosts require at least one criterion. */
     allowShowAll?: boolean;
-    /** Host-specific drawer title. */
+    /** Host-specific drawer title; the translated "Filters" when omitted. */
     title?: string;
     /** Host-specific chooser copy without duplicating the drill. */
     chooserTitle?: string;
@@ -98,12 +99,12 @@ their own copies drifted (dropdown popovers, stale search) within days.
     {isOpen}
     placement={isMobile ? "bottom" : "right"}
     class="filter-sheet-drawer"
-    {title}
+    title={title ?? t("browse_ui_filters")}
     onOpenChange={(open) => {
       if (!open) isOpen = false;
     }}
   >
-    <DrawerHeader {title} onClose={() => (isOpen = false)} />
+    <DrawerHeader title={title ?? t("browse_ui_filters")} onClose={() => (isOpen = false)} />
     <div class="filter-sheet-content">
       {#if showGridControls}
         <BrowseSheetControls

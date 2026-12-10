@@ -21,6 +21,22 @@ describe("app shell head", () => {
     expect(html.match(/<title>/g)).toHaveLength(1);
   });
 
+  it("names the LOOP tab in its own words, not the generic ones", () => {
+    const html = injectAppShellHead(SHELL, "/create/loop");
+
+    expect(html).toContain("<title>Build a LOOP | Flow Arts Composer</title>");
+    expect(html).toContain(
+      '<meta property="og:title" content="Build a LOOP | Flow Arts Composer">'
+    );
+    expect(html).toContain(
+      '<meta property="og:url" content="https://tkaflowarts.com/create/loop">'
+    );
+    expect(html).toContain(
+      '<meta property="og:description" content="Pick a start and build a LOOP step by step in The Kinetic Alphabet notation.">'
+    );
+    expect(html).not.toContain("Write, play and share flow arts choreography");
+  });
+
   it("gives any other app path the generic title", () => {
     expect(injectAppShellHead(SHELL, "/settings/display")).toContain(
       "<title>Flow Arts Composer</title>"

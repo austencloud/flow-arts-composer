@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { collectionDisplayName } from "#lib/shared/library/domain/collection-display-name.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import type { Snippet } from "svelte";
@@ -87,7 +88,9 @@
       </span>
       <span class="tile-text">
         <span class="tile-name-row">
-          <span class="tile-name">{collectionDisplayName(collection)}</span>
+          <span class="tile-name"
+            ><bdi>{collectionDisplayName(collection)}</bdi></span
+          >
           {#if isSmart && !minimalMetadata}
             <span class="smart-label">
               <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
@@ -136,7 +139,7 @@
         })}
         onclick={onOptions}
       >
-        <i class="fas fa-ellipsis-vertical" aria-hidden="true"></i>
+        <i class={actionIconClass("more")} aria-hidden="true"></i>
       </button>
     {/if}
   </div>
@@ -267,6 +270,19 @@
 
   .tile-count {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* A long name or description cut with "…" lost words that mattered
+     ("TKA 3: Speaking Sente…", "Uploads, collaborations, an…", worse in
+     German). Both take a second line before they clamp. */
+  .tile-name,
+  .tile-count {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    line-height: 1.3;
   }
 
   .tile-owner {

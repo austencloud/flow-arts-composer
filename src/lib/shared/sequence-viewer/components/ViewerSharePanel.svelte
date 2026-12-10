@@ -31,6 +31,15 @@
   import { flyFade } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
   import { tick } from "svelte";
+  import { getUrlQRCodeGenerator } from "#lib/shared/qr/get-qr-code-generator.js";
+  import {
+    shareChoiceIn,
+    shareChoicesFor,
+  } from "#lib/shared/share/domain/share-choices.js";
+
+  // The words, icons and order come from the list both Share menus read.
+  const DOWNLOAD = shareChoiceIn("viewer", "download");
+  const SHOW_QR = shareChoiceIn("viewer", "show-qr");
 
   interface Props {
     /** The view on stage, as the rail names it. */
@@ -44,6 +53,9 @@
     downloadIcon?: string;
     linkCopied: boolean;
     onCopyLink: () => void;
+    /** The address Show QR code draws, read when it opens. Omitted while the
+     *  sequence has no short code, which leaves the choice out. */
+    getScanLink?: () => string | null;
     embedCopied: boolean;
     onCopyEmbed: () => void;
     onDownload: () => void;
@@ -78,9 +90,10 @@
     subject,
     downloadLabel,
     downloadText: downloadTextOverride,
-    downloadIcon = "fa-download",
+    downloadIcon = DOWNLOAD.icon,
     linkCopied,
     onCopyLink,
+    getScanLink,
     embedCopied,
     onCopyEmbed,
     onDownload,
@@ -103,14 +116,27 @@
 
   const downloadText = $derived(
     downloadTextOverride ??
-      t("viewer_ui_download_named", { name: downloadLabel })
+      t(DOWNLOAD.label, { name: downloadLabel })
   );
   const rendering = $derived(downloadProgress !== null);
+
+  // Download leads on its own; the rest of the viewer's choices sit in the
+  // row under it, minus any this host cannot run right now.
+  const rowChoices = $derived(
+    shareChoicesFor("viewer", (id) => {
+      if (id === "download") return false;
+      if (id === "show-qr") return !!getScanLink;
+      if (id === "other-apps") return !!onNativeShare;
+      if (id === "publish") return !!onPublish;
+      return true;
+    })
+  );
   const renderPercent = $derived(
     Math.round(Math.max(0, Math.min(1, downloadProgress ?? 0)) * 100)
   );
 
   let sendButton = $state<HTMLElement | null>(null);
+  let qrButton = $state<HTMLElement | null>(null);
   let backButton = $state<HTMLButtonElement | null>(null);
 
   // Focus follows the swap, so a keyboard or screen reader lands on the
@@ -120,16 +146,47 @@
     await tick();
     (open ? backButton : sendButton?.querySelector("button"))?.focus();
   }
+
+  // Show QR code swaps the choices for a large code of the sequence's short
+  // link, for someone standing next to you at a jam, as Create's sheet does. The
+  // stage above keeps playing, so they see what the code opens.
+  let showingQr = $state(false);
+  let qrSrc = $state<string | null>(null);
+  let qrFailed = $state(false);
+  let qrLink: string | null = null;
+
+  async function showQr(open: boolean) {
+    showingQr = open;
+    if (open) void drawQr();
+    await tick();
+    (open ? backButton : qrButton?.querySelector("button"))?.focus();
+  }
+
+  async function drawQr() {
+    const link = getScanLink?.() ?? null;
+    if (link && link === qrLink && qrSrc) return;
+    qrLink = link;
+    qrSrc = null;
+    qrFailed = !link;
+    if (!link) return;
+    try {
+      const image = await getUrlQRCodeGenerator().generateUrlAsImage(link, 768);
+      if (qrLink === link) qrSrc = image.src;
+    } catch (error) {
+      console.warn("[ViewerSharePanel] Couldn't make the link QR:", error);
+      if (qrLink === link) qrFailed = true;
+    }
+  }
 </script>
 
 <section class="share-panel" aria-labelledby={headingId}>
   <header class="panel-head">
-    {#if sending}
+    {#if sending || showingQr}
       <button
         type="button"
         class="back"
         bind:this={backButton}
-        onclick={() => showSend(false)}
+        onclick={() => (sending ? showSend(false) : showQr(false))}
         aria-label={t("share_back")}
         title={t("share_back")}
       >
@@ -138,7 +195,11 @@
     {/if}
     <div class="title-group">
       <h2 id={headingId}>
-        {sending ? t("viewer_ui_send_friend") : t("viewer_share")}
+        {sending
+          ? t("viewer_ui_send_friend")
+          : showingQr
+            ? t(SHOW_QR.label)
+            : t("viewer_share")}
       </h2>
       <p class="subject" aria-live="polite">
         <i class="fa-solid {subject.icon}" aria-hidden="true"></i>
@@ -158,7 +219,7 @@
     </button>
   </header>
 
-  {#if !sending}
+  {#if !sending && !showingQr}
     <div
       class="main-view"
       in:flyFade={{ x: -12, y: 0, duration: DURATION.fast }}
@@ -216,45 +277,77 @@
         role="group"
         aria-label={t("viewer_ui_other_share_ways")}
       >
-        <PanelButton onclick={onCopyLink}>
-          <i
-            class="fa-solid {linkCopied ? 'fa-check' : 'fa-link'}"
-            aria-hidden="true"
-          ></i>
-          {linkCopied ? t("viewer_ui_link_copied") : t("viewer_ui_copy_link")}
-        </PanelButton>
-        <PanelButton
-          onclick={onCopyEmbed}
-          ariaLabel={t("viewer_ui_copy_embed_code")}
-        >
-          <i
-            class="fa-solid {embedCopied ? 'fa-check' : 'fa-code'}"
-            aria-hidden="true"
-          ></i>
-          {embedCopied ? t("viewer_ui_code_copied") : t("viewer_ui_embed")}
-        </PanelButton>
-        {#if onNativeShare}
-          <PanelButton
-            onclick={onNativeShare}
-            ariaLabel={t("viewer_ui_share_other_apps")}
-          >
-            <i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i>
-            {t("viewer_ui_other_apps")}
-          </PanelButton>
-        {/if}
-        {#if onPublish}
-          <PanelButton onclick={onPublish}>
-            <i class="fa-solid fa-bullhorn" aria-hidden="true"></i>
-            {t("viewer_ui_publish")}
-          </PanelButton>
-        {/if}
-        <span class="send-trigger" bind:this={sendButton}>
-          <PanelButton fullWidth onclick={() => showSend(true)}>
-            <i class="fa-solid fa-user-group" aria-hidden="true"></i>
-            {t("viewer_ui_send_friend")}
-          </PanelButton>
-        </span>
+        {#each rowChoices as choice (choice.id)}
+          {#if choice.id === "copy-link"}
+            <PanelButton onclick={onCopyLink}>
+              <i
+                class="fa-solid {linkCopied ? 'fa-check' : choice.icon}"
+                aria-hidden="true"
+              ></i>
+              {linkCopied ? t("viewer_ui_link_copied") : t(choice.label)}
+            </PanelButton>
+          {:else if choice.id === "show-qr"}
+            <span class="choice-slot" bind:this={qrButton}>
+              <PanelButton fullWidth onclick={() => showQr(true)}>
+                <i class="fa-solid {choice.icon}" aria-hidden="true"></i>
+                {t(choice.label)}
+              </PanelButton>
+            </span>
+          {:else if choice.id === "embed"}
+            <PanelButton
+              onclick={onCopyEmbed}
+              ariaLabel={t("viewer_ui_copy_embed_code")}
+            >
+              <i
+                class="fa-solid {embedCopied ? 'fa-check' : choice.icon}"
+                aria-hidden="true"
+              ></i>
+              {embedCopied ? t("viewer_ui_code_copied") : t(choice.label)}
+            </PanelButton>
+          {:else if choice.id === "other-apps"}
+            <PanelButton
+              onclick={() => onNativeShare?.()}
+              ariaLabel={t("viewer_ui_share_other_apps")}
+            >
+              <i class="fa-solid {choice.icon}" aria-hidden="true"></i>
+              {t(choice.label)}
+            </PanelButton>
+          {:else if choice.id === "publish"}
+            <PanelButton onclick={() => onPublish?.()}>
+              <i class="fa-solid {choice.icon}" aria-hidden="true"></i>
+              {t(choice.label)}
+            </PanelButton>
+          {:else if choice.id === "send-friend"}
+            <span class="send-trigger" bind:this={sendButton}>
+              <PanelButton fullWidth onclick={() => showSend(true)}>
+                <i class="fa-solid {choice.icon}" aria-hidden="true"></i>
+                {t(choice.label)}
+              </PanelButton>
+            </span>
+          {/if}
+        {/each}
       </div>
+    </div>
+  {:else if showingQr}
+    <div
+      class="scan-view"
+      in:flyFade={{ x: 12, y: 0, duration: DURATION.fast }}
+    >
+      <!-- White behind the code whatever the theme: a camera reads dark on
+           light. The square is held before the code arrives, so the caption
+           under it never moves. -->
+      <div class="scan-tile" aria-busy={!qrSrc && !qrFailed}>
+        {#if qrSrc}
+          <img src={qrSrc} alt={t("share_scan_qr_alt")} />
+        {:else if !qrFailed}
+          <i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i>
+        {:else}
+          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        {/if}
+      </div>
+      <p class="scan-caption" role="status">
+        {qrFailed ? t("share_scan_failed") : t("share_scan_hint")}
+      </p>
     </div>
   {:else}
     <div
@@ -353,8 +446,48 @@
     overflow-y: auto;
   }
 
-  .send-trigger {
+  .send-trigger,
+  .choice-slot {
     display: grid;
+  }
+
+  /* The code is held up for someone else's camera: as large as the panel
+     allows while the stage above it stays in view on a phone. The tile shrinks
+     with the window's height, so the code and its caption fit without
+     scrolling (measured from 360 x 591 to a sideways 667 x 375). */
+  .scan-view {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 0.75rem;
+    min-height: 0;
+    padding: 0.75rem 1rem 1rem;
+    text-align: center;
+  }
+
+  .scan-tile {
+    display: grid;
+    place-items: center;
+    width: min(100%, 16rem, calc(var(--viewport-height, 100dvh) * 0.36));
+    aspect-ratio: 1;
+    border-radius: 1rem;
+    background: #fff;
+    color: #3a3a3a;
+    font-size: var(--font-size-2xl);
+  }
+
+  .scan-tile img {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 0.75rem;
+  }
+
+  .scan-caption {
+    margin: 0;
+    max-width: 22rem;
+    color: var(--theme-text-dim);
+    font-size: var(--font-size-sm, 0.875rem);
   }
 
   .back,
@@ -473,9 +606,12 @@
     padding: 0.5rem 1rem 0;
   }
 
-  /* Three labels need about 28rem of panel. Narrower, they pair up, and an
-     odd one out takes the whole row instead of sitting at half width. */
-  @container (max-width: 27.999rem) {
+  /* All five on one row need about 64rem of panel before the longest
+     labels ("Autres applications", "An Freunde senden") fit on one line; an
+     upright tablet's sheet is about 42rem and wrapped them to two or three
+     lines. Narrower, they pair up as on a phone, and an odd one out takes the
+     whole row instead of sitting at half width. */
+  @container (max-width: 63.999rem) {
     .actions {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

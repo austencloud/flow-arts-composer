@@ -28,6 +28,8 @@ const G = 9.81;
 const STEPS = [
   { name: "walk", file: "Standard_Walk.fbx", samples: 64, cycle: [0.9, 1.4] },
   { name: "run", file: "Slow_Run.fbx", samples: 48, cycle: [0.55, 0.9] },
+  // A run round a curve to the left, seen as if straight on: the lean into it and where the feet go are kept, and how fast it turned.
+  { name: "runBend", file: "Run_Forward_Arc_Left.fbx", samples: 48, cycle: [0.6, 0.74], bend: true },
   // Only its arms are used. It leads with one side all through: evened with its own mirror.
   { name: "sneak", file: "Sneaking_Forward.fbx", samples: 64, cycle: [1.2, 1.7], even: true, armsOnly: true },
   // Recorded with a torch and a rifle in hand, so their arms are others'. Upright arms alone hang into the raised thighs.
@@ -45,19 +47,28 @@ const IDLES = [
 ];
 // Seconds into the clip. `air` is when the last foot leaves the floor and the first one meets it.
 const MOVES = [
-  { name: "jump", file: "Unarmed_Jump.fbx", from: 0.4, to: 2.3, air: true },
-  { name: "leap", file: "Unarmed_Jump_Running.fbx", from: 0.2, to: 1.4, air: true, travel: true },
+  // Of the archive's standing jumps, the one with both feet together in the air, a short dip and a soft landing; the arms swing back, then up.
+  { name: "jump", file: "Jumping_9.fbx", from: 0.4, to: 2.2, air: true },
+  // A real leap from a run, the legs split. The archive's other one holds both hands up in front of the face, aiming. This
+  // one's arms fly out straight, so they are blended most of the way to the run's own as it lands on the left foot: the arm
+  // opposite the leading leg forward, the elbows bent.
+  { name: "leap", file: "Running_Jump.fbx", from: 0, to: 0.9, air: true, travel: true, calmArms: { toward: "run", at: 0, by: 0.8 } },
   { name: "fall", file: "Fall_A_Loop.fbx", loop: true, floating: true },
   { name: "landRun", file: "Fall_A_Land_To_Run_Forward.fbx", from: 0, to: 0.9333, travel: true },
   { name: "landHard", file: "Hard_Landing.fbx", from: 0.03, to: 2 },
   { name: "slide", file: "Running_Slide.fbx", from: 0, to: 1.5333, travel: true },
-  { name: "roll", file: "Sprinting_Forward_Roll.fbx", from: 0, to: 1.1667, travel: true, clear: true },
-  { name: "rollStand", file: "Stand_To_Roll.fbx", from: 0.2, to: 2.3667, travel: true, clear: true },
+  // Over the left shoulder, the head tucked, from the archive's shoulder roll; it comes up into a run on the
+  // archive's roll into a run, mirrored, whose pose there is the shoulder roll's to 10 cm: the two crossfade over `over` s.
+  { name: "roll", file: "Falling_To_Roll_2.fbx", from: 0.28, then: { file: "Quick_Roll_To_Run.fbx", mirror: true, at: 0.85, from: 0.95, over: 0.1 }, travel: true, clear: true },
+  // From standing: the same shoulder roll from its crouch to where it stands still again.
+  { name: "rollStand", file: "Falling_To_Roll_2.fbx", from: 0.13, to: 1.8, travel: true, clear: true },
   // To the right, all but the crouched one; the other side is the mirror of it.
   { name: "turnStand", file: "Right_Turn_10.fbx", from: 0, to: 1, turn: true },
   { name: "turnWalk", file: "Walking_Turn_180.fbx", from: 0, to: 1, turn: true },
   { name: "turnRun", file: "Running_Turn_180.fbx", from: 0, to: 0.6667, turn: true },
   { name: "turnCrouch", file: "Crouch_Torch_Turn_Left_90.fbx", from: 0.1, to: 1.2, turn: true, arms: { middle: "sneak", free: "Right", by: 0.5 } },
+  // A run braked on the front foot, the body turning off line as the runner's does. The walk's own stop brings the back foot up.
+  { name: "stopRun", file: "Run_To_Stop_3.fbx", from: 0, to: 0.9, turn: true },
 ];
 const ARMS = /^(Left|Right)(Shoulder|Arm|ForeArm|Hand)/;
 const UPPER_ARM = /^(Left|Right)Arm$/;
@@ -200,6 +211,43 @@ function closeCycle(frames, { a, L }) {
 }
 
 const wrap01 = (x) => ((x % 1) + 1) % 1;
+
+/**
+ * A run round a steady curve as if straight on: each frame seen from a point
+ * that goes round the curve with it, facing along it. What turns with the
+ * curve is taken out; the lean into it and where the feet land stay. Also how
+ * fast it turned (rad/s).
+ */
+function straightened(frames, skeleton) {
+  const yaw = facing(frames, skeleton);
+  const n = frames.length - 1;
+  const mean = yaw.reduce((s, y) => s + y, 0) / yaw.length;
+  let num = 0;
+  let den = 0;
+  yaw.forEach((y, i) => {
+    num += (i - n / 2) * (y - mean);
+    den += (i - n / 2) ** 2;
+  });
+  const rate = num / den;
+  const turn = rate * n;
+  const a = frames[0].p;
+  const b = frames[n].p;
+  const chord = Math.hypot(b.x - a.x, b.z - a.z);
+  const heading = Math.atan2(b.x - a.x, b.z - a.z) - turn / 2;
+  const r = chord / (2 * Math.sin(turn / 2));
+  const ahead = new V(Math.sin(heading), 0, Math.cos(heading));
+  const out = frames.map((fr, i) => {
+    const f = i / n;
+    const h = heading + (turn * f) / 2;
+    const d = 2 * r * Math.sin((turn * f) / 2);
+    const on = new V(a.x + d * Math.sin(h), 0, a.z + d * Math.cos(h));
+    const straight = new V(a.x, 0, a.z).addScaledVector(ahead, r * turn * f);
+    const back = new Q().setFromAxisAngle(new V(0, 1, 0), -rate * i);
+    const place = (p) => p.clone().sub(on).applyQuaternion(back).add(straight);
+    return { ...fr, q: fr.q.map((q, x) => (x === 0 ? back.clone().multiply(q) : q)), p: place(fr.p), feet: fr.feet.map(place) };
+  });
+  return { frames: out, turns: rate * FPS };
+}
 
 /** Which stretch of the cycle each foot holds the floor: low, and moving back with the ground; on stairs, back and down with it. */
 function contacts(cycle, rest) {
@@ -344,7 +392,11 @@ function smooth(values, sigma) {
 }
 
 /** Stretches (0 to 1) where a foot is low and still on the ground. */
-function spans(frames, rest, from, to, turning = false) {
+/**
+ * When each foot holds the floor, as shares of the stretch: low and still. A foot that comes down out of the air, at
+ * `landing` s, holds it from then until it lifts, even where the recording lets it slide on.
+ */
+function spans(frames, rest, from, to, turning = false, landing = Infinity) {
   const first = Math.round(from * FPS);
   const last = Math.min(frames.length - 1, Math.round(to * FPS));
   const out = {};
@@ -353,11 +405,16 @@ function spans(frames, rest, from, to, turning = false) {
     ["right", 2, 3],
   ]) {
     const on = [];
+    let landed = "not yet";
     for (let i = first; i <= last; i++) {
       const a = frames[Math.max(first, i - 1)].feet;
       const b = frames[Math.min(last, i + 1)].feet;
       const still = (k) => a[k].distanceTo(b[k]) * (FPS / 2) < (turning ? 0.5 : 0.55);
-      on.push((frames[i].feet[toe].y < rest[toe] + 0.035 && still(toe)) || (!turning && frames[i].feet[ankle].y < rest[ankle] + 0.04 && still(ankle)));
+      const low = { toe: frames[i].feet[toe].y < rest[toe] + 0.035, ankle: !turning && frames[i].feet[ankle].y < rest[ankle] + 0.04 };
+      if (landed === "not yet" && i / FPS >= landing) landed = "in the air";
+      if (landed === "in the air" && (low.toe || low.ankle)) landed = "on it";
+      else if (landed === "on it" && !low.toe && !low.ankle) landed = "lifted";
+      on.push(landed === "on it" || (low.toe && still(toe)) || (low.ankle && still(ankle)));
     }
     // A gap of three frames is a flicker, and so is a contact as short.
     const runs = [];
@@ -367,8 +424,10 @@ function spans(frames, rest, from, to, turning = false) {
       if (run && i - run[1] <= 3) run[1] = i;
       else runs.push([i, i]);
     });
-    const n = last - first;
-    out[side] = runs.filter(([s, e]) => e - s >= 3).map(([s, e]) => [+(s / n).toFixed(4), +(e / n).toFixed(4)]);
+    // Shares of the stretch's seconds, as the move plays it, even where the recording ends a frame short of `to`.
+    const n = (to - from) * FPS;
+    const share = (i) => +Math.min(1, i === last - first ? 1 : i / n).toFixed(4);
+    out[side] = runs.filter(([s, e]) => e - s >= 3).map(([s, e]) => [share(s), share(e)]);
   }
   return out;
 }
@@ -563,8 +622,49 @@ function bakeTurn(spec, frames, rest, from, to, skeleton) {
   };
 }
 
+/** A frame as a mirror shows it: rotations, hips and feet, the left foot's place taken by the right's. */
+function mirroredFrame(f, skeleton) {
+  const across = (v) => new V(-v.x, v.y, v.z);
+  return { q: mirrored(f.q, skeleton), p: across(f.p), feet: [2, 3, 0, 1].map((k) => across(f.feet[k])) };
+}
+
+/** Which way a clip travels over all of it. */
+const heading = (frames) => {
+  const gone = frames.at(-1).p.clone().sub(frames[0].p);
+  return Math.atan2(gone.x, gone.z);
+};
+
+/**
+ * One clip into another: the first up to `at` s, then over `over` s each frame crossfaded with the second's from
+ * `from` s, then the second on. The second goes the way the first goes and its hips start where the first's are.
+ */
+function joined(spec, sources, skeleton) {
+  const first = read(spec.file, sources);
+  const then = spec.then;
+  let second = read(then.file, sources).frames;
+  if (then.mirror) second = second.map((f) => mirroredFrame(f, skeleton));
+  const a = Math.round(then.at * FPS);
+  const b = Math.round(then.from * FPS);
+  const w = Math.round(then.over * FPS);
+  const spin = new Q().setFromAxisAngle(new V(0, 1, 0), heading(first.frames) - heading(second));
+  const from = second[b].p.clone().setY(0);
+  const to = first.frames[a].p.clone().setY(0);
+  const place = (v) => v.clone().sub(from).applyQuaternion(spin).add(to);
+  second = second.map((f) => ({ q: f.q.map((q, x) => (x === 0 ? spin.clone().multiply(q) : q)), p: place(f.p), feet: f.feet.map(place) }));
+  const frames = first.frames.slice(0, a);
+  for (let k = 0; k <= w; k++) {
+    const u = k / w;
+    const f = u * u * (3 - 2 * u);
+    const x = first.frames[a + k];
+    const y = second[b + k];
+    frames.push({ ...lerpFrame(x, y, f), feet: x.feet.map((v, i) => v.clone().lerp(y.feet[i], f)) });
+  }
+  frames.push(...second.slice(b + w + 1));
+  return { frames, rest: first.rest };
+}
+
 function bakeMove(spec, sources, skeleton) {
-  const { frames, rest } = read(spec.file, sources);
+  const { frames, rest } = spec.then ? joined(spec, sources, skeleton) : read(spec.file, sources);
   const length = frames.length / FPS;
   const { from = 0, to = length, loop = false } = spec;
   const seconds = to - from;
@@ -578,6 +678,12 @@ function bakeMove(spec, sources, skeleton) {
     q: f.q.map((q, x) => (x === 0 ? turn.clone().multiply(q) : q)),
     p: f.p.clone().sub(new V(start.x, 0, start.z)).applyQuaternion(turn),
   }));
+  if (spec.calmArms) {
+    // Its arms part way to another step's, at a place in its cycle or in the middle of their swing.
+    const { toward, at } = spec.calmArms;
+    const calm = at === undefined ? middlePose(toward) : stepPose(toward, at);
+    cutFrames = cutFrames.map((f) => ({ ...f, q: withArms(f.q, calm, skeleton).map((r, x) => f.q[x].clone().slerp(r, spec.calmArms.by)) }));
+  }
   const end = cutFrames[n - 1].p;
   const out = { seconds: +seconds.toFixed(4), distance: 0 };
   let path = cutFrames.map(() => 0);
@@ -611,7 +717,7 @@ function bakeMove(spec, sources, skeleton) {
     console.log(spec.name, "lifted", lift.map((x) => Math.round(x * 100)).join(" "));
     p = p.map((x, i) => x.setY(x.y + lift[i]));
   }
-  if (!spec.floating) out.down = spans(frames, rest, from, to);
+  if (!spec.floating) out.down = spans(frames, rest, from, to, false, spec.air ? airborne(frames, rest, from, to)[1] : Infinity);
   if (loop) {
     // Spread the small end-to-start difference, and leave the repeated frame out.
     const dq = cutFrames[0].q.map((q, x) => {
@@ -640,7 +746,10 @@ function bakeMove(spec, sources, skeleton) {
 // ------------------------------------------------------------------ the bake
 
 for (const spec of STEPS) {
-  const { frames, rest } = read(spec.file);
+  const source = read(spec.file);
+  const { rest } = source;
+  const bent = spec.bend ? straightened(source.frames, result.skeleton) : null;
+  const frames = bent ? bent.frames : source.frames;
   const found = findCycle(result.skeleton.bones, frames, Math.round(spec.cycle[0] * FPS), Math.round(spec.cycle[1] * FPS));
   const cycle = closeCycle(frames, found);
   const r = resample(cycle, contacts(cycle, rest), spec.samples);
@@ -654,6 +763,7 @@ for (const spec of STEPS) {
     distance: +cycle.distance.toFixed(4),
     ...(cycle.rise ? { rise: +cycle.rise.toFixed(4) } : {}),
     loop: true,
+    ...(bent ? { turns: +bent.turns.toFixed(4) } : {}),
     left: r.left,
     right: r.right,
     q: pack(r.frames.flatMap((f) => f.q.flatMap((q) => q.toArray()))),

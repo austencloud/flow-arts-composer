@@ -11,6 +11,7 @@ batched Firestore reads return them shuffled. If the collection disappears or
 becomes private while open, we bail back to the list instead of showing a ghost.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { collectionDisplayName } from "#lib/shared/library/domain/collection-display-name.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { untrack, onDestroy, onMount } from "svelte";
@@ -934,7 +935,7 @@ becomes private while open, we bail back to the list instead of showing a ghost.
         aria-label={t("browse_ui_collection_options")}
         onclick={handleOptions}
       >
-        <i class="fas fa-ellipsis-vertical" aria-hidden="true"></i>
+        <i class={actionIconClass("more")} aria-hidden="true"></i>
       </button>
     {/if}
   </div>
@@ -963,6 +964,13 @@ becomes private while open, we bail back to the list instead of showing a ghost.
           <i class={`fas ${shown?.icon ?? "fa-folder"}`} aria-hidden="true"></i>
         </span>
         <span class="header-count" class:hidden-count={loadFailed}>
+          {#if header?.compactChrome && collection}
+            <!-- On a phone the bar above has room for only the start of the
+                 name, so the whole name leads this line. -->
+            <span class="meta-name"
+              ><bdi>{collectionDisplayName(collection)}</bdi></span
+            >
+          {/if}
           {#if ownerName}{t("browse_audit_by_owner", { owner: ownerName })} ·
           {/if}{visibleCount !== null ? countLabel(visibleCount) : ""}
           {#if accessRole}
@@ -992,7 +1000,7 @@ becomes private while open, we bail back to the list instead of showing a ghost.
       {:else}
         <div class="header-text">
           <h2 class="header-name">
-            {collection ? collectionDisplayName(collection) : ""}
+            <bdi>{collection ? collectionDisplayName(collection) : ""}</bdi>
           </h2>
           <span class="header-count" class:hidden-count={loadFailed}>
             {#if ownerName}{t("browse_audit_by_owner", { owner: ownerName })} ·
@@ -1029,7 +1037,7 @@ becomes private while open, we bail back to the list instead of showing a ghost.
           {t("browse_audit_collection_unavailable_hint")}
         </p>
         <button type="button" class="empty-cta" onclick={onBack}>
-          <i class="fas fa-arrow-left" aria-hidden="true"></i>
+          <i class={actionIconClass("back")} aria-hidden="true"></i>
           <span>{t("browse_verified_back_to", { destination: backLabel })}</span
           >
         </button>
@@ -1264,6 +1272,16 @@ becomes private while open, we bail back to the list instead of showing a ghost.
 
   .detail-meta .header-count {
     flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .meta-name {
+    display: block;
+    overflow: hidden;
+    color: var(--theme-text, #fff);
+    font-weight: 700;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   .header-action-btn {

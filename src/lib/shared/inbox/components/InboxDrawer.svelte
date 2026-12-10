@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   /**
    * InboxDrawer
@@ -664,7 +665,7 @@
           onclick={handleBack}
           aria-label={t("inbox_ui_back_to_conversations")}
         >
-          <i class="fas fa-arrow-left" aria-hidden="true"></i>
+          <i class={actionIconClass("back")} aria-hidden="true"></i>
         </button>
         <div class="thread-heading">
           <h2 id="inbox-title">{threadIdentity.primary}</h2>
@@ -704,7 +705,7 @@
           onclick={handleCancelCompose}
           aria-label={t("inbox_ui_cancel_new_message")}
         >
-          <i class="fas fa-arrow-left" aria-hidden="true"></i>
+          <i class={actionIconClass("back")} aria-hidden="true"></i>
         </button>
         <h2 id="inbox-title">
           {inboxState.composeGroupMode

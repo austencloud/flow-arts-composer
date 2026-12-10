@@ -1,0 +1,64 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "presence": {
+      ".read": "auth != null && (auth.token.admin === true || auth.token.role === 'admin')",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && (auth.uid === $uid || auth.token.admin === true || auth.token.role === 'admin')",
+
+        "schemaVersion": { ".validate": "newData.val() === 2" },
+        "lastSeen": { ".validate": "newData.isNumber()" },
+
+        "online": { ".validate": "newData.isBoolean()" },
+        "displayName": { ".validate": "newData.isString() && newData.val().length <= 256" },
+        "currentSessionId": { ".validate": "newData.isString() && newData.val().length <= 128" },
+
+        "connections": {
+          "$connId": {
+            ".validate": "newData.hasChildren(['online', 'activityStatus', 'lastActivity', 'lastSeen', 'currentModule', 'sessionId', 'device'])",
+            "online": { ".validate": "newData.isBoolean()" },
+            "activityStatus": { ".validate": "newData.val() === 'active' || newData.val() === 'offline'" },
+            "lastActivity": { ".validate": "newData.isNumber()" },
+            "lastSeen": { ".validate": "newData.isNumber()" },
+            "currentModule": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "currentTab": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "sessionId": { ".validate": "newData.isString() && newData.val().length <= 128" },
+            "device": { ".validate": "newData.val() === 'desktop' || newData.val() === 'mobile' || newData.val() === 'tablet'" },
+            "displayName": { ".validate": "newData.isString() && newData.val().length <= 256" },
+            "email": { ".validate": "newData.isString() && newData.val().length <= 320" },
+            "photoURL": { ".validate": "newData.isString() && newData.val().length <= 2048" },
+            "isAnonymous": { ".validate": "newData.isBoolean()" },
+            "location": {
+              "city": { ".validate": "newData.isString() && newData.val().length <= 120" },
+              "country": { ".validate": "newData.isString() && newData.val().length <= 8" },
+              "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+              "lng": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+              "$other": { ".validate": false }
+            },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "sync-rooms": {
+      ".read": "auth != null",
+      "$roomId": {
+        ".write": "auth != null && $roomId.beginsWith(auth.uid + '_') && (!data.exists() || data.child('hostUserId').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['hostUserId', 'hostDisplayName', 'hostSessionId', 'sequenceId', 'sequenceWord', 'createdAt', 'peerJsRoomCode']) && $roomId === auth.uid + '_' + newData.child('sequenceId').val()",
+        "hostUserId": { ".validate": "newData.val() === auth.uid" },
+        "hostDisplayName": { ".validate": "newData.isString() && newData.val().length <= 256" },
+        "hostSessionId": { ".validate": "newData.isString() && newData.val().length <= 128" },
+        "sequenceId": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "sequenceWord": { ".validate": "newData.isString() && newData.val().length <= 2000" },
+        "createdAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+        "peerJsRoomCode": { ".validate": "newData.isString() && newData.val().length <= 64" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

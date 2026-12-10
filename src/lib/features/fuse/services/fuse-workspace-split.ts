@@ -352,8 +352,7 @@ export function resolveFuseEditGrid(
 }
 
 /**
- * How the edit screen lays out its path, its change tiles and its replace
- * buttons.
+ * How the edit screen lays out its path and its change tiles.
  *
  * `phone` stacks them, with the tiles in two rows of four. `stacked` is the
  * same stack where all eight tiles fit across (a tablet held upright, an open

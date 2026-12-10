@@ -231,9 +231,9 @@ function createFloorMaterial(
           float inStone = (1.0 - smoothstep(-0.02, 0.0, stone.x)) * stoneZone;
           // Dark, weathered stone: coarse grain, lichen flecks and moss over
           // the tops, so it reads as rock rather than a pale smooth tile.
-          float grain = fNoise(p * 31.0);
+          float stoneGrain = fNoise(p * 31.0);
           vec3 stoneColour = mix(vec3(0.13, 0.125, 0.115), vec3(0.19, 0.18, 0.165), stone.y);
-          stoneColour *= 0.7 + 0.45 * grain * fNoise(p * 9.0 + 2.3);
+          stoneColour *= 0.7 + 0.45 * stoneGrain * fNoise(p * 9.0 + 2.3);
           float mossTop = smoothstep(0.45, 0.75, fNoise(p * 3.7 + stone.y * 5.0));
           stoneColour = mix(stoneColour, moss, mossTop * 0.75);
           // Moss creeping over the stones' edges.
@@ -241,7 +241,7 @@ function createFloorMaterial(
           ground = mix(ground, stoneColour, inStone);
           // Domed, pitted tops: the firelight rakes across them.
           float dome = clamp(-stone.x * 8.0, 0.0, 1.0);
-          forestHeight += inStone * (0.035 * sqrt(dome) + 0.012 * grain);
+          forestHeight += inStone * (0.035 * sqrt(dome) + 0.012 * stoneGrain);
           float stoneRim = smoothstep(-0.03, 0.0, stone.x) * (1.0 - smoothstep(0.0, 0.03, stone.x)) * stoneZone;
           ground *= 1.0 - stoneRim * 0.55;
           forestRough = mix(mix(0.9, 0.97, litter), 0.96, inStone);

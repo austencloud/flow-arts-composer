@@ -81,12 +81,18 @@
     font-weight: 600;
   }
 
+  /* Two lines before it clamps, like the collection tiles beside it. */
   .add-hint {
+    display: -webkit-box;
     overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     color: var(--theme-text-dim, rgba(255, 255, 255, 0.58));
     font-size: var(--font-size-compact, 12px);
+    line-height: 1.3;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   @media (prefers-reduced-motion: reduce) {

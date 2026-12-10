@@ -3,6 +3,7 @@
  * mark. A mix wears the look of the change it is named by first.
  */
 
+import { LOOP_ICON_COLORS } from "@tka/render-composition";
 import type { LoopChange, LoopForm, LoopRecipe } from "./loop-recipe";
 import { leadChange } from "./loop-recipe";
 
@@ -11,7 +12,10 @@ export type LoopFamily = LoopChange;
 
 export interface LoopFamilyInfo {
   id: LoopFamily;
-  /** The type's own colour, matching the LOOP component colours. */
+  /**
+   * The type's own colour, read from the app's one list of LOOP colours, so
+   * the tab can never drift from the cards and the pickers.
+   */
   color: string;
   /** The same colour, light enough to read as words on a dark surface. */
   ink: string;
@@ -24,36 +28,37 @@ export interface LoopFamilyInfo {
 export const LOOP_FAMILIES: readonly LoopFamilyInfo[] = [
   {
     id: "rotated",
-    color: "#36c3ff",
-    ink: "#36c3ff",
+    color: LOOP_ICON_COLORS.rotated,
+    ink: LOOP_ICON_COLORS.rotated,
     on: "#0b0f17",
     icon: "fa-rotate",
   },
   {
     id: "reflected",
-    color: "#6F2DA8",
+    color: LOOP_ICON_COLORS.mirrored,
+    // The app's purple is too dark for words on a dark surface.
     ink: "#a274d6",
     on: "#ffffff",
     icon: "fa-arrows-left-right",
   },
   {
     id: "swapped",
-    color: "#2ecc71",
-    ink: "#2ecc71",
+    color: LOOP_ICON_COLORS.swapped,
+    ink: LOOP_ICON_COLORS.swapped,
     on: "#0b0f17",
     icon: "fa-shuffle",
   },
   {
     id: "inverted",
-    color: "#eb7d00",
-    ink: "#eb7d00",
+    color: LOOP_ICON_COLORS.inverted,
+    ink: LOOP_ICON_COLORS.inverted,
     on: "#0b0f17",
     icon: "fa-circle-half-stroke",
   },
   {
     id: "rewound",
-    color: "#00bcd4",
-    ink: "#00bcd4",
+    color: LOOP_ICON_COLORS.rewound,
+    ink: LOOP_ICON_COLORS.rewound,
     on: "#0b0f17",
     icon: "fa-backward",
   },

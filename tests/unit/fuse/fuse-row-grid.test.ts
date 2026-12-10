@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  FUSE_ROW_LONG_MIN_CELL,
   FUSE_ROW_MAX_CELL,
   FUSE_ROW_MIN_CELL,
+  fuseRowMinCell,
   fuseRowStacksActions,
   resolveFuseRowGrid,
 } from "#lib/features/fuse/services/fuse-row-grid.js";
@@ -29,8 +31,30 @@ describe("resolveFuseRowGrid", () => {
 
   it("takes the shortest block when the budget cannot be met", () => {
     const grid = resolveFuseRowGrid({ width: 600, steps: 16, gap: 6, maxHeight: 40 });
-    expect(grid.cell).toBeGreaterThanOrEqual(FUSE_ROW_MIN_CELL);
+    expect(grid.cell).toBeGreaterThanOrEqual(fuseRowMinCell(16));
     expect(grid.lines).toBeLessThanOrEqual(3);
+  });
+
+  it("a long path's floor comes down so its rows leave the result room", () => {
+    // Start + 32 steps in a 560px column with a 184px budget: at 72px it
+    // needed five lines (376px); at its own floor it fits in three.
+    const grid = resolveFuseRowGrid({ width: 560, steps: 33, gap: 4, maxHeight: 184 });
+    expect(grid.height).toBeLessThanOrEqual(184);
+    expect(grid.cell).toBeGreaterThanOrEqual(FUSE_ROW_LONG_MIN_CELL);
+  });
+});
+
+describe("fuseRowMinCell", () => {
+  it("keeps the usual floor for a usual path", () => {
+    expect(fuseRowMinCell(5)).toBe(FUSE_ROW_MIN_CELL);
+    expect(fuseRowMinCell(9)).toBe(FUSE_ROW_MIN_CELL);
+  });
+
+  it("comes down with the step count, never under the long floor", () => {
+    expect(fuseRowMinCell(13)).toBeLessThan(FUSE_ROW_MIN_CELL);
+    expect(fuseRowMinCell(17)).toBeLessThan(fuseRowMinCell(13));
+    expect(fuseRowMinCell(25)).toBeGreaterThanOrEqual(FUSE_ROW_LONG_MIN_CELL);
+    expect(fuseRowMinCell(33)).toBe(FUSE_ROW_LONG_MIN_CELL);
   });
 });
 

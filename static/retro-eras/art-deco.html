@@ -299,8 +299,9 @@
     const motionLabel = (pictographData.blueHand.motionType === pictographData.redHand.motionType)
       ? pictographData.blueHand.motionType.toUpperCase()
       : 'Mixed';
-    document.getElementById('caption').innerHTML =
-      'TKA Notation &mdash; Letter ' + pictographData.letter + ' &mdash; Art Deco c.&thinsp;1925';
+    // Text, not HTML: the letter can arrive in a postMessage.
+    document.getElementById('caption').textContent =
+      'TKA Notation — Letter ' + pictographData.letter + ' — Art Deco c. 1925';
   }
 
   // ─── Wire up controls ────────────────────────────────────────────────────

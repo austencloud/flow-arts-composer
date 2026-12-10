@@ -89,7 +89,6 @@ export function createConstructTabState(
 
   let isLoading = $state(false);
   let error = $state<string | null>(null);
-  let isTransitioning = $state(false);
   let showStartPlacementPicker = $state<boolean | null>(
     hmrBackup.initialValue.showStartPlacementPicker
   );
@@ -286,7 +285,6 @@ export function createConstructTabState(
   // ============================================================================
 
   const hasError = $derived(error !== null);
-  const canSelectOptions = $derived(selectedStartPlacement !== null);
 
   const shouldShowStartPlacementPicker = $derived(() => {
     // Don't return any state until initialization is complete
@@ -466,10 +464,6 @@ export function createConstructTabState(
     isLoading = loading;
   }
 
-  function setTransitioning(transitioning: boolean) {
-    isTransitioning = transitioning;
-  }
-
   function setError(errorMessage: string | null) {
     error = errorMessage;
   }
@@ -542,14 +536,6 @@ export function createConstructTabState(
         error instanceof Error ? error.message : "Failed to clear sequence"
       );
     }
-  }
-
-  /**
-   * Restore picker state after undo - shows option picker instead of start placement picker
-   * Called when undoing a clear sequence operation
-   */
-  function restorePickerStateAfterUndo() {
-    setShowStartPlacementPicker(false);
   }
 
   /**
@@ -627,17 +613,8 @@ export function createConstructTabState(
     get error() {
       return error;
     },
-    get isTransitioning() {
-      return isTransitioning;
-    },
     get hasError() {
       return hasError;
-    },
-    get canSelectOptions() {
-      return canSelectOptions;
-    },
-    get showStartPlacementPicker() {
-      return showStartPlacementPicker;
     },
     get shouldShowStartPlacementPicker() {
       return shouldShowStartPlacementPicker;
@@ -699,14 +676,12 @@ export function createConstructTabState(
 
     // State mutations
     setLoading,
-    setTransitioning,
     setError,
     clearError,
     setShowStartPlacementPicker,
     setSelectedStartPlacement,
     setContinuousOnly,
     clearSequenceCompletely,
-    restorePickerStateAfterUndo,
     syncPickerStateWithSequence,
     syncGridModeFromSequence,
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import * as singleBuyCheckoutCreator from "#lib/features/store/services/single-buy-checkout-creator.js";
   import { getProductLoader } from "#lib/features/store/get-product-loader.js";
   import { createStoreState } from "./state/store-state.svelte";
@@ -154,7 +155,10 @@
       </p>
       <div class="hero-actions">
         <a class="hero-cta" href="/shop/loop-deck">
-          Build your deck <i class="fas fa-arrow-right" aria-hidden="true"></i>
+          Build your deck <i
+            class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
+            aria-hidden="true"
+          ></i>
         </a>
         <a class="hero-cta secondary" href="/shop/loop-deck">
           See what's on a card
@@ -198,7 +202,9 @@
               <div class="deck-buy-row">
                 <span class="deck-price">{starterPrice}</span>
                 <span class="deck-cta">
-                  Get the pack <i class="fas fa-arrow-right" aria-hidden="true"
+                  Get the pack <i
+                    class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
+                    aria-hidden="true"
                   ></i>
                 </span>
               </div>
@@ -238,7 +244,7 @@
                     <span class="deck-price">{deckPrice}</span>
                     <span class="deck-cta">
                       Build your deck <i
-                        class="fas fa-arrow-right"
+                        class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
                         aria-hidden="true"
                       ></i>
                     </span>
@@ -285,7 +291,7 @@
                     <span class="deck-price">{tndPrice}</span>
                     <span class="deck-cta">
                       Pick a volume <i
-                        class="fas fa-arrow-right"
+                        class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
                         aria-hidden="true"
                       ></i>
                     </span>
@@ -340,7 +346,7 @@
                   <span class="deck-price">{bookPrice}</span>
                   <span class="deck-cta">
                     Preorder the book <i
-                      class="fas fa-arrow-right"
+                      class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
                       aria-hidden="true"
                     ></i>
                   </span>

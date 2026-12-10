@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
 
@@ -19,7 +20,7 @@
   {#if onBack}
     <header class="empty-navigation">
       <PanelButton onclick={onBack}>
-        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        <i class={actionIconClass("back")} aria-hidden="true"></i>
         {backLabel}
       </PanelButton>
     </header>

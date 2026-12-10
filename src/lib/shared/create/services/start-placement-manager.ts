@@ -3,7 +3,6 @@ import type {
   GridLocation,
 } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
 import { GridPlacement } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
-import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
 import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
 import { Letter } from "#lib/shared/foundation/domain/models/letter.js";
 import {
@@ -248,33 +247,6 @@ export class StartPlacementManager {
   ): [GridLocation, GridLocation] {
     // Use the canonical deriver to get hand locations for any position
     return getGridLocationsFromPlacement(position);
-  }
-
-  selectStartPlacement(position: PictographData): void {
-    try {
-      const startPosCopy = { ...position, isStartPlacement: true };
-      localStorage.setItem("startPlacement", JSON.stringify(startPosCopy));
-    } catch (error) {
-      console.warn(
-        "StartPlacementManager: unable to persist start position selection",
-        error
-      );
-    }
-  }
-
-  setStartPlacement(startPlacement: StepData): void {
-    try {
-      // Store the start position for the sequence
-      localStorage.setItem(
-        "sequenceStartPlacement",
-        JSON.stringify(startPlacement)
-      );
-    } catch (error) {
-      console.error("Error setting start position:", error);
-      throw new Error(
-        `Failed to set start position: ${error instanceof Error ? error.message : "Unknown error"}`
-      );
-    }
   }
 }
 

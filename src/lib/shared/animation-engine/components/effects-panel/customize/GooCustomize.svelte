@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { getEffectsConfigContext } from "#lib/shared/effects/state/effects-config-context.js";
   import type { GooIntent } from "#lib/shared/effects/domain/effects-config.js";
@@ -41,7 +42,7 @@
 
 <div class="customize-view">
   <button type="button" class="back-btn" onclick={onBack}>
-    <i class="fas fa-arrow-left" aria-hidden="true"></i>
+    <i class={actionIconClass("back")} aria-hidden="true"></i>
     {t("effect_deep_back_to_presets")}
   </button>
 

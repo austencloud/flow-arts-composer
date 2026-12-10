@@ -7,7 +7,10 @@ import {
   markSwUpdateReload,
   prepareSwBeforeStart,
   SW_UPDATE_RELOAD_MARKER_KEY,
+  APPLY_TAKEOVER_TIMEOUT_MS,
 } from "./sw-update-manager";
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
 
 class FakeWorker extends EventTarget {
   state: string = "installing";
@@ -246,11 +249,14 @@ describe("createSwUpdateManager", () => {
     expect(onUpdateReady).toHaveBeenCalledTimes(1);
   });
 
-  it("does not arm a reload when apply runs without a waiting worker", () => {
+  // Lupe card 09 (2026-12-05): a visitor tapped Reload and nothing happened,
+  // because the worker had already gone from "waiting". Reload always reloads.
+  it("reloads plainly when Reload is tapped with no worker waiting", () => {
     const container = new FakeContainer();
     container.controller = {};
     const registration = new FakeRegistration();
     const reload = vi.fn();
+    const onRecord = vi.fn();
     let applyFn: (() => void) | null = null;
 
     const waiting = new FakeWorker();
@@ -262,6 +268,7 @@ describe("createSwUpdateManager", () => {
         applyFn = apply;
       },
       reload,
+      onRecord,
     });
 
     registration.waiting = null;
@@ -269,7 +276,112 @@ describe("createSwUpdateManager", () => {
     container.triggerControllerChange();
 
     expect(waiting.postMessage).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(onRecord).toHaveBeenCalledWith({ kind: "reload-tapped", waiting: false });
+  });
+
+  it("reloads anyway when the new worker never takes over after Reload", () => {
+    vi.useFakeTimers();
+    try {
+      const container = new FakeContainer();
+      container.controller = {};
+      const registration = new FakeRegistration();
+      registration.waiting = new FakeWorker();
+      const reload = vi.fn();
+      let applyFn: (() => void) | null = null;
+
+      createSwUpdateManager({
+        registration: asAny(registration),
+        serviceWorker: asAny(container),
+        onUpdateReady: (apply) => {
+          applyFn = apply;
+        },
+        reload,
+      });
+
+      applyFn!();
+      expect(reload).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(APPLY_TAKEOVER_TIMEOUT_MS);
+      expect(reload).toHaveBeenCalledOnce();
+      // A late takeover after the fallback does not reload a second time.
+      container.triggerControllerChange();
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Since every deploy installs a new worker, a returning visitor's first
+  // page after a deploy is already the new code. No notice for that.
+  it("switches the worker in quietly when the page already runs the new deploy", async () => {
+    const container = new FakeContainer();
+    container.controller = {};
+    const registration = new FakeRegistration();
+    const reload = vi.fn();
+    const onUpdateReady = vi.fn();
+    const onRecord = vi.fn();
+
+    createSwUpdateManager({
+      registration: asAny(registration),
+      serviceWorker: asAny(container),
+      onUpdateReady,
+      reload,
+      onRecord,
+      isPageCurrent: async () => true,
+    });
+
+    const worker = new FakeWorker();
+    registration.triggerUpdateFound(worker);
+    registration.waiting = worker;
+    worker.setState("installed");
+    await flush();
+
+    expect(onUpdateReady).not.toHaveBeenCalled();
+    expect(worker.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    container.triggerControllerChange();
     expect(reload).not.toHaveBeenCalled();
+    expect(onRecord).toHaveBeenCalledWith({ kind: "quiet-switch" });
+
+    // A later deploy in the same open tab still gets its notice.
+    const later = new FakeWorker();
+    registration.installing = null;
+    registration.triggerUpdateFound(later);
+    registration.waiting = later;
+    later.setState("installed");
+    await flush();
+    expect(onUpdateReady).not.toHaveBeenCalled(); // still current per the check
+  });
+
+  it("shows the notice when the page is older than the live deploy or the check fails", async () => {
+    for (const answer of [false, null, "throws"] as const) {
+      const container = new FakeContainer();
+      container.controller = {};
+      const registration = new FakeRegistration();
+      const onUpdateReady = vi.fn();
+      const onRecord = vi.fn();
+
+      createSwUpdateManager({
+        registration: asAny(registration),
+        serviceWorker: asAny(container),
+        onUpdateReady,
+        reload: vi.fn(),
+        onRecord,
+        isPageCurrent: async () => {
+          if (answer === "throws") throw new Error("offline");
+          return answer;
+        },
+      });
+
+      const worker = new FakeWorker();
+      registration.triggerUpdateFound(worker);
+      registration.waiting = worker;
+      worker.setState("installed");
+      await flush();
+
+      expect(onUpdateReady).toHaveBeenCalledTimes(1);
+      expect(worker.postMessage).not.toHaveBeenCalled();
+      expect(onRecord).toHaveBeenCalledWith({ kind: "shown" });
+    }
   });
 
   it("checks for an update when a long-lived tab becomes visible", async () => {

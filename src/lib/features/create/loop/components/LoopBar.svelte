@@ -375,9 +375,12 @@
     align-items: center;
     height: var(--loop-tap);
     padding: 0 0.625rem;
-    border: 1px solid transparent;
+    /* The name is the only way to the other kinds of LOOP. Drawn as bare
+       words it read as a heading and nobody thought to press it, so it
+       wears the same outline and fill as the buttons beside it. */
+    border: 1px solid var(--theme-stroke);
     border-radius: 1.375rem;
-    background: transparent;
+    background: var(--theme-card-bg);
     font-size: var(--font-size-base, 16px);
     font-weight: 650;
     white-space: nowrap;

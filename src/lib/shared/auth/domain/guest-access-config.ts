@@ -30,6 +30,7 @@ const GUEST_MODULE_ACCESS: Record<string, string[]> = {
     "fuse",
     "tunnel",
     "assemble",
+    "loop",
   ],
   browse: [
     "sequences",

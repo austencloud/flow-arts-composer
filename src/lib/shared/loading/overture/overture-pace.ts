@@ -34,7 +34,7 @@ const FINISH_MIN_MS = 120;
 const FINISH_MAX_MS = 300;
 
 /** The default boot length when nothing was learned: the boot's own default profile's `composed`. */
-export const DEFAULT_BOOT_MS = 6380;
+export const DEFAULT_BOOT_MS = 8030;
 /** Boots remembered for the median. */
 export const PACE_SAMPLES = 5;
 

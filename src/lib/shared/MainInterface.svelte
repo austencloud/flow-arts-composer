@@ -177,7 +177,7 @@
     moduleHasPrimaryNav(currentModule()) && !showDesktopSidebar
   );
 
-  // Primary navigation visibility - hide during Browse module scroll
+  // Primary navigation visibility: Browse hides it while one of its sheets is up
   const isPrimaryNavVisible = $derived(() => {
     const module = currentModule();
     if (module === "browse") {

@@ -332,6 +332,27 @@ Use real product imagery when the decision is visual:
 Abstract diagrams must accurately describe the actual workflow. If they do
 not, remove them.
 
+### One picture per action
+
+An action has one picture everywhere: back is the left chevron, delete the
+bin, share the joined dots, settings the gear, adjust the sliders. The map is
+`shared/ui/icons/action-icons.ts`; draw an action icon with `ActionIcon`, or
+`actionIconClass()` where a component takes a class string. Do not type an
+action's Font Awesome name by hand, and change a picture in the map, not on
+one screen.
+
+Navigation icons (back, forward, undo, redo, leave the app) point the way the
+page reads and turn around in a right-to-left language through the map.
+Arrows that point somewhere in space (a prop moving west, the camera's left
+view, a spin) stay typed by hand and never turn around: they are about the
+body and the room, not the page. Chevrons are for moving through screens;
+plain arrows are for directions in space.
+
+One exception keeps a plain arrow for reading direction: the arrow that
+follows the words on a go-on button or link pill ("Open the app →"). It stays
+a plain arrow and carries `MIRROR_RTL_CLASS`, so it turns with the page. A
+back button still takes the map's back chevron.
+
 ### Marks on an artifact
 
 A count, badge, or short label drawn on top of a prop, pictograph, or card

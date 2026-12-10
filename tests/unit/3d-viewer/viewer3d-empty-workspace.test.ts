@@ -63,8 +63,8 @@ describe("viewer-3d empty workspace", () => {
       const move = vi.fn();
       state.registerSnapTo(move);
       expect(move).toHaveBeenCalledWith(
-        { x: 10, y: 9, z: -28 },
-        { x: -3, y: 4, z: 6 },
+        { x: 0.5, y: 1.45, z: -7.8 },
+        { x: -0, y: 0.65, z: 0.5 },
         undefined,
         true,
         undefined

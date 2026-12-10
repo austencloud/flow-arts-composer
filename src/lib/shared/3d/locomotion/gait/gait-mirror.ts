@@ -1,6 +1,6 @@
 /** A clip with left and right exchanged, so one recorded jump serves either foot. */
 import { Quaternion } from "three";
-import type { GaitClip, GaitSkeleton } from "./gait-clips";
+import type { GaitClip, GaitContact, GaitSkeleton, PhaseSpan } from "./gait-clips";
 
 const otherSide = (name: string) =>
   name.startsWith("Left") ? `Right${name.slice(4)}` : name.startsWith("Right") ? `Left${name.slice(5)}` : name;
@@ -40,4 +40,20 @@ export function mirrorClip({ bones, parents, restQ }: GaitSkeleton, clip: GaitCl
     q,
     p: clip.p.map((x, i) => (i % 3 === 0 ? -x : x)),
   };
+}
+
+/** A step cycle with left and right exchanged and half a cycle on, so its left foot still comes down at phase 0. */
+export function mirrorCycle(skeleton: GaitSkeleton, clip: GaitClip): GaitClip {
+  const twin = mirrorClip(skeleton, clip);
+  const n = clip.samples;
+  const half = n / 2;
+  const on = (values: Float32Array): Float32Array => {
+    const size = values.length / n;
+    const out = new Float32Array(values.length);
+    for (let i = 0; i < n; i++) out.set(values.subarray(((i + half) % n) * size, (((i + half) % n) + 1) * size), i * size);
+    return out;
+  };
+  const back = ([start, end]: PhaseSpan): PhaseSpan => (start >= 0.5 ? [start - 0.5, end - 0.5] : [start + 0.5, end + 0.5]);
+  const side = (c?: GaitContact): GaitContact | undefined => c && { grip: back(c.grip), ball: back(c.ball) };
+  return { ...twin, left: side(twin.left), right: side(twin.right), turns: clip.turns === undefined ? undefined : -clip.turns, q: on(twin.q), p: on(twin.p) };
 }

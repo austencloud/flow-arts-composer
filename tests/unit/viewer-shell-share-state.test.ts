@@ -93,6 +93,40 @@ describe("viewer share file preparation", () => {
   });
 });
 
+describe("viewer Show QR code", () => {
+  // A code of the inline link is too dense to read off a phone held up at a
+  // jam, so the viewer draws one only on a short code, as Create's sheet does.
+  it("draws the short code with the open view when the sequence has one", () => {
+    const share = createShareState(() => undefined, {
+      getShareUrl: () => "https://tka.run/sequence/OMY3?v=OMY3&pane=card",
+    });
+    expect(share.scanLink()).toBe("https://tka.run/sequence/OMY3?pane=card");
+  });
+
+  // Copy link pins every setting (the "s" blob) and the preview words, which
+  // ran to about 3,000 characters on Dec 7 and made the code fail to draw.
+  it("leaves the settings blob and preview words out of the code", () => {
+    const blob = `raw:${JSON.stringify({ sv: 1, pad: "x".repeat(3000) })}`;
+    const shared = new URL("https://tka.run/sequence/OMY3");
+    shared.searchParams.set("word", "VAY");
+    shared.searchParams.set("notes", "n".repeat(500));
+    shared.searchParams.set("pane", "anim");
+    shared.searchParams.set("s", blob);
+    const share = createShareState(() => undefined, {
+      getShareUrl: () => shared.toString(),
+    });
+    expect(share.scanLink()).toBe("https://tka.run/sequence/OMY3?pane=anim");
+  });
+
+  it("offers no code for a sequence that has only an inline link", () => {
+    const share = createShareState(() => undefined, {
+      getShareUrl: () =>
+        "https://tka.run/sequence/s~q1:ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?v=1",
+    });
+    expect(share.scanLink()).toBeNull();
+  });
+});
+
 describe("viewer share panel", () => {
   it("opens beside the stage with recipients, and Share closes it again", () => {
     let sessions = 0;

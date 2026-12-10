@@ -12,7 +12,6 @@ import {
 } from "#lib/shared/foundation/domain/models/sequence-data.js";
 import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
 import { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
-import { MotionType } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
 import {
   rowMoves,
@@ -143,14 +142,7 @@ export class LoopStepWorkshop {
       path(sequence),
       this.gridMode
     );
-    // Steps where both hands travel come first: they are the ones a newcomer
-    // recognises as a move.
-    return pictographs
-      .map((pictograph, index) => ({ pictograph, index }))
-      .sort(
-        (a, b) => rank(a.pictograph) - rank(b.pictograph) || a.index - b.index
-      )
-      .map(({ pictograph }) => ({ pictograph }));
+    return pictographs.map((pictograph) => ({ pictograph }));
   }
 
   /**
@@ -246,18 +238,6 @@ function startOf(sequence: SequenceData): string {
 
 function endOf(sequence: SequenceData): string {
   return String(sequence.steps.at(-1)?.endPlacement ?? startOf(sequence));
-}
-
-function rank(pictograph: PictographData): number {
-  const types = [
-    pictograph.motions.left?.motionType,
-    pictograph.motions.right?.motionType,
-  ];
-  const travels = types.filter(
-    (type) => type === MotionType.PRO || type === MotionType.ANTI
-  ).length;
-  if (travels === 2) return 0;
-  return types.some((type) => type === MotionType.DASH) ? 2 : 1;
 }
 
 function locations(step: StepData | undefined): StepLocations | null {

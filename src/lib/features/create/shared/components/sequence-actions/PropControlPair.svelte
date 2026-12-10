@@ -98,6 +98,18 @@
     justify-content: center;
   }
 
+  /* Hands stay physical in every language (Austen, 12-05): in Arabic the page
+     mirrors, but a side-by-side pair of hand cards keeps the left hand on the left and the right hand on
+     the right, as on the body and in the pictograph. The words inside still
+     read right to left. */
+  .prop-pair:dir(rtl) {
+    direction: ltr;
+  }
+
+  .prop-pair:dir(rtl) > .prop-card {
+    direction: rtl;
+  }
+
   .prop-pair.stacked {
     flex-direction: column;
   }

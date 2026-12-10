@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  APP_WIDE_RULE_TESTS,
   findMentions,
   mentionForms,
   selectTests,
@@ -176,6 +178,44 @@ describe("selectTests", () => {
     expect(selection.fullSuite).toEqual([]);
     expect(selection.packages).toEqual([]);
     expect(selection.relatedSources).toEqual([]);
+  });
+
+  it("runs the app-wide rule tests for a change under a folder they walk", () => {
+    const motion = "src/lib/shared/transitions/motion-coverage.test.ts";
+    const guide = "tests/unit/guide-fit-type-roles-contract.test.ts";
+    const index = [...INDEX, motion, guide];
+
+    // The 2026-12-06 miss: a component no test imports or names.
+    const component = selectTests({
+      changed: ["src/lib/features/fuse/components/FuseSourceCard.svelte"],
+      index,
+    });
+    expect(component.byReason["app-wide"]).toEqual([motion]);
+    expect(component.tests).toContain(motion);
+
+    const guidePage = selectTests({
+      changed: ["src/routes/(public)/guide/+page.svelte"],
+      index,
+    });
+    expect(guidePage.byReason["app-wide"]).toEqual([motion, guide]);
+
+    // Outside every walked folder, and a listed test the config does not run.
+    expect(
+      selectTests({ changed: ["scripts/ship.mjs"], index }).byReason["app-wide"]
+    ).toBeUndefined();
+    expect(
+      selectTests({
+        changed: ["src/lib/features/fuse/components/FuseSourceCard.svelte"],
+        index: INDEX,
+      }).tests
+    ).toEqual([]);
+  });
+
+  it("lists only app-wide rule tests that exist", () => {
+    for (const { test, under } of APP_WIDE_RULE_TESTS) {
+      expect(existsSync(test), test).toBe(true);
+      for (const folder of under) expect(existsSync(folder), folder).toBe(true);
+    }
   });
 });
 

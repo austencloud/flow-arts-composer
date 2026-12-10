@@ -21,11 +21,18 @@
 <CartDrawer {cart} open={cartOpen} onClose={() => (cartOpen = false)} />
 
 <style>
-  /* Floats over the shop content, clear of the fixed SiteHeader. Shop-scoped. */
+  /* Floats over the shop content, clear of the fixed SiteHeader. Shop-scoped.
+     It sits at the end of the reading line: on the right in English, on the
+     left in Arabic, where the page's back pill has moved to the right and a
+     right-hand bag covered its end on a phone. */
   .shop-cart-affordance {
     position: fixed;
     top: calc(64px + var(--safe-top) + 8px);
-    right: calc(16px + env(safe-area-inset-right, 0px));
+    inset-inline-end: calc(16px + env(safe-area-inset-right, 0px));
     z-index: 40;
+  }
+
+  .shop-cart-affordance:dir(rtl) {
+    inset-inline-end: calc(16px + env(safe-area-inset-left, 0px));
   }
 </style>

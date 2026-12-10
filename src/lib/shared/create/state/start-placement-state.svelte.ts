@@ -109,7 +109,6 @@ export function createSimplifiedStartPlacementState() {
 
   // Select a placement
   async function selectPlacement(placement: PictographData) {
-    startPlacementManager.selectStartPlacement(placement);
     selectedPlacement = placement;
     notifySelectionChange(placement, "user");
   }

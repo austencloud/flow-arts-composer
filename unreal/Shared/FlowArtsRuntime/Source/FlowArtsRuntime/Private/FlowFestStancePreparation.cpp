@@ -1884,7 +1884,7 @@ void FFlowFestStancePreparation::Step(double BudgetSeconds)
                     RequestedCommon<=1.e-6;
                 auto ProbeSnapshot=Placed;
                 ProbeSnapshot.SkinEvidencePath=Placed.SkinEvidencePath+
-                    FString::Printf(TEXT("-common-release%d"),FMath::RoundToInt(ShiftCm*100.));
+                    FString::Printf(TEXT("-common-release%d"),static_cast<int32>(FMath::RoundToInt(ShiftCm*100.)));
                 auto Proposal=Seed;
                 for(int32 Side=0;Side<2;++Side)
                     Proposal.HandTranslationCm[Side]+=Placed.PreparedPatternNormal*ShiftCm;
@@ -1940,8 +1940,8 @@ void FFlowFestStancePreparation::Step(double BudgetSeconds)
                             if(!Placed.SkinEvidencePath.IsEmpty())
                                 ProbeSnapshot.SkinEvidencePath=Placed.SkinEvidencePath+
                                     FString::Printf(TEXT("-edge-followup-depth%d-pole%d"),
-                                        FMath::RoundToInt(ProbeDepth*100.),
-                                        FMath::RoundToInt(PoleDegrees*10.));
+                                        static_cast<int32>(FMath::RoundToInt(ProbeDepth*100.)),
+                                        static_cast<int32>(FMath::RoundToInt(PoleDegrees*10.)));
                             auto ProbeSeed=EscapedSeed;
                             const double DepthChange=ProbeDepth-ExistingDepth;
                             for(int32 Side=0;Side<2;++Side)

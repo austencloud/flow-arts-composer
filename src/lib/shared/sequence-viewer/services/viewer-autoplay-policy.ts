@@ -9,7 +9,8 @@ export interface ViewerAutoplayPolicy {
 
 /**
  * Motion never starts without consent when either reduced-motion preference is
- * active. Outside that case, the saved image-only view remains still.
+ * active. Outside that case, an open onto the still card view (`"image"`, from
+ * legacyViewModeFor) stays still.
  */
 export function shouldAutoplayViewer({
   viewMode,

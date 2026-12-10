@@ -754,8 +754,73 @@
       padding: 10px 16px 12px;
     }
 
+    /* A phone on its side: one 280px column showed two sections and left
+       the rest in a strip that had to scroll. The drawer is wider, the
+       sections run in one row under the header, and the open-file row and
+       the account share the row beneath, so the drawer is filled from top
+       to bottom with no blank column. */
     :global(.module-switcher-drawer[data-placement="left"]) {
-      --sheet-width: 280px; /* Slightly narrower in landscape */
+      --sheet-width: min(40rem, 88vw);
+    }
+
+    :global(.module-switcher-drawer[data-placement="left"])
+      .module-switcher-container {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "header header"
+        "content content"
+        "file account";
+    }
+
+    :global(.module-switcher-drawer[data-placement="left"])
+      .module-switcher-header {
+      grid-area: header;
+    }
+
+    :global(.module-switcher-drawer[data-placement="left"])
+      .module-switcher-content {
+      grid-area: content;
+      align-self: center;
+    }
+
+    /* The sections grow into the height the row leaves them, so they fill
+       the drawer instead of floating in a band of empty space. Only while
+       they fit in one row (up to five); a longer list keeps its size and
+       scrolls in its own area. */
+    :global(.module-switcher-drawer[data-placement="left"])
+      .module-switcher-content
+      :global(.module-grid:not(:has(> .module-cell:nth-child(6))) > .module-cell) {
+      min-height: clamp(84px, 100dvh - 236px, 172px);
+    }
+
+    /* Open-a-file is as tall as the account beside it, a tile like the
+       sections above, so no gap opens over it. */
+    :global(.module-switcher-drawer[data-placement="left"]) .open-file-slot {
+      grid-area: file;
+      align-self: stretch;
+      display: flex;
+      padding: 10px 0 max(12px, env(safe-area-inset-bottom)) 16px;
+    }
+
+    :global(.module-switcher-drawer[data-placement="left"]) .open-file-row {
+      flex: 1 1 auto;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      text-align: center;
+    }
+
+    :global(.module-switcher-drawer[data-placement="left"])
+      .account-footer-slot {
+      grid-area: account;
+      align-self: end;
+    }
+
+    :global(.module-switcher-drawer[data-placement="left"]) .account-footer {
+      border-top: none;
+      padding-inline: 10px 16px;
     }
   }
 
@@ -936,7 +1001,9 @@
   }
 
   /* Every label reserves two lines so icons stay aligned when Release Notes
-     wraps in the five-button signed-in footer. */
+     wraps in the five-button signed-in footer. A word wider than its button
+     (German "Versionshinweise" at 360 wide) breaks at a hyphen, never a
+     lone letter on the second line. */
   .drawer-action > span {
     font-size: var(--font-size-compact, 12px);
     line-height: 1.05;
@@ -945,7 +1012,8 @@
     place-items: center;
     text-align: center;
     max-width: 100%;
-    overflow-wrap: anywhere;
+    hyphens: auto;
+    overflow-wrap: break-word;
   }
 
   .drawer-action:hover {

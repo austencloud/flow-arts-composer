@@ -188,9 +188,44 @@ export function resolveCallerAddress(
   );
 }
 
-function resolveAuthHost(continueUrl?: string): string {
+/** Exact origins the emailed link may return to (no wildcard subdomains). */
+const CONTINUE_URL_ORIGINS = new Set([
+  "https://tkaflowarts.com",
+  "https://www.tkaflowarts.com",
+  "https://tka-platform.pages.dev",
+]);
+
+function isAllowedContinueOrigin(origin: string): boolean {
+  if (CONTINUE_URL_ORIGINS.has(origin)) return true;
+  // Local dev servers: localhost on the dev port range, either scheme.
+  const match = /^https?:\/\/localhost:(\d+)$/.exec(origin);
+  if (!match) return false;
+  const port = Number(match[1]);
+  return port >= 5173 && port <= 5199;
+}
+
+/**
+ * The address the emailed link returns to. A caller-chosen value is used only
+ * when its origin is on the exact list above; anything else, unparsable
+ * included, falls back to the default instead of failing, so a stranger cannot
+ * send a branded sign-in email that lands on their own page. Not the Instagram
+ * list: that one accepts every *.tkaflowarts.com host, the user-uploads host
+ * among them.
+ */
+export function resolveContinueUrl(value: unknown): string {
+  if (typeof value !== "string" || !value) return DEFAULT_CONTINUE_URL;
+  let url: URL;
   try {
-    return new URL(continueUrl || DEFAULT_CONTINUE_URL).hostname.toLowerCase();
+    url = new URL(value);
+  } catch {
+    return DEFAULT_CONTINUE_URL;
+  }
+  return isAllowedContinueOrigin(url.origin) ? url.toString() : DEFAULT_CONTINUE_URL;
+}
+
+function resolveAuthHost(continueUrl: string): string {
+  try {
+    return new URL(continueUrl).hostname.toLowerCase();
   } catch {
     return "invalid";
   }
@@ -401,7 +436,8 @@ export async function handleSendMagicLink(
   // they did not receive; the client reads the id back from the response.
   const requestId = runtime.createRequestId();
   const startedAt = runtime.now();
-  const authHost = resolveAuthHost(data.continueUrl);
+  const safeContinueUrl = resolveContinueUrl(data?.continueUrl);
+  const authHost = resolveAuthHost(safeContinueUrl);
   let stage: MagicLinkStage = "configuration";
   let providerStatus: number | undefined;
   let providerCode: string | null = null;
@@ -441,10 +477,7 @@ export async function handleSendMagicLink(
     const { state, oneTimeCode } = created;
 
     stage = "link_generation";
-    const continueUrl = addMagicLinkState(
-      data.continueUrl || DEFAULT_CONTINUE_URL,
-      state
-    );
+    const continueUrl = addMagicLinkState(safeContinueUrl, state);
     const magicLink = await runtime.generateLink(email, {
       url: continueUrl,
       handleCodeInApp: true,

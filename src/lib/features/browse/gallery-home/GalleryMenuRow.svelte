@@ -22,7 +22,8 @@
 </script>
 
 <script lang="ts">
-  import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
+  import { getLocaleDirection, t } from "#lib/shared/i18n/i18n.svelte.js";
   import { Popover } from "bits-ui";
   import type { BrowseEngine } from "#lib/shared/browse/engine/types.js";
   import type { BrowseScope } from "#lib/shared/browse/navigation/browse-scope.js";
@@ -163,7 +164,7 @@
             ariaLabel={t("site_start_here")}
             title={t("site_start_here")}
           >
-            <i class="fas fa-arrow-left" aria-hidden="true"></i>
+            <i class={actionIconClass("back")} aria-hidden="true"></i>
           </PanelButton></span
         >
       {/if}
@@ -256,6 +257,7 @@
       <Popover.Root bind:open={sortOpen}>
         <Popover.Portal>
           <Popover.Content
+            dir={getLocaleDirection()}
             customAnchor={sortAnchor}
             preventScroll={false}
             side="bottom"

@@ -68,6 +68,12 @@
     rightNoun?: string;
     /** A teaching surface can own the instruction beside the board. Empty hides it. */
     promptText?: string;
+    /**
+     * The line the board keeps up once every prop is placed and none is being
+     * moved or aimed, in place of the default ready line. A short board keeps
+     * it too, in a row of its own above the tray, instead of hiding it.
+     */
+    completePrompt?: string;
     /** One 14px line for the prompt instead of a touch-target-tall row, for
         a board with no tray beside its prompt (the phone step editor). */
     compactPrompt?: boolean;
@@ -98,6 +104,10 @@
      * move itself later.
      */
     onPick?: (hand: HandSide, location: GridLocation) => void;
+    /** Every point a press acts on wears a resting ring in its hand's colour. */
+    restingRings?: boolean;
+    /** Counts missed taps; each new count pings those rings once. */
+    nudge?: number;
     /** No backdrop behind the grid, so a grid laid over another shows both. */
     transparentBackground?: boolean;
     /** False hides the hands and shows the grid alone, as a self-building figure starts. */
@@ -147,6 +157,7 @@
     leftNoun = t("pictograph_placement_noun_left_prop"),
     rightNoun = t("pictograph_placement_noun_right_prop"),
     promptText,
+    completePrompt,
     compactPrompt = false,
     showUndo = true,
     allowUndoAfterComplete = true,
@@ -158,6 +169,8 @@
     hands = "both",
     tapToMove = false,
     onPick,
+    restingRings = false,
+    nudge = 0,
     transparentBackground = false,
     showProps = true,
     showGrid,
@@ -295,9 +308,19 @@
         : promptHand === HandSide.RIGHT
           ? rightPropType === PropType.HAND
           : leftPropType === PropType.HAND && rightPropType === PropType.HAND;
-    if (canAim && usesHands) return { parts: null, text: "" };
+    // With every prop down and none being moved or aimed, a caller's own line
+    // stands in for the ready line, hands included.
+    const completeLine =
+      completePrompt &&
+      !disabled &&
+      placement.isComplete &&
+      placement.activeHand === null &&
+      aim.dragHand === null
+        ? { parts: null, text: completePrompt }
+        : null;
+    if (canAim && usesHands) return completeLine ?? { parts: null, text: "" };
 
-    return buildPlacementPrompt({
+    const built = buildPlacementPrompt({
       disabled,
       isComplete: placement.isComplete,
       canAim,
@@ -310,6 +333,7 @@
       leftNoun,
       rightNoun,
     });
+    return built.parts === null && completeLine ? completeLine : built;
   });
 
   const pictographData = $derived.by(() =>
@@ -394,6 +418,9 @@
   class:board-only={promptText === "" && !renderTray}
   class:compact-prompt={compactPrompt}
   class:aiming={aim.dragHand !== null}
+  class:keeps-complete-prompt={completePrompt !== undefined &&
+    promptText === undefined &&
+    prompt.text === completePrompt}
 >
   {#if promptText ?? prompt.text}
     <p class="prompt-text" data-testid="placement-prompt">
@@ -496,6 +523,8 @@
         {gammaArc}
         {handPoints}
         {pointScale}
+        {restingRings}
+        {nudge}
       />
     </div>
   </div>
@@ -658,6 +687,18 @@
     gap: 8px;
     width: min(100%, 360px);
     min-height: var(--min-touch-target, 48px);
+  }
+
+  /* Hands stay physical in every language (Austen, 12-05): in Arabic the page
+     mirrors, but the tray of Move left / Move right buttons keeps the left hand on the left and the right hand on
+     the right, as on the body and in the pictograph. The words inside still
+     read right to left. */
+  .controls-tray:dir(rtl) {
+    direction: ltr;
+  }
+
+  .controls-tray:dir(rtl) > * {
+    direction: rtl;
   }
 
   .controls-tray > * {
@@ -882,6 +923,27 @@
 
     .placement-grid.complete.aiming .controls-tray {
       display: none;
+    }
+
+    /* A caller's complete line stays up on a short board, in a row of its
+       own above the tray; the board takes what is left. */
+    .placement-grid.complete.has-tray.keeps-complete-prompt {
+      grid-template-areas:
+        "prompt"
+        "tray"
+        "board";
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr;
+    }
+
+    .placement-grid.complete.has-tray.keeps-complete-prompt .prompt-text {
+      display: flex;
+      min-height: 0;
+      text-wrap: balance;
+    }
+
+    .placement-grid.complete.has-tray.keeps-complete-prompt .controls-tray {
+      grid-column: auto;
     }
 
     .edit-button {

@@ -447,12 +447,16 @@
     display: none;
   }
 
+  /* A signed number reads sign first in every language: "+1", never "1+"
+     when Arabic lays the row out right to left. */
   .step-num {
     font-size: 1rem;
     font-weight: 700;
     line-height: 1;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
   }
 
   /* Full card: four 44px buttons, the value, and four 10px gaps = 260px. */

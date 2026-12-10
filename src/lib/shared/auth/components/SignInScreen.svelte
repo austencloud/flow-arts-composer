@@ -13,6 +13,7 @@
   already shrinks (`--viewport-height`), so nothing is added twice.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { onMount } from "svelte";
   import type {
     AuthMode,
@@ -100,7 +101,7 @@
       onclick={onBack}
       aria-label={t("common_back")}
     >
-      <i class="fas fa-arrow-left" aria-hidden="true"></i>
+      <i class={actionIconClass("back")} aria-hidden="true"></i>
     </button>
     {#if keyboardFrame}
       <span class="screen-title" transition:popIn>{t("auth_sign_in")}</span>

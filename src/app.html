@@ -445,7 +445,6 @@
             "https://firebaseapp.com",
             "https://firestore.googleapis.com",
             "https://www.googleapis.com",
-            "https://accounts.google.com",
             "https://apis.google.com",
             "https://firebasestorage.googleapis.com",
             "https://storage.googleapis.com",
@@ -1322,16 +1321,10 @@
       })();
     </script>
 
-    <!-- Google Identity Services (app mode only - landing doesn't need auth) -->
-    <script>
-      if (!window.__tkaIsLanding) {
-        var gsiScript = document.createElement("script");
-        gsiScript.src = "https://accounts.google.com/gsi/client";
-        gsiScript.async = true;
-        gsiScript.defer = true;
-        document.head.appendChild(gsiScript);
-      }
-    </script>
+    <!-- Google Identity Services is not loaded here. Only the sign-in sheet
+         uses it (GoogleOneTap.svelte loads it when the sheet opens); loading
+         it on every app start cost a first visit about 100 KB and main-thread
+         time while the app was still booting on slow phones. -->
 
     <!-- Preload critical fonts if needed -->
     <!-- <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin> -->
@@ -2078,26 +2071,28 @@
       ];
       var __tkaBootLast = __tkaBootRanks.length - 1;
       var __tkaBootReadyRank = __tkaBootLast - 1;
-      // A first visit has no profile of its own. This is the measured
-      // production cold boot of /create (ms from navigation start, rounded to
-      // 10 ms): 2026-10-14, build:fast of codex/boot-bar-self-timing served by
-      // wrangler pages dev, fresh browser context, 242 /_app/ chunks and
-      // 1.87 MB encoded before ready; the median of three cold boots. Cloud and
-      // session arrive after ready on a cold boot, so they are not in it.
-      // `composed` is the median of three cold boots of
-      // codex/boot-composed-reveal measured the same way on 2026-10-15.
+      // A first visit has no profile of its own. This is the measured cold
+      // boot of /create at mid-range phone speed (ms from navigation start,
+      // rounded to 10 ms): 2026-12-08, the median of three first visits on d2
+      // (scripts/startup-measure.ps1, android-mid: 4x slower processor,
+      // 9 Mbps, 150 ms), production build served by wrangler pages dev. The
+      // October profile it replaces was a desktop boot that composed at
+      // 6.38 s; at phone speed the fill reached 94% by 5.8 s and crept the
+      // last 2.6 s. Cloud and session arrive after ready on a cold boot, so
+      // they are not in it. Keep `composed` equal to DEFAULT_BOOT_MS in
+      // src/lib/shared/loading/overture/overture-pace.ts.
       var __tkaDefaultBootProfile = {
         v: 1,
         t: {
-          start: 310,
-          scripts: 830,
-          shell: 980,
-          hydrated: 2400,
-          services: 3740,
-          workspace: 3870,
-          settings: 3870,
-          ready: 3870,
-          composed: 6380,
+          start: 620,
+          scripts: 1090,
+          shell: 1620,
+          hydrated: 2210,
+          services: 3600,
+          workspace: 3600,
+          settings: 3620,
+          ready: 3670,
+          composed: 8030,
         },
       };
       // Silent probe for timeline captures; nothing is logged.

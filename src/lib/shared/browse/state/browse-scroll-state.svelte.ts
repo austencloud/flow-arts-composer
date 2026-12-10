@@ -1,13 +1,11 @@
 /**
- * BrowseScrollState.svelte.ts
+ * Browse's nav visibility and last scroll position.
  *
- * Manages the reactive state for UI visibility in the Browser module
- * based on scroll behavior. Controls visibility of:
- * - TopBar (header)
- * - DesktopNavigationSidebar (bottom navigation)
- * - Filtering controls (top section in Browser)
- *
- * Inspired by TabScroll's LayoutState pattern.
+ * When `isUIVisible` is false, the app's primary navigation is hidden in Browse
+ * (MainInterface reads it). Scrolling does not change it: the Add sequences
+ * and Scan card sheets hide the nav while they are up, and the peek
+ * indicator brings it back. `lastScrollY` is the gallery's scroll position,
+ * saved so a closed viewer returns to the same place.
  */
 
 export class BrowseScrollState {
@@ -43,13 +41,6 @@ export class BrowseScrollState {
    */
   forceShowUI() {
     this.isUIVisible = true;
-  }
-
-  /**
-   * Force UI to be hidden (used for fullscreen modes)
-   */
-  forceHideUI() {
-    this.isUIVisible = false;
   }
 }
 

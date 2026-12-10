@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   /*
     One page for every prop (2026-10-15). The five per-prop pages under
     /notation/{staves,clubs,fans,buugeng,poi} were each one or two paragraphs
@@ -262,7 +263,8 @@
     <p>{t("site_props_page_cta_text")}</p>
     <a href="/create" class="cta-button" data-sveltekit-reload>
       <span>{t("site_open_composer")}</span>
-      <i class="fas fa-arrow-right" aria-hidden="true"></i>
+      <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}" aria-hidden="true"
+      ></i>
     </a>
   </div>
 </div>

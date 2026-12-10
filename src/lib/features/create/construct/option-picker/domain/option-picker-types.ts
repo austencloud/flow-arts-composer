@@ -5,23 +5,7 @@ import type { PictographData } from "#lib/shared/pictograph/shared/domain/models
 // not render an empty/no-results state until a load has actually resolved.
 export type OptionPickerState = "idle" | "loading" | "ready" | "error";
 
-export type SortMethod = "type" | "endPlacement" | "reversals";
-
-export type TypeFilter = {
-  type1: boolean; // Dual-Shift (A-V)
-  type2: boolean; // Shift (W, X, Y, Z, Σ, Δ, Θ, Ω)
-  type3: boolean; // Cross-Shift (W-, X-, Y-, Z-, Σ-, Δ-, Θ-, Ω-)
-  type4: boolean; // Dash (Φ, Ψ, Λ)
-  type5: boolean; // Dual-Dash (Φ-, Ψ-, Λ-)
-  type6: boolean; // Static (α, β, γ)
-};
-
-// Type for end placement filter
-export type EndPlacementFilter = {
-  alpha: boolean;
-  beta: boolean;
-  gamma: boolean;
-};
+export type SortMethod = "type";
 
 // Type for reversal filter
 export type ReversalFilter = {

@@ -279,6 +279,8 @@ export function isAdmin(): boolean {
 registerLoadedAuthState({
   isAdmin,
   isAuthenticated: () => _state.user !== null,
+  isFullAccount: () =>
+    isFullAccountUser(_state.user !== null, _state.user?.isAnonymous ?? false),
   userId: () => _state.user?.uid ?? null,
 });
 

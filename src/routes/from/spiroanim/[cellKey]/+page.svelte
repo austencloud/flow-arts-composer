@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import type { PageData } from "./$types";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { browser } from "$app/env";
@@ -132,7 +133,7 @@
           target="_blank"
           rel="noopener"
         >
-          <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>
+          <i class={actionIconClass("external")} aria-hidden="true"></i>
           View in SpiroAnim
         </a>
       {/if}

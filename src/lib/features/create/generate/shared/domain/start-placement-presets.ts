@@ -27,24 +27,6 @@ export enum StartPlacementPreset {
   CUSTOM = "custom",
 }
 
-/**
- * Human-readable labels for presets
- */
-export const PRESET_LABELS: Record<StartPlacementPreset, string> = {
-  [StartPlacementPreset.ANY]: "All",
-  [StartPlacementPreset.CLASSIC]: "Classic 3",
-  [StartPlacementPreset.CUSTOM]: "Custom",
-};
-
-/**
- * Descriptions for each preset
- */
-export const PRESET_DESCRIPTIONS: Record<StartPlacementPreset, string> = {
-  [StartPlacementPreset.ANY]: "All 16 placements",
-  [StartPlacementPreset.CLASSIC]: "α1, β5, γ11",
-  [StartPlacementPreset.CUSTOM]: "Your selection",
-};
-
 // DIAMOND MODE PLACEMENTS (odd numbers)
 
 /** All diamond mode placements */
@@ -207,22 +189,4 @@ export function detectPresetFromBlocked(
 
   // Any other configuration is CUSTOM
   return StartPlacementPreset.CUSTOM;
-}
-
-/**
- * Get a random allowed placement
- */
-export function getRandomAllowedPlacement(
-  blockedPlacements: GridPlacement[],
-  gridMode: GridMode
-): GridPlacement {
-  const allowed = getAllowedPlacements(blockedPlacements, gridMode);
-
-  if (allowed.length === 0) {
-    // Fallback to first placement if somehow all are blocked
-    console.warn("All placements blocked, falling back to first placement");
-    return getAllPlacements(gridMode)[0]!;
-  }
-
-  return allowed[Math.floor(Math.random() * allowed.length)]!;
 }

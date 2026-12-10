@@ -481,6 +481,8 @@ Animates forward in z-axis and expands to fill the container space
     duration: entrance === "none" ? 0 : DURATION.emphasis,
   }}
 >
+  <!-- Has no box of its own except in the short, wide two-column layout. -->
+  <div class="overlay-layout">
   <LoopOverlayHeader
     {titleId}
     onClose={handleClose}
@@ -563,6 +565,7 @@ Animates forward in z-axis and expands to fill the container space
       onConfirm={handleConfirm}
     />
   {/if}
+  </div>
 </div>
 
 <style>
@@ -636,6 +639,102 @@ Animates forward in z-axis and expands to fill the container space
   @media (max-width: 768px) {
     .loop-expanded-overlay {
       padding: 12px;
+    }
+  }
+
+  /* A phone held sideways (about 915x412) gives the panel about 380px of
+     height; a stacked Combo needs about 560, so its settings scrolled under
+     the Apply bar. When the panel itself is wide (700px or more) and the
+     window short, it uses its width instead: Single / Combo and the choices
+     on the left, settings, step count and Apply on the right. Single uses the
+     same columns so the switch stays under the finger. The panel's own width
+     decides, so Composer's 400px LOOP drawer keeps its stacked layout. */
+  .loop-expanded-overlay {
+    container: loop-panel / inline-size;
+  }
+  .overlay-layout {
+    display: contents;
+  }
+  @media (max-height: 500px) {
+    @container loop-panel (min-width: 700px) {
+      .overlay-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+        grid-template-areas:
+          "head head"
+          "mode settings"
+          "grid settings"
+          "grid details"
+          "grid apply";
+        column-gap: 16px;
+        row-gap: 4px;
+        align-content: start;
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      .loop-expanded-overlay:not(.combo-mode) .overlay-layout {
+        grid-template-areas:
+          "head head"
+          "mode desc"
+          "grid settings"
+          "grid ."
+          "grid .";
+      }
+      .loop-expanded-overlay {
+        padding: 12px;
+      }
+      .overlay-layout > :global(:first-child) {
+        grid-area: head;
+      }
+      .picker-content {
+        display: contents;
+      }
+      .mode-selector {
+        grid-area: mode;
+      }
+      .grid-container {
+        grid-area: grid;
+      }
+      .selection-description {
+        grid-area: desc;
+        align-self: start;
+        width: 100%;
+      }
+      /* Two configurable choices need about 420px of settings; that column
+         scrolls on its own so the step count and Apply stay in view. */
+      .settings-list {
+        grid-area: settings;
+        align-self: stretch;
+        width: 100%;
+        min-height: 0;
+        overflow-y: auto; /* scrolls: the settings of two picked choices, on a sideways phone */
+        overscroll-behavior: contain;
+      }
+      .overlay-layout > :global(.combo-details) {
+        grid-area: details;
+        align-self: start;
+      }
+      .overlay-layout > :global(.mobile-loop-status) {
+        grid-area: details;
+        align-self: end;
+      }
+      /* The one-line description is dropped here, as on phones under 768px
+         wide; the step count and its strip stay. */
+      .overlay-layout :global(.explanation-text) {
+        display: none;
+      }
+      .overlay-layout > :global(.apply-dock) {
+        grid-area: apply;
+        align-self: end;
+        position: static;
+        margin: 0;
+        padding: 0;
+        background: none;
+      }
+      .overlay-layout :global(.apply-button) {
+        padding-block: 8px;
+      }
     }
   }
 </style>

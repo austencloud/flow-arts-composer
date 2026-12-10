@@ -57,6 +57,8 @@ const keys: Record<string, string> = {
   "Open Flow Arts Composer": "site_open_composer",
   "Open Composer": "site_open_composer_short",
   "What is TKA?": "site_what_is_tka",
+  "Write down flow arts moves. Watch them play back.": "site_home_tagline",
+  "Two people spinning staffs together": "site_home_clip_label",
   "Notation for flow arts": "site_notation_for_flow_arts",
   "Notation for flow arts.": "site_notation_for_flow_arts_period",
   "Write and animate sequences. Save and share them.":

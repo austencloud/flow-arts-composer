@@ -5,6 +5,7 @@
   proper visual hierarchy, and celebration energy.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { whatsNewState } from "../state/whats-new-state.svelte";
   import { handleModuleChange } from "#lib/shared/navigation-coordinator/navigation-coordinator.svelte.js";
   import { navigationState } from "#lib/shared/navigation/state/navigation-state.svelte.js";
@@ -253,7 +254,7 @@
               disabled={slide === 0}
               onclick={() => showSlide(slide - 1)}
             >
-              <i class="fas fa-chevron-left" aria-hidden="true"></i>
+              <i class={actionIconClass("back")} aria-hidden="true"></i>
             </button>
             <div class="strip-dots">
               {#each featured as entry, index}
@@ -277,7 +278,7 @@
               disabled={slide === featured.length - 1}
               onclick={() => showSlide(slide + 1)}
             >
-              <i class="fas fa-chevron-right" aria-hidden="true"></i>
+              <i class={actionIconClass("forward")} aria-hidden="true"></i>
             </button>
           </div>
         </section>

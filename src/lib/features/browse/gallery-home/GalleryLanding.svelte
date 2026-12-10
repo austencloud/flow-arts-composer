@@ -378,8 +378,11 @@
     gap: 0.75rem;
     width: 100%;
     min-height: 116px;
-    padding: 0.9rem 2rem 0.9rem 1.1rem;
-    text-align: left;
+    /* Logical sides, so Arabic mirrors the door: words at the start, art and
+       arrow at the end. */
+    padding-block: 0.9rem;
+    padding-inline: 1.1rem 2rem;
+    text-align: start;
     border-radius: 18px;
     border: 1px solid var(--theme-stroke, rgba(255, 255, 255, 0.1));
     background: var(--theme-card-bg, rgba(255, 255, 255, 0.04));
@@ -408,7 +411,7 @@
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    margin-right: 0.25rem;
+    margin-inline-end: 0.25rem;
     border: 1px solid
       color-mix(in srgb, var(--theme-accent, #6366f1) 45%, transparent);
     border-radius: 1rem;
@@ -445,11 +448,14 @@
   }
   .drill-chev {
     position: absolute;
-    right: 0.85rem;
+    inset-inline-end: 0.85rem;
     top: 50%;
     transform: translateY(-50%);
     color: var(--theme-text-muted, #9aa6b8);
     font-size: 0.85rem;
+  }
+  .drill-chev:dir(rtl) {
+    transform: translateY(-50%) scaleX(-1);
   }
 
   /* The art slot takes the room the words leave. fitArt scales the art
@@ -465,6 +471,14 @@
   .door-art > * {
     flex: none;
     transform-origin: right center;
+  }
+  /* In Arabic the art sits at the door's left end. It shrinks toward that
+     end (shrinking toward the right pulled it over the words), and the fan
+     itself stays drawn left to right, as in every other language, so each
+     card's level badge stays visible. */
+  .door-art:dir(rtl) > * {
+    direction: ltr;
+    transform-origin: left center;
   }
   /* Peek fan: fixed tilts, overlapping. */
   .peek-fan {

@@ -1049,7 +1049,13 @@
      height, the card as wide as the row, and the player centred over the
      rows, as tall as the card's height share leaves after them. */
   .figure-card.long {
-    --card-h: calc(var(--fit-area-h, 100vh) * 0.64);
+    /* A fixed share left the fit nothing to shrink, so on small phones the
+       screen scrolled and hid the step strip; below fit 1 the card yields
+       (twice over: once was not enough at 360 x 591). */
+    --card-h: calc(
+      var(--fit-area-h, 100vh) * 0.64 * min(var(--fit, 1), 1) *
+        min(var(--fit, 1), 1)
+    );
     --cell: min(
       calc(6rem * var(--fit, 1)),
       calc(var(--fit-area-h, 100vh) * 0.13),
@@ -1058,7 +1064,7 @@
     width: calc(var(--cols) * var(--cell));
   }
   .card-band.beside .figure-card.long {
-    --card-h: calc(var(--fit-area-h, 100vh) * 0.93);
+    --card-h: calc(var(--fit-area-h, 100vh) * 0.93 * min(var(--fit, 1), 1));
     --cell: min(
       calc(6rem * var(--fit, 1)),
       calc(var(--fit-area-h, 100vh) * 0.15),

@@ -1,6 +1,8 @@
 <!--
 StepperCard.svelte - Re-exports from shared for backwards compatibility
 The actual implementation is now in $lib/shared/components/stepper-card
+Generate keeps every stepper side by side: on a tall phone the Length card
+used to stack plus over minus beside the Level bar's minus-1-plus.
 -->
 <script lang="ts">
   // Re-export all props to maintain the same interface
@@ -63,4 +65,5 @@ The actual implementation is now in $lib/shared/components/stepper-card
   {cardIndex}
   {headerFontSize}
   {appearance}
+  orientation="landscape"
 />

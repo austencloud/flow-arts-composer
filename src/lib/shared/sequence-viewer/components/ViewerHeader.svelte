@@ -1300,6 +1300,18 @@
     .header-word-slot {
       width: 72px;
     }
+
+    /* 72px is all a phone header has left. The button's own padding and the
+       chevron's gap took 37px of it, which drew a four-letter name at 8px.
+       Give the letters that room; the slot's hover outline still frames them. */
+    .header-word-action {
+      gap: 2px;
+      padding-inline: 2px;
+    }
+
+    .word-display {
+      width: calc(100% - 12px);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

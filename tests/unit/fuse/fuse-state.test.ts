@@ -6,6 +6,7 @@ import {
   type FuseStateDeps,
 } from "#lib/features/fuse/state/fuse-state.svelte.js";
 import { createFuseRule } from "#lib/features/fuse/domain/fuse-rule.js";
+import { classifyFuseRule } from "#lib/features/fuse/domain/fuse-tnd-rule.js";
 import { fuseSequences } from "#lib/features/fuse/services/sequence-fuser.js";
 import { PLAYBACK_MAX_BPM } from "#lib/shared/animation-engine/domain/constants/timing.js";
 import type { HandPathData } from "#lib/shared/foundation/domain/models/hand-path-data.js";
@@ -1094,7 +1095,8 @@ describe("Fuse state", () => {
     await shuffle;
     expect(state.canFuse).toBe(true);
     expect(state.left.sequence?.id).toBe("second");
-    expect(state.statusMessage).toContain("Left path second is ready");
+    // The fixture's display name is its id, which is never read aloud.
+    expect(state.statusMessage).toContain("Left path SECOND is ready");
   });
 
   it("blocks an incomplete derived result and keeps the selected pair", async () => {
@@ -1239,6 +1241,8 @@ describe("Fuse state", () => {
     }
   });
 
+  // The rule panel classifies the state's rule itself, so these read the rule
+  // through the same classifier it uses.
   describe("TnD rule model", () => {
     it("classifies the committed rule", () => {
       localStorage.setItem(
@@ -1249,7 +1253,7 @@ describe("Fuse state", () => {
         })
       );
       const state = createState(createLoader([]));
-      expect(state.tndSelection).toMatchObject({
+      expect(classifyFuseRule(state.rule)).toMatchObject({
         mode: "TO",
         invert: false,
         rewind: false,
@@ -1269,7 +1273,7 @@ describe("Fuse state", () => {
       expect(state.rule).toEqual(
         createFuseRule({ rotationSteps: 2, reflect: "mirror" })
       );
-      expect(state.tndSelection.mode).toBe("QO");
+      expect(classifyFuseRule(state.rule)?.mode).toBe("QO");
       expect(state.ruleAdjusted).toBe(true);
       expect(
         JSON.parse(localStorage.getItem("fuse-tab-state") ?? "{}").rule
@@ -1277,15 +1281,6 @@ describe("Fuse state", () => {
 
       state.setRule(createFuseRule({ reflect: "flip" }));
       expect(state.ruleAdjusted).toBe(false);
-    });
-
-    it("has no check outside Linked mode", () => {
-      localStorage.setItem(
-        "fuse-tab-state",
-        JSON.stringify({ mode: "shuffle" })
-      );
-      const state = createState(createLoader([]));
-      expect(state.tndCheck).toBeNull();
     });
   });
 });

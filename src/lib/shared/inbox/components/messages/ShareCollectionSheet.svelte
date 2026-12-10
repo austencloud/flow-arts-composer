@@ -17,6 +17,7 @@ and -1 coming back. Escape on a detail screen goes back before the drawer's
 own Escape (which closes the sheet) gets a turn.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { getErrorHandler } from "#lib/shared/application/get-error-handler.js";
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
@@ -448,7 +449,7 @@ own Escape (which closes the sheet) gets a turn.
       onclick={() => go("home")}
       aria-label={t("inbox_share_back")}
     >
-      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+      <i class={actionIconClass("back")} aria-hidden="true"></i>
     </button>
     <h3>{title}</h3>
   </div>

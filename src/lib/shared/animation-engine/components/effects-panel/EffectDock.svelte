@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { effectUiLabel } from "./effect-ui-label";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import EffectLookChips from "./EffectLookChips.svelte";
@@ -114,7 +115,7 @@
         aria-label={backLabel}
         title={backLabel}
       >
-        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        <i class={actionIconClass("back")} aria-hidden="true"></i>
       </button>
     {/if}
     {#if looks === "cards"}

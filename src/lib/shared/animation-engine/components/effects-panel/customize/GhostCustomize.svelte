@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import EffectControlStack from "#lib/shared/effects/components/EffectControlStack.svelte";
   import { getEffectsConfigContext } from "#lib/shared/effects/state/effects-config-context.js";
@@ -14,7 +15,7 @@
 <div class="customize-view">
   {#if onBack}
     <button type="button" class="back-btn" onclick={onBack}>
-      <i class="fas fa-arrow-left" aria-hidden="true"></i>
+      <i class={actionIconClass("back")} aria-hidden="true"></i>
       Back
     </button>
   {/if}

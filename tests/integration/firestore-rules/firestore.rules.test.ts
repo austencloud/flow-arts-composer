@@ -16,6 +16,7 @@ import {
   documentId,
   getDoc,
   getDocs,
+  increment,
   orderBy,
   query,
   serverTimestamp,
@@ -2714,6 +2715,191 @@ describe("software history submissions", () => {
       )
     );
     await assertFails(getDoc(doc(fullCtx().firestore(SDK_SETTINGS), path)));
+  });
+});
+
+describe("shop waitlist: only the form's own fields", () => {
+  it("accepts exactly what waitlist.ts sends, signed out", async () => {
+    const db = testEnv.unauthenticatedContext().firestore(SDK_SETTINGS);
+    await assertSucceeds(
+      addDoc(collection(db, "shop_waitlist"), {
+        email: "person@example.com",
+        createdAt: serverTimestamp(),
+        source: "shop-product-poi-set",
+      })
+    );
+  });
+
+  it("refuses extra keys, a forged createdAt and an oversized source", async () => {
+    const db = testEnv.unauthenticatedContext().firestore(SDK_SETTINGS);
+    await assertFails(
+      addDoc(collection(db, "shop_waitlist"), {
+        email: "person@example.com",
+        junkPayload: "x".repeat(50_000),
+      })
+    );
+    await assertFails(
+      addDoc(collection(db, "shop_waitlist"), {
+        email: "person@example.com",
+        createdAt: "x".repeat(10_000),
+      })
+    );
+    await assertFails(
+      addDoc(collection(db, "shop_waitlist"), {
+        email: "person@example.com",
+        source: "x".repeat(201),
+      })
+    );
+  });
+});
+
+describe("error telemetry: the reporter's shape only", () => {
+  const path = "errorTelemetry/2026-12-05_abcdef12";
+
+  function firstReport(overrides: Record<string, unknown> = {}) {
+    return {
+      key: "Thumbnail didn't load::browse::load-thumbnail",
+      message: "Thumbnail didn't load",
+      technicalDetails: null,
+      module: "browse",
+      action: "load-thumbnail",
+      severity: "warning",
+      count: 1,
+      firstSeen: serverTimestamp(),
+      lastSeen: serverTimestamp(),
+      lastStack: "Error: HTTP 404\n    at download (cloud-thumbnail-cache.ts)",
+      lastAdditionalData: { path: "thumbnails/gallery/staff/x.webp" },
+      firstUserId: null,
+      lastUserId: null,
+      userAgent: "Mozilla/5.0",
+      resolved: false,
+      ...overrides,
+    };
+  }
+
+  it("lets a signed-out reporter create the first report and count a recurrence", async () => {
+    const db = testEnv.unauthenticatedContext().firestore(SDK_SETTINGS);
+    await assertSucceeds(setDoc(doc(db, path), firstReport()));
+    await assertSucceeds(
+      updateDoc(doc(db, path), {
+        count: increment(1),
+        lastSeen: serverTimestamp(),
+        lastStack: null,
+        lastAdditionalData: null,
+        lastUserId: ANON_UID,
+      })
+    );
+  });
+
+  it("refuses unknown keys, oversized text and a forged count on create", async () => {
+    const db = testEnv.unauthenticatedContext().firestore(SDK_SETTINGS);
+    await assertFails(
+      setDoc(doc(db, path), firstReport({ junkPayload: "x".repeat(50_000) }))
+    );
+    await assertFails(
+      setDoc(doc(db, path), firstReport({ message: "x".repeat(8001) }))
+    );
+    await assertFails(setDoc(doc(db, path), firstReport({ count: 999 })));
+    await assertFails(setDoc(doc(db, path), firstReport({ resolved: true })));
+  });
+
+  it("refuses a stranger rewriting an existing report", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(SDK_SETTINGS), path), {
+        ...firstReport(),
+        count: 12,
+        firstSeen: new Date(),
+        lastSeen: new Date(),
+      });
+    });
+    const db = testEnv.unauthenticatedContext().firestore(SDK_SETTINGS);
+    await assertFails(
+      updateDoc(doc(db, path), { message: "overwritten", count: 13 })
+    );
+    await assertFails(updateDoc(doc(db, path), { count: 0 }));
+    await assertFails(updateDoc(doc(db, path), { resolved: true }));
+    await assertFails(getDoc(doc(db, path)));
+  });
+});
+
+describe("shared render caches: first writer wins", () => {
+  const WEBP = { contentType: "image/webp" } as const;
+  const paths = [
+    "thumbnails/gallery/staff/ABCD_public-1_r3_dark.webp",
+    "thumbnails/staff/ABCD_dark.webp",
+  ];
+
+  it("lets a guest renderer upload a thumbnail nobody has made yet", async () => {
+    for (const path of paths) {
+      await assertSucceeds(
+        uploadBytes(ref(anonCtx().storage(), path), new Uint8Array([1]), WEBP)
+      );
+    }
+  });
+
+  it("refuses another visitor replacing an existing thumbnail; admins still can", async () => {
+    for (const path of paths) {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await uploadBytes(
+          ref(context.storage(), path),
+          new Uint8Array([1, 1]),
+          WEBP
+        );
+      });
+      await assertFails(
+        uploadBytes(ref(anonCtx().storage(), path), new Uint8Array([9]), WEBP)
+      );
+      await assertFails(
+        uploadBytes(ref(fullCtx().storage(), path), new Uint8Array([9]), WEBP)
+      );
+      await assertFails(deleteObject(ref(fullCtx().storage(), path)));
+      await assertSucceeds(
+        uploadBytes(ref(adminCtx().storage(), path), new Uint8Array([2]), WEBP)
+      );
+      await assertSucceeds(
+        getBytes(ref(testEnv.unauthenticatedContext().storage(), path))
+      );
+    }
+  });
+
+  it("keeps the type and size guards on a first upload", async () => {
+    const path = paths[0]!;
+    await assertFails(
+      uploadBytes(ref(anonCtx().storage(), path), new Uint8Array([1]), {
+        contentType: "text/html",
+      })
+    );
+    await assertFails(
+      uploadBytes(ref(anonCtx().storage(), path), new Uint8Array(500 * 1024), WEBP)
+    );
+  });
+});
+
+describe("legacy per-user thumbnails and animations: write-closed", () => {
+  it("refuses uploads even by the owner, and keeps old objects readable", async () => {
+    for (const prefix of ["thumbnails", "animations"]) {
+      const path = `users/${FULL_UID}/${prefix}/seq-1/file.html`;
+      await assertFails(
+        uploadBytes(ref(fullCtx().storage(), path), new Uint8Array([1]), {
+          contentType: "text/html",
+        })
+      );
+      await assertFails(
+        uploadBytes(
+          ref(anonCtx().storage(), `users/${ANON_UID}/${prefix}/x/a.webp`),
+          new Uint8Array([1]),
+          { contentType: "image/webp" }
+        )
+      );
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await uploadBytes(ref(context.storage(), path), new Uint8Array([1]), {
+          contentType: "image/webp",
+        });
+      });
+      await assertSucceeds(
+        getBytes(ref(testEnv.unauthenticatedContext().storage(), path))
+      );
+    }
   });
 });
 

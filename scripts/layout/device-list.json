@@ -4,6 +4,7 @@
     { "name": "Small Android", "width": 360, "height": 640 },
     { "name": "Small phone", "width": 375, "height": 667 },
     { "name": "Fold cover, upright", "width": 412, "height": 915 },
+    { "name": "Small phone, sideways", "width": 740, "height": 360 },
     { "name": "Fold cover, sideways", "width": 915, "height": 412 },
     { "name": "Phone, sideways", "width": 960, "height": 412 },
     { "name": "Fold unfolded", "width": 707, "height": 772 },

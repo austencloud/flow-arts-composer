@@ -9,12 +9,10 @@
   import { getBrowseEventHandler } from "../get-browse-event-handler";
   import { getThumbnailRenderOrchestrator } from "#lib/shared/browse/get-thumbnail-render-orchestrator.js";
   import type { ResponsiveSettings } from "#lib/shared/device/domain/models/device-models.js";
-  import { onMount, onDestroy, setContext, tick, untrack } from "svelte";
+  import { onMount, onDestroy, tick, untrack } from "svelte";
   import { navigationState } from "#lib/shared/navigation/state/navigation-state.svelte.js";
   import ErrorBanner from "../../../create/shared/components/ErrorBanner.svelte";
 
-  import { createOfflineCacheState } from "#lib/shared/offline/state/offline-cache-state.svelte.js";
-  import { setOfflineCacheContext } from "#lib/shared/offline/context/offline-cache-context.js";
 
   import { networkStatusState } from "#lib/shared/offline/state/network-status-state.svelte.js";
 
@@ -43,7 +41,6 @@
     type MenuRequest,
   } from "#lib/features/browse/gallery-home/GalleryMenuRow.svelte";
   import { loadCanonicalTnDSequences } from "#lib/features/browse/gallery-home/canonical-tnd-pool.js";
-  import { browseScrollState } from "#lib/shared/browse/state/browse-scroll-state.svelte.js";
   import {
     createBrowseNavigationState,
     getCollectionScanTargetFromURL,
@@ -58,18 +55,16 @@
   } from "#lib/shared/browse/navigation/browse-route-resolver.js";
   import { setPendingScanIntent } from "#lib/features/browse/state/pending-scan-intent.svelte.js";
   import { removeCurrentUrlParams } from "#lib/shared/navigation/services/url-state.js";
-  import { BrowseScrollBehavior } from "../services/browse-scroll-behavior";
   import { desktopSidebarState } from "#lib/shared/layout/desktop-sidebar-state.svelte.js";
   import { authState } from "#lib/shared/auth/state/auth-state.svelte.js";
   import { ensureGuestIdentity } from "#lib/shared/auth/services/guest-identity.js";
+  import { writesToLiveSharedStores } from "#lib/shared/environment/live-store-writes.js";
   import AnimationSheetCoordinator from "../../../../shared/coordinators/AnimationSheetCoordinator.svelte";
-  import { consumePendingSequenceView } from "../../state/pending-sequence.svelte";
   import {
     peekPendingBrowseIntent,
     clearPendingBrowseIntent,
     setPendingLibraryReveal,
   } from "../../state/pending-browse-intent.svelte";
-  import { openSequenceViewer } from "../../../../shared/sequence-viewer/services/sequence-viewer-navigator";
   import { getSequenceOverlayState } from "#lib/shared/sequence-viewer/state/sequence-viewer-overlay-state.svelte.js";
   import { authDrawerState } from "#lib/shared/auth/state/auth-drawer-state.svelte.js";
   import {
@@ -89,7 +84,6 @@
   import { getCollectionCollaborationManager } from "#lib/shared/library/get-collection-collaboration-manager.js";
   import { getCollectionOptions } from "#lib/features/browse/gallery-home/collection-options.svelte.js";
   import { trackBrowseDestinationEntered } from "#lib/shared/analytics/browse-events.js";
-  import SegmentedControl from "#lib/shared/ui/components/SegmentedControl.svelte";
   import { getAccessibleSectionsForModule } from "#lib/shared/navigation-coordinator/navigation-coordinator.svelte.js";
   import ExploreVisualsPanel from "#lib/features/browse/visuals/components/ExploreVisualsPanel.svelte";
   import BrowseHome, {
@@ -113,14 +107,6 @@
   } from "#lib/shared/browse/navigation/gallery-letter-link.js";
 
   type ExploreSection = "sequences" | "collections" | "visuals";
-  const EXPLORE_OPTIONS: Array<{
-    value: ExploreSection;
-    label: string;
-  }> = [
-    { value: "sequences", label: t("browse_ui_sequences_tab") },
-    { value: "collections", label: t("browse_ui_collections_tab") },
-    { value: "visuals", label: t("browse_ui_visuals_tab") },
-  ];
 
   // STATE MANAGEMENT (Shared Coordination)
 
@@ -178,10 +164,7 @@
   // Service resolved lazily in onMount to ensure feature module is loaded
   let eventHandlerService: BrowseEventHandler | null = null;
 
-  // Offline cache: create reactive state, publish to context for descendants
-  const orchestrator = getOfflineCacheOrchestrator();
-  const offlineCacheState = createOfflineCacheState(orchestrator);
-  setOfflineCacheContext(offlineCacheState);
+  const offlineCache = getOfflineCacheOrchestrator();
 
   const sharedCollectionsState = createSharedCollectionsState(
     getCollectionCollaborationManager()
@@ -664,8 +647,11 @@
   const exploreSwitcherShown = $derived(
     isMobile && !homeOpen && activePrimary === "explore"
   );
+  // Only Sequences has a scope bar worth a column; Collections and Visuals
+  // give the list the full width under the bar.
   const sideColumnEligible = $derived(
     exploreSwitcherShown &&
+      exploreSection === "sequences" &&
       browseNavigationState.currentLocation?.view === "list"
   );
   // Desktop Sequences grid: the row of filter menus carries the search and
@@ -701,8 +687,6 @@
         })
       : null
   );
-  // In the column the section tabs stand one per line.
-  const sideColumn = $derived(sideColumnEligible && isSidewaysViewport());
 
   // Desktop sidebar visibility (to hide top section when sidebar is visible)
   const showDesktopSidebar = $derived(desktopSidebarState.isVisible);
@@ -753,25 +737,6 @@
     }
   });
 
-  /**
-   * Handle navigation from history back/forward buttons
-   */
-  function handleHistoryNavigation(location: BrowseLocation) {
-    const destination = browseDestinationForLocation(location);
-    if (destination !== navigationState.activeTab) {
-      navigationState.setActiveTab(destination);
-    }
-
-    if (
-      location.primary === "explore" &&
-      location.section === "sequences" &&
-      location.view === "detail" &&
-      location.contextId
-    ) {
-      // TODO: Re-open sequence detail panel with contextId
-    }
-  }
-
   // ✅ SYNC ANIMATION MODAL STATE
   $effect(() => {
     showAnimator = isAnimationModalOpen;
@@ -785,31 +750,6 @@
   });
 
   // ============================================================================
-  // SCROLL BEHAVIOR (UI Visibility Control)
-  // ============================================================================
-
-  // Create scroll behavior service instance
-  const scrollBehaviorService = new BrowseScrollBehavior(browseScrollState);
-
-  // Reactive UI visibility state
-  const isUIVisible = $derived(browseScrollState.isUIVisible);
-
-  // Provide scroll visibility context for child components
-  setContext("browserScrollVisibility", {
-    getVisible: () => browseScrollState.isUIVisible,
-    hide: () => scrollBehaviorService.forceHideUI(),
-    show: () => scrollBehaviorService.forceShowUI(),
-  });
-
-  // Provide navigation context for back/forward buttons and cross-tab navigation
-  setContext("browseNavigation", {
-    onNavigate: handleHistoryNavigation,
-    navigateToSequenceDetail: browseNavigationState.viewSequenceDetail,
-    navigateToCollectionDetail: browseNavigationState.viewCollectionDetail,
-    navigateToCreatorSequences: browseNavigationState.viewCreatorSequences,
-  });
-
-  // ============================================================================
   // LIFECYCLE (Coordination)
   // ============================================================================
 
@@ -819,8 +759,9 @@
     // writes. Mint the anonymous identity now so it is already settled by the
     // time the first render finishes; the upload site re-checks on its own,
     // so this is a head start, not the gate. Best-effort: the helper swallows
-    // provider failures and no-ops once any user exists.
-    void ensureGuestIdentity("gallery_mount");
+    // provider failures and no-ops once any user exists. A dev-server copy
+    // never uploads, so it has no reason to make a guest here.
+    if (writesToLiveSharedStores()) void ensureGuestIdentity("gallery_mount");
 
     // The gallery's Collections filter needs the live collection lists; both
     // stores are session singletons that no-op on a repeat call.
@@ -828,8 +769,13 @@
     void communityCollectionsState.ensureLoaded();
 
     // Start background caching of gallery metadata + thumbnails so the browse
-    // module works offline on subsequent visits without any user action.
-    offlineCacheState.startBackgroundCache();
+    // module works offline on subsequent visits without any user action. Browse's
+    // first cards outrank it: it waits until the page has been quiet for a while.
+    // Best effort; Settings reads the cache's state from the orchestrator itself.
+    void (async () => {
+      if (!(await offlineCache.waitForBackgroundSlot())) return;
+      await offlineCache.startBackgroundCache();
+    })().catch(() => {});
 
     // On reconnect: clear PublicSequencesLoader's in-memory cache so the next
     // gallery load re-fetches from Firestore and repopulates the Dexie offline cache
@@ -900,27 +846,6 @@
     // Load initial data (engine restores persisted source from localStorage).
     engine
       .initialize()
-      .then(() => {
-        // Check if we have a pending sequence to view (e.g., from inbox message)
-        const pendingSequenceId = consumePendingSequenceView();
-        if (pendingSequenceId) {
-          const sequence = engine.sequences.find(
-            (s) => s.id === pendingSequenceId
-          );
-          if (sequence) {
-            openSequenceViewer(sequence, {
-              source: "browse_gallery",
-              returnPath: "/browse/explore/sequences",
-              returnLabel: "Browse",
-            });
-          } else {
-            console.warn(
-              "[BrowseModule] Pending sequence not found:",
-              pendingSequenceId
-            );
-          }
-        }
-      })
       .catch((err) => {
         console.error("Data loading failed:", err);
         error =
@@ -984,44 +909,13 @@
     compact={isMobile}
     sourceMenu={headerSourceMenu ? headerSource : undefined}
     subtitle={cardsCountLine}
+    backStep={desktopMenuRow
+      ? { label: t("site_start_here"), onclick: backToFrontDoor }
+      : null}
   />
   {#snippet headerSource()}
     <BrowseSourceMenu scope={browseScope} />
   {/snippet}
-  {#if exploreSwitcherShown && !compactChrome}
-    <!-- A phone on its side: the Community sibling switcher stands in the side
-         column, above the section's own search and filters. -->
-    <div
-      class="explore-switcher-row"
-      transition:growFade={{ duration: DURATION.normal }}
-    >
-      <div class="explore-switcher">
-        <SegmentedControl
-          options={EXPLORE_OPTIONS}
-          value={exploreSection}
-          onchange={(section) => {
-            if (section === "collections") {
-              browseNavigationState.viewExploreCollections();
-            } else if (section === "visuals") {
-              // No visualType: Explore > Visuals shows every type on one
-              // wall. A type in the URL is a deep-link filter.
-              browseNavigationState.navigateTo({
-                primary: "explore",
-                section: "visuals",
-                view: "list",
-              });
-            } else {
-              browseNavigationState.viewExploreSequences();
-            }
-          }}
-          color="accent"
-          semantics="tabs"
-          columns={sideColumn ? 1 : undefined}
-          ariaLabel={t("browse_ui_explore_content_type")}
-        />
-      </div>
-    </div>
-  {/if}
   {#if (browseScope || onCollectionsList) && !desktopMenuRow}
     <div
       class="scope-bar-slot"
@@ -1128,7 +1022,6 @@
                             scope={browseScope}
                             collections={collectionOptions}
                             {menuRequest}
-                            onBackToStart={backToFrontDoor}
                             onSaveSmart={() => (smartSaveOpen = true)}
                             onOpenMandala={() =>
                               mandalaPlace.openPlace(appliedMandalaLevel)}
@@ -1190,27 +1083,6 @@
     flex-direction: column;
   }
 
-  .explore-switcher-row {
-    display: flex;
-    flex: 0 0 auto;
-    padding: 8px clamp(12px, 2cqi, 28px);
-    border-bottom: 1px solid
-      color-mix(in srgb, var(--theme-text, #fff) 10%, transparent);
-  }
-
-  /* Spans the row, so the segments split the full width instead of leaving
-     a dead band to the right of the last one. */
-  .explore-switcher {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .explore-switcher :global(.segment-label) {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    hyphens: auto;
-  }
-
   .explore-body {
     display: flex;
     flex: 1;
@@ -1219,34 +1091,24 @@
   }
 
   /* A phone held sideways (the Fold's cover on its side: 915 wide, about 340
-     tall with the browser bar). The bar, the section tabs and the scope bar
-     stand in a column at the left and the list takes the full height beside
-     it, the only part that scrolls. The tabs stack one per line; the scope
-     chips wrap and take the rest of the column. */
+     tall with the browser bar). On Sequences the bar and the scope bar stand
+     in a column at the left and the list takes the full height beside it,
+     the only part that scrolls; the scope chips wrap and take the rest of the
+     column. The side rail lists Sequences, Collections and Visuals, so the
+     column has no tabs for them. */
   @media (max-height: 480px) and (min-width: 700px) {
     .browse-content.side-column {
       display: grid;
       grid-template-columns: 15rem minmax(0, 1fr);
-      grid-template-rows: auto auto minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas:
         "head list"
-        "tabs list"
         "scope list";
     }
 
     .side-column > :global(.browse-header) {
       grid-area: head;
       height: 52px;
-    }
-
-    .side-column .explore-switcher-row {
-      grid-area: tabs;
-      padding: 8px 10px;
-    }
-
-    .side-column .explore-switcher :global(.ui-segments button) {
-      min-height: 34px;
-      padding-block: 4px;
     }
 
     .side-column .scope-bar-slot {

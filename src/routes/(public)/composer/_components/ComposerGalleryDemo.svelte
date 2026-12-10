@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { onMount } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { Crossfade } from "#lib/shared/transitions/motion.js";
@@ -155,7 +156,7 @@
         aria-label="Back to sequences"
         onclick={back}
       >
-        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        <i class={actionIconClass("back")} aria-hidden="true"></i>
         {mobile.current ? "Back" : "Back to sequences"}
       </button>
     {:else}

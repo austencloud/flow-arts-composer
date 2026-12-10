@@ -188,13 +188,16 @@
     margin: 0 auto;
     text-align: center;
   }
+  /* The inner gaps are tight enough that the large window's single screen
+     (intro and chapters together) fits at 1440x900 under the frame's
+     spacing (2026-12-03): about 16px came out of these three margins. */
   .byline {
     font-size: 0.95rem;
     color: oklch(0.58 0.02 270);
-    margin: 0 0 1.25rem;
+    margin: 0 0 0.75rem;
   }
   .intro {
-    margin: 0 0 1.25rem;
+    margin: 0 0 1rem;
   }
   .intro p {
     margin: 0;
@@ -202,7 +205,7 @@
   }
   .toc {
     text-align: left;
-    margin: 0 0 1.25rem;
+    margin: 0 0 1rem;
   }
   .toc h2 {
     text-align: center;

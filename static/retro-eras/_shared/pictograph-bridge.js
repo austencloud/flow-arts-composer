@@ -48,6 +48,14 @@
   }
 
   window.addEventListener("message", (event) => {
+    // Only the History Lab on this same origin may drive a renderer. Without
+    // this, any site that framed an era page could post it a pictograph.
+    // Compared with this page's own origin, never a fixed host, because the
+    // phone and desktop apps load these files locally. An opaque "null"
+    // origin (sandboxed frame, file page) is refused even if ours is too.
+    if (event.origin === "null" || event.origin !== window.location.origin) {
+      return;
+    }
     const msg = event.data;
     if (!msg || typeof msg !== "object") return;
     if (msg.type === "pictograph" && msg.data) {

@@ -23,7 +23,7 @@
 </script>
 
 <script lang="ts" generics="T extends string">
-  import { BrowseSortMethod } from "../domain/enums/browse-enums";
+  import { BrowseSortMethod } from "#lib/shared/browse/domain/enums/browse-enums.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import SegmentedControl from "#lib/shared/ui/components/SegmentedControl.svelte";
 
@@ -32,9 +32,11 @@
     onSortChange: (method: T) => void;
     /** The orders to offer. Omit for the gallery's sequence orders. */
     options?: readonly SortChoiceOption<T>[];
+    /** Lay the orders out in this many columns (a list) instead of one row. */
+    columns?: number;
   }
 
-  let { currentMethod, onSortChange, options }: Props = $props();
+  let { currentMethod, onSortChange, options, columns }: Props = $props();
 
   // The gallery's sequence orders. A caller that omits `options` is sorting
   // sequences, so its T is BrowseSortMethod; the cast records that contract.
@@ -85,6 +87,7 @@
     onchange={onSortChange}
     color="accent"
     density="compact"
+    {columns}
     semantics="radiogroup"
     ariaLabel={t("browse_sort_options")}
   >
@@ -109,6 +112,13 @@
 
   .sort-choice :global(.segmented-control) {
     width: auto;
+  }
+
+  /* Equal segments left the chosen one too narrow for its name, which ran
+     15 to 42px out of it. The chosen segment takes its words' width; the
+     icon-only ones share what is left. */
+  .sort-choice :global(.segmented-control button[data-selected="true"]) {
+    flex: 0 0 auto;
   }
 
   .sort-segment {

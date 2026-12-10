@@ -77,6 +77,7 @@
   narrower; and they are outlines on the glass with no fill of their own.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { onMount, untrack, type Component } from "svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { Crossfade } from "#lib/shared/transitions/motion.js";
@@ -424,7 +425,7 @@
                   >{box.summary}</small
                 >
                 <i
-                  class="fa-solid fa-chevron-right drill-chevron"
+                  class="{actionIconClass('forward')} drill-chevron"
                   aria-hidden="true"
                 ></i>
                 <button
@@ -647,16 +648,18 @@
     object-fit: cover;
   }
 
+  /* A title too long for the column (German "Erscheinungsbild" beside the
+     thumbnail at 360 wide) breaks at a hyphen onto a second line instead of
+     losing its end to an ellipsis. */
   .drill-label {
     grid-column: 2;
     grid-row: 2;
     min-width: 0;
-    overflow: hidden;
     font-size: 1rem;
     font-weight: 650;
     line-height: 1.25;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    hyphens: auto;
+    overflow-wrap: break-word;
   }
 
   .drill-summary {
@@ -688,13 +691,15 @@
     .drill-boxes {
       grid-template-rows: repeat(2, minmax(0, 1fr));
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.75rem;
+      gap: 0.5rem;
       width: 100%;
-      padding: 0.75rem;
+      padding: 0.5rem;
     }
 
+    /* At 360 x 591 the title had 73px and "Pictograph" needs 82: the side
+       padding and the gaps give back 14px so the four titles read whole. */
     .drill-box {
-      padding: 0.75rem 0.875rem 0.875rem;
+      padding: 0.75rem 0.5rem 0.875rem;
     }
 
     .drill-thumb-area {
@@ -738,9 +743,22 @@
       grid-row: 3;
     }
 
+    /* The whole box is the button, so in two by two the chevron gives its
+       column back to the title; a long word (German "Erscheinungsbild")
+       hyphenates instead of being cut. */
     .drill-chevron {
-      grid-column: 2;
-      grid-row: 2 / span 2;
+      display: none;
+    }
+
+    .drill-label,
+    .drill-summary {
+      grid-column: 1 / -1;
+    }
+
+    .drill-label {
+      white-space: normal;
+      hyphens: auto;
+      overflow-wrap: break-word;
     }
   }
 

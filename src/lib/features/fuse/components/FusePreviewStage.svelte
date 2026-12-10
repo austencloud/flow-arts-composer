@@ -1,13 +1,13 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import BpmChips from "#lib/shared/animation-engine/components/controls/BpmChips.svelte";
   import WordHeader from "#lib/shared/animation-engine/components/layers/WordHeader.svelte";
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
-  import { getSequenceDisplayName } from "#lib/shared/foundation/services/word-deriver.js";
-  import { simplifyRepeatedWord } from "#lib/shared/foundation/utils/word-simplifier.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { getFuseContext } from "../context/fuse-context";
+  import { fusePathSpokenName } from "../domain/fuse-path-spoken-name";
+  import { fuseRecipePanel } from "../state/fuse-recipe-panel.svelte";
   import type { FuseSide } from "../state/fuse-shuffle-pool.svelte";
   import FuseAnimationPreview from "./FuseAnimationPreview.svelte";
   import FuseCustomizeDock from "./FuseCustomizeDock.svelte";
@@ -29,7 +29,7 @@
     customizeDocked = false,
     compact = false,
     sideControls = false,
-    isSaving = false,
+    sideHeader,
   }: {
     onOpenViewer: () => Promise<void>;
     onShare: () => Promise<void>;
@@ -49,8 +49,11 @@
     /** Short landscape: the compact controls sit beside the result instead of
      * below it, so the result is not squeezed into a strip. */
     sideControls?: boolean;
-    isSaving?: boolean;
+    /** Short landscape: the page's Separate | Linked switch, shown at the top
+     * of the controls' column so its row's height goes to the result. */
+    sideHeader?: Snippet;
   } = $props();
+  const besideHeader = $derived(compact && sideControls && !!sideHeader);
   const { state: fuseState } = getFuseContext();
   let tempoOpen = $state(false);
 
@@ -74,6 +77,8 @@
   const STAGE_PAD_PX = 40; // the stage's padding on both sides, near enough
   let stageWidth = $state(0);
   let stageHeight = $state(0);
+  /** The Customize dock's narrowest width with its tabs and Done whole. */
+  let dockHeadNeed = $state(0);
   let headingHeight = $state(0);
   let wrapWidth = $state(0);
   let wrapHeight = $state(0);
@@ -100,17 +105,17 @@
   }
   function measureControls(): void {
     const row = controlsEl;
-    if (!row || customizeDocked || fuseState.isFusing || isSaving) return;
-    const tempo = Math.max(TEMPO_MIN, naturalWidth(row.querySelector(".bpm-compact")));
+    if (!row || customizeDocked || fuseState.isFusing) return;
+    const tempo = Math.max(
+      TEMPO_MIN,
+      naturalWidth(row.querySelector(".bpm-compact"))
+    );
     const viewer = naturalWidth(row.querySelector(".viewer-slot"));
     const save = naturalWidth(row.querySelector(".save-slot"));
     const share = naturalWidth(row.querySelector(".share-slot"));
     if (!viewer || !save || !share) return;
     singleNeed = tempo + viewer + save + share + 3 * CONTROL_GAP;
-    twoNeed = Math.max(
-      tempo + save + share + 2 * CONTROL_GAP,
-      viewer
-    );
+    twoNeed = Math.max(tempo + save + share + 2 * CONTROL_GAP, viewer);
   }
   // The words change with the language, so the widths are read again then.
   $effect(() => {
@@ -150,7 +155,11 @@
     return () => observer.disconnect();
   });
   $effect(() => {
-    void [fuseState.bpm, fuseState.appliedLength, t("fuse_preview_meta", { steps: 8, bpm: fuseState.bpm })];
+    void [
+      fuseState.bpm,
+      fuseState.appliedLength,
+      t("fuse_preview_meta", { steps: 8, bpm: fuseState.bpm }),
+    ];
     queueMicrotask(fitMeta);
   });
   // What the stage spends on everything but the result, for FuseLayout's call
@@ -170,9 +179,12 @@
     const width = stageWidth - STAGE_PAD_PX;
     const height = stageHeight - STAGE_PAD_PX - headingHeight - STAGE_GAP_PX;
     const besideWidth = Math.round(
-      Math.min(
-        DOCK_BESIDE_MAX_PX,
-        Math.max(DOCK_BESIDE_MIN_PX, width - height - STAGE_GAP_PX)
+      Math.max(
+        dockHeadNeed,
+        Math.min(
+          DOCK_BESIDE_MAX_PX,
+          Math.max(DOCK_BESIDE_MIN_PX, width - height - STAGE_GAP_PX)
+        )
       )
     );
     const beside = Math.min(width - besideWidth - STAGE_GAP_PX, height);
@@ -198,16 +210,22 @@
       );
   }
 
-  const leftName = $derived.by(() =>
-    fuseState.left.sequence
-      ? simplifyRepeatedWord(getSequenceDisplayName(fuseState.left.sequence))
-      : t("fuse_side_left_path")
+  const leftName = $derived(
+    fusePathSpokenName(fuseState.left.sequence) || t("fuse_side_left_path")
   );
-  const rightName = $derived.by(() =>
-    fuseState.right.sequence
-      ? simplifyRepeatedWord(getSequenceDisplayName(fuseState.right.sequence))
-      : t("fuse_side_right_path")
+  const rightName = $derived(
+    fusePathSpokenName(fuseState.right.sequence) || t("fuse_side_right_path")
   );
+
+  // The phone's follower badge sits where the leader keeps its menu button and
+  // looks pressable, so it opens the rule that built the path, as the rule row
+  // under the switch does.
+  function openRule(): void {
+    fuseRecipePanel.content = "recipe";
+    fuseRecipePanel.destination = "pairing";
+    fuseRecipePanel.open = true;
+  }
+  const editPairing = $derived(onEditPairing ?? openRule);
   const previewDescription = $derived(
     fuseState.previewSequence && fuseState.appliedLength
       ? t("fuse_preview_description", {
@@ -242,9 +260,11 @@
   class="preview-stage"
   class:compact
   class:side-controls={compact && sideControls}
+  class:side-header={besideHeader}
   class:customize-docked={customizeDocked}
   class:dock-under={customizeDocked && dockFit.under}
   style:--dock-beside-width={stageWidth > 0 ? `${dockFit.besideWidth}px` : null}
+  style:--dock-head-need={dockHeadNeed > 0 ? `${dockHeadNeed}px` : null}
   class:decomposed={previewDecomposed}
   data-fuse-layout-region="preview"
   aria-labelledby="fuse-preview-heading"
@@ -270,22 +290,39 @@
     <div class="preview-heading-tools">
       {#if !compact && onToggleCustomize}
         <div class="customize-control">
+          <!-- While Customize docks in this stage the button that opened it
+               reads Done and is the dock's one way out, so the dock keeps its
+               width for the tabs and the result keeps its size. -->
           <PanelButton
-            variant="secondary"
-            ariaLabel={t("shape_engine_customize_aria")}
-            ariaPressed={customizeOpen}
+            variant={customizeDocked ? "primary" : "secondary"}
+            ariaLabel={customizeDocked
+              ? undefined
+              : t("shape_engine_customize_aria")}
+            ariaPressed={customizeDocked ? undefined : customizeOpen}
             onclick={onToggleCustomize}
           >
-            <i class="fas fa-sliders" aria-hidden="true"></i>
-            {t("shape_engine_customize")}
+            {#if customizeDocked}
+              <i class="fas fa-check" aria-hidden="true"></i>
+              {t("shape_engine_done")}
+            {:else}
+              <i class="fas fa-sliders" aria-hidden="true"></i>
+              {t("shape_engine_customize")}
+            {/if}
           </PanelButton>
         </div>
       {/if}
     </div>
   </header>
 
+  <!-- First in reading order, as it is when it heads the page. -->
+  {#if besideHeader}
+    <div class="stage-side-header">{@render sideHeader?.()}</div>
+  {/if}
   {#if compact}
-    <div class="mobile-source-toolbar" aria-label={t("fuse_preview_source_controls_aria")}>
+    <div
+      class="mobile-source-toolbar"
+      aria-label={t("fuse_preview_source_controls_aria")}
+    >
       <FuseSourceCard
         side="left"
         compactHero={true}
@@ -293,7 +330,7 @@
         {onBuildPath}
         {onEditPath}
         {onOpenSettings}
-        {onEditPairing}
+        onEditPairing={editPairing}
       />
       <FuseSourceCard
         side="right"
@@ -302,7 +339,7 @@
         {onBuildPath}
         {onEditPath}
         {onOpenSettings}
-        {onEditPairing}
+        onEditPairing={editPairing}
       />
       {@render stageWord("center")}
     </div>
@@ -313,6 +350,27 @@
     bind:clientWidth={wrapWidth}
     bind:clientHeight={wrapHeight}
   >
+    <!-- Pointer and touch pause the result by tapping it. Keyboard and
+         switch users get this button, out of sight until it has focus, so
+         the canvas tap stays the only control a pointer sees. With reduced
+         motion the result opens paused, and this is how it starts. -->
+    {#if fuseState.previewSequence}
+      <button
+        type="button"
+        class="stage-playback-key"
+        onclick={() => fuseState.toggleClock()}
+      >
+        <i
+          class="fas {fuseState.clockRunning ? 'fa-pause' : 'fa-play'}"
+          aria-hidden="true"
+        ></i>
+        <span
+          >{fuseState.clockRunning
+            ? t("viewer_ui_pause")
+            : t("viewer_ui_play")}</span
+        >
+      </button>
+    {/if}
     <div class="preview-frame" role="img" aria-label={previewDescription}>
       {#if fuseState.previewSequence}
         <FuseAnimationPreview
@@ -352,14 +410,17 @@
   </div>
 
   {#if customizeDocked}
-    <FuseCustomizeDock onClose={closeCustomizeDock} />
+    <FuseCustomizeDock
+      onClose={closeCustomizeDock}
+      bind:headNeed={dockHeadNeed}
+      withDone={compact || !onToggleCustomize}
+    />
   {/if}
   {#if compact && !customizeDocked}
     <FuseMobileControls
       {onOpenViewer}
       {onShare}
       {onSave}
-      {isSaving}
       {onToggleCustomize}
       {customizeOpen}
     />
@@ -393,7 +454,9 @@
                 class="tempo-trigger"
                 type="button"
                 disabled={!fuseState.previewSequence || fuseState.isFusing}
-                aria-label={t("fuse_preview_tempo_aria", { bpm: fuseState.bpm })}
+                aria-label={t("fuse_preview_tempo_aria", {
+                  bpm: fuseState.bpm,
+                })}
               >
                 <span class="tempo-value">{fuseState.bpm}</span>
                 <span class="tempo-unit">{t("fuse_preview_bpm_unit")}</span>
@@ -443,16 +506,12 @@
           <PanelButton
             variant="secondary"
             fullWidth={true}
-            disabled={!fuseState.canFuse || isSaving}
-            ariaBusy={isSaving}
+            disabled={!fuseState.canFuse}
             saveShortcut={true}
             onclick={() => void onSave()}
           >
-            <i
-              class="fas {isSaving ? 'fa-spinner fa-spin' : 'fa-bookmark'}"
-              aria-hidden="true"
-            ></i>
-            {isSaving ? t("fuse_action_saving") : t("fuse_preview_save_result")}
+            <i class="fas fa-bookmark" aria-hidden="true"></i>
+            {t("fuse_preview_save_result")}
           </PanelButton>
         </div>
         <div class="share-slot">
@@ -462,6 +521,7 @@
             disabled={!fuseState.canFuse}
             onclick={() => void onShare()}
           >
+            <i class="fas fa-share-nodes" aria-hidden="true"></i>
             {t("fuse_action_share")}
           </PanelButton>
         </div>
@@ -571,6 +631,26 @@
     align-content: center;
   }
 
+  /* The page's switch joins the controls beside the result, the two centred
+     together in the column, and its own row's height goes to the result. */
+  .preview-stage.side-controls.side-header {
+    grid-template-rows: auto minmax(0, 1fr) auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "toolbar toolbar"
+      "frame ."
+      "frame header"
+      "frame controls"
+      "frame .";
+  }
+
+  .stage-side-header {
+    grid-area: header;
+    display: flex;
+    flex-direction: column;
+    gap: var(--settings-spacing-sm, 8px);
+    min-width: 0;
+  }
+
   /* The Customize dock changes how the result looks, so the result gets the
      room the paths' own row takes until Done. */
   .compact.customize-docked .mobile-source-toolbar {
@@ -579,9 +659,12 @@
 
   /* The dock needs about 215px of height under its header. Beside a short
      landscape result it takes the full height, and a wider column for four
-     tiles across. */
+     tiles across, never narrower than its own header (the tabs whole and
+     Done's check). */
   .preview-stage.side-controls.customize-docked {
-    grid-template-columns: minmax(0, 1fr) clamp(280px, 44cqw, 400px);
+    grid-template-columns:
+      minmax(0, 1fr)
+      max(clamp(280px, 44cqw, 400px), var(--dock-head-need, 0px));
     grid-template-rows: minmax(0, 1fr);
     grid-template-areas: "frame controls";
   }
@@ -589,6 +672,14 @@
   .side-controls :global(.customize-dock) {
     grid-area: controls;
     height: 100%;
+  }
+
+  /* With Customize open the switch stays at the column's top, over the dock. */
+  .preview-stage.side-controls.side-header.customize-docked {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "frame header"
+      "frame controls";
   }
 
   /* A stacked desktop stage (paths above, preview below) is wide and short:
@@ -859,6 +950,49 @@
 
   /* The frame track is the size container FuseAnimationPreview measures, in
      every layout: it holds still while the frame inside it changes shape. */
+  /* Left and Right are the performer's hands, not reading order: the Left
+     chip stays over the Left inset in a right-to-left language too, and its
+     menu opens on the screen. What is inside each chip keeps the page's
+     direction. */
+  .mobile-source-toolbar {
+    direction: ltr;
+  }
+
+  :global(:root[dir="rtl"]) .mobile-source-toolbar > :global(*) {
+    direction: rtl;
+  }
+
+  .stage-playback-key {
+    position: absolute;
+    z-index: 5;
+    top: 8px;
+    left: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--min-touch-target, 44px);
+    padding: 0 14px;
+    border: 1px solid var(--theme-stroke-strong, rgba(255, 255, 255, 0.28));
+    border-radius: var(--settings-radius-sm, 8px);
+    background: var(--theme-panel-elevated-bg, rgba(20, 20, 28, 0.94));
+    color: var(--theme-text, #fff);
+    font-size: var(--font-size-min, 14px);
+    font-weight: 650;
+    cursor: pointer;
+    /* Out of sight, still in the Tab order, until it has focus. */
+    clip-path: inset(50%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .stage-playback-key:focus-visible {
+    clip-path: none;
+    opacity: 1;
+    pointer-events: auto;
+    outline: 2px solid var(--theme-text, #fff);
+    outline-offset: 2px;
+  }
+
   .frame-wrap {
     container: fuse-frame / size;
     position: relative;
@@ -980,8 +1114,10 @@
 
   .result-actions {
     display: grid;
-    grid-template-columns:
-      minmax(max-content, 1.35fr) repeat(2, minmax(max-content, 1fr));
+    grid-template-columns: minmax(max-content, 1.35fr) repeat(
+        2,
+        minmax(max-content, 1fr)
+      );
     gap: var(--settings-spacing-sm, 10px);
     min-width: 0;
   }

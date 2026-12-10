@@ -20,6 +20,9 @@
     ariaExpanded?: boolean;
     ariaControls?: string;
     ariaPressed?: boolean;
+    /** Looks and reads as unavailable but stays focusable and still clicks,
+        for a control that answers a tap with why it is locked. */
+    ariaDisabled?: boolean;
     saveShortcut?: boolean;
   }
 
@@ -40,6 +43,7 @@
     ariaExpanded,
     ariaControls,
     ariaPressed,
+    ariaDisabled = false,
     saveShortcut = false,
   }: Props = $props();
 
@@ -81,6 +85,7 @@
   aria-expanded={ariaExpanded}
   aria-controls={ariaControls}
   aria-pressed={ariaPressed}
+  aria-disabled={ariaDisabled ? "true" : undefined}
   data-save-shortcut={saveShortcut ? "" : undefined}
 />
 

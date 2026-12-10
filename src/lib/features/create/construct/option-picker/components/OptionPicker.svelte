@@ -19,7 +19,10 @@ Delegates all rendering to child components.
   import { gridJoinCellResolver } from "@tka/render-core";
   import { onMount } from "svelte";
   import { getSettings } from "#lib/shared/application/state/app-state.svelte.js";
-  import { pictographPreparer } from "#lib/shared/pictograph/shared/services/pictograph-preparer.js";
+  import {
+    pictographPreparer,
+    type PictographPreparer,
+  } from "#lib/shared/pictograph/shared/services/pictograph-preparer.js";
   import { applyPendingTurnsToOption } from "#lib/shared/create/services/apply-turns-to-motion.js";
   import {
     clampTurnToLevel,
@@ -46,7 +49,6 @@ Delegates all rendering to child components.
     DeviceAwareSizingResult,
   } from "../services/types";
   import type { PreparedPictographData } from "#lib/shared/pictograph/option/prepared-pictograph-data.js";
-  import type { PictographPreparer } from "../services/pictograph-preparer";
   import type { HapticFeedback } from "#lib/shared/application/services/haptic-feedback.js";
   import type { DarkModeProvider } from "#lib/shared/animation-engine/services/dark-mode-provider.js";
   import OptionPickerContent from "./OptionPickerContent.svelte";

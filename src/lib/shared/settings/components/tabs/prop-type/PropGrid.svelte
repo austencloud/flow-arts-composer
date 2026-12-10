@@ -14,6 +14,7 @@
     beats grouping.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import LinkChip from "#lib/shared/ui/components/LinkChip.svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
@@ -38,6 +39,7 @@
     centeredOrphan,
     sectionFillLayout,
   } from "./section-fill-layout";
+  import { drillFillLayout } from "./drill-fill-layout";
   import type { CompositionRecipe } from "#lib/shared/pictograph/prop/domain/prop-composition-recipes.js";
   import PropChiralityRow from "./PropChiralityRow.svelte";
   import BuugengPairsExplainer from "./BuugengPairsExplainer.svelte";
@@ -772,44 +774,22 @@
   const drillTileCount = $derived(familyTiles.length);
   const drillOrphans = $derived(tierOrphans(drillTileCount));
   /**
-   * Tile grid for a drilled family in a bounded host: the column count that
-   * makes the largest tile once rows share the height, so a two-style family
-   * stacks in a tall rail and sits side by side in a wide sheet. Rows are
-   * capped at 1.25x the column width so tiles never become towers. Null means
-   * the host is not bounded and the tiles keep their ordinary size.
+   * Tile grid for a drilled family in a bounded host (see drill-fill-layout):
+   * the column count that shows the largest art once rows share the height.
+   * The tiles sit on a doubled track grid (two tracks each) so a short last
+   * row can start one track in and centre itself. Null means the host is not
+   * bounded and the tiles keep their ordinary size.
    */
-  const drillLayout = $derived.by(() => {
-    const n = drillTileCount;
-    const { width, height } = tilesBox;
-    if (n === 0 || fillHeight === 0 || width === 0 || height === 0) return null;
-    let cols = 1;
-    let bestSize = 0;
-    for (let candidate = 1; candidate <= Math.min(n, 4); candidate += 1) {
-      const candidateRows = Math.ceil(n / candidate);
-      const candidateWidth = (width - drillGap * (candidate - 1)) / candidate;
-      const candidateHeight =
-        (height - drillGap * (candidateRows - 1)) / candidateRows;
-      const size = Math.min(candidateWidth, candidateHeight / 1.25);
-      if (size > bestSize + 0.5) {
-        bestSize = size;
-        cols = candidate;
-      }
-    }
-    const rows = Math.ceil(n / cols);
-    const colWidth = (width - drillGap * (cols - 1)) / cols;
-    const rowHeight = Math.floor(
-      Math.min((height - drillGap * (rows - 1)) / rows, colWidth * 1.25)
-    );
-    // The tiles sit on a doubled track grid (two tracks each) so a short
-    // last row can start one track in and centre itself.
-    const orphans = n % cols;
-    return {
-      cols,
-      rowHeight,
-      orphanIndex: orphans === 0 ? -1 : n - orphans,
-      orphanStart: cols - orphans + 1,
-    };
-  });
+  const drillLayout = $derived(
+    fillHeight === 0
+      ? null
+      : drillFillLayout(
+          drillTileCount,
+          tilesBox.width,
+          tilesBox.height,
+          drillGap
+        )
+  );
 
   // The sectioned grid's width and the height its labels take, which do not
   // change with the tile size, so the layout below can fit the tiles to the
@@ -1182,7 +1162,7 @@
       <span class="look-name"
         >{fanLook?.label ?? normalizedFanAppearance.build}</span
       >
-      <i class="fas fa-chevron-right look-caret" aria-hidden="true"></i>
+      <i class="{actionIconClass('forward')} look-caret" aria-hidden="true"></i>
     </button>
   {/snippet}
   <!-- The Styles button: the picked family's styles screen, the same one its
@@ -1205,7 +1185,7 @@
           : t("settings_prop_styles_short")}</span
       >
       <span class="styles-count">{familyCount(base)}</span>
-      <i class="fas fa-chevron-right look-caret" aria-hidden="true"></i>
+      <i class="{actionIconClass('forward')} look-caret" aria-hidden="true"></i>
     </button>
   {/snippet}
   {#if layout === "rail"}
@@ -1217,7 +1197,7 @@
           aria-label={t("settings_back_all_props")}
           onclick={() => void closeDrill()}
         >
-          <i class="fas fa-arrow-left" aria-hidden="true"></i>
+          <i class={actionIconClass("back")} aria-hidden="true"></i>
         </button>
         <div class="rail-heading">
           <strong class="drill-title">{drillTitle}</strong>
@@ -1410,7 +1390,7 @@
                 aria-label={t("settings_back_all_props")}
                 onclick={() => void closeDrill()}
               >
-                <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                <i class={actionIconClass("back")} aria-hidden="true"></i>
               </button>
               <span class="drill-title">{drillTitle}</span>
             </div>
@@ -2516,7 +2496,7 @@
         var(--transition-fast, var(--duration-fast) var(--ease-standard));
   }
 
-  .drill-back .fas {
+  .drill-back i {
     width: auto;
   }
 

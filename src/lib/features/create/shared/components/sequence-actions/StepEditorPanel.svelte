@@ -43,7 +43,10 @@
     SHORT_EDITOR_HEIGHT,
     choosePhoneStartForm,
     choosePhoneStepForm,
+    headerFitsBeside,
     tallHeaderExtraHeight,
+    type HeaderText,
+    type SideHeader,
   } from "./editor-layout";
   import { getViewportManager } from "#lib/shared/device/get-viewport-manager.js";
   import { stepEditorTourState } from "#lib/shared/onboarding/state/step-editor-tour-state.svelte.js";
@@ -93,6 +96,9 @@
     onOrientationChange: (color: HandSide, orientation: string) => void;
     onStepSelect?: (stepNumber: number) => void;
     onDelete?: () => void;
+    /** Generate's Reroll: a new move for this step that keeps the rest. */
+    onReroll?: () => void;
+    rerollBusy?: boolean;
     onStepDataUpdate?: (updatedStepData: StepData) => void;
     onPushUndoSnapshot?: () => void;
     onDurationChange?: (newDuration: number) => void;
@@ -109,6 +115,8 @@
     onOrientationChange,
     onStepSelect,
     onDelete,
+    onReroll,
+    rerollBusy = false,
     onStepDataUpdate,
     onPushUndoSnapshot,
     onDurationChange,
@@ -314,9 +322,12 @@
   });
 
   // Deleting a middle step takes every step after it with it (the steps after
-  // start where it ended, so they can't stay without it). The header says so
-  // before the tap: "Delete takes steps 2–8". On the last step the pill's own
-  // word is the whole truth, so there is no line.
+  // start where it ended, so they can't stay without it). The pill itself says
+  // how much goes, "Delete 2–8", and the red line under the title says the
+  // later steps go too. Both stay short: a phone header gives the line only
+  // what the pill leaves. On the last step the pill's own word is the whole truth, so there is
+  // no line. Austen's pick (12-05): keep the behaviour, make the warning
+  // impossible to miss.
   const deleteRange = $derived.by(() => {
     if (!onDelete || displayedStepNumber === null || displayedStepNumber < 1)
       return null;
@@ -325,8 +336,11 @@
       ? { from: displayedStepNumber, to: last }
       : null;
   });
+  const deleteRangeLabel = $derived(
+    deleteRange ? t("create_ui_delete_steps_range", deleteRange) : ""
+  );
   const deleteScopeText = $derived(
-    deleteRange ? t("create_ui_delete_takes_steps", deleteRange) : ""
+    deleteRange ? t("create_ui_delete_later_steps_go") : ""
   );
 
   // Track sequence changes to trigger pulse animation when cascade occurs
@@ -414,12 +428,12 @@
   // own widths from the page: the action row (Delete pill, Done, and the
   // admin inspect button) and the title and red scope line as text. A longer
   // translation widens the column instead of being cut or running past the
-  // screen edge. The action row never counts for less than the old English
-  // estimate (pill 90, gap 6, Done 72), so English keeps its picture; the
-  // beta chip is still estimated at 56 and its gap 6.
+  // screen edge. The action row and the β⇄ chip are measured too, at their own
+  // one-line widths (naturalBox), so nothing in the choice is a guess.
   let titleEl = $state<HTMLElement>();
   let scopeEl = $state<HTMLElement>();
-  let actionsRect = $state<DOMRectReadOnly>();
+  let actionsEl = $state<HTMLElement>();
+  let betaChipEl = $state<HTMLElement>();
   let headerTextWidth = $state(0);
   // The tall form wraps the title and red line instead of cutting them, so
   // the chooser hears how tall that makes the header in this language.
@@ -441,6 +455,49 @@
     return width;
   }
 
+  // Each word's own width and a space's, read from the text as it is drawn,
+  // so the header can tell whether its words fit beside the buttons without
+  // breaking one. Text with no spaces (Japanese, Chinese) is one word here:
+  // if it is wider than the room, it gets a line of its own, never a cut.
+  function naturalWords(el: HTMLElement | undefined): HeaderText | null {
+    const node = el?.firstChild;
+    if (!el || !(node instanceof Text)) return null;
+    const text = node.data;
+    const wrap = el.style.whiteSpace;
+    el.style.whiteSpace = "nowrap";
+    const range = document.createRange();
+    const widthOf = (start: number, end: number) => {
+      range.setStart(node, start);
+      range.setEnd(node, end);
+      return range.getBoundingClientRect().width;
+    };
+    const words = [...text.matchAll(/[^ \t\n]+/g)].map((m) =>
+      widthOf(m.index, m.index + m[0].length)
+    );
+    const at = text.indexOf(" ");
+    const space = at >= 0 ? widthOf(at, at + 1) : 0;
+    el.style.whiteSpace = wrap;
+    return { words, space };
+  }
+
+  let titleWords = $state<HeaderText | null>(null);
+  let scopeWords = $state<HeaderText | null>(null);
+
+  // A reading taken while the editor opens (a button still settling, a
+  // label changing) was kept until the words changed, and a sideways
+  // English header once stayed stacked with room to spare. Any change in
+  // the measured boxes reads them again. The readings are one-line widths,
+  // so the change they cause does not change them.
+  function observeResize(
+    elements: (HTMLElement | undefined)[],
+    measure: () => void
+  ): (() => void) | undefined {
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    for (const el of elements) if (el) observer.observe(el);
+    return () => observer.disconnect();
+  }
+
   $effect(() => {
     void modeLabel;
     void deleteScopeText;
@@ -449,6 +506,8 @@
     const measure = () => {
       titleTextWidth = naturalTextWidth(title);
       scopeTextWidth = naturalTextWidth(scope);
+      titleWords = naturalWords(title);
+      scopeWords = naturalWords(scope);
       headerTextWidth = Math.max(titleTextWidth, scopeTextWidth);
       if (title) {
         titleLineHeight =
@@ -461,33 +520,140 @@
     };
     measure();
     document.fonts?.ready.then(measure);
+    return observeResize([title, scope], measure);
   });
 
-  const stepActionsWidth = $derived.by(() => {
-    const estimate = 90 + 6 + 72 + (isAdmin() && hasSelection ? 36 + 6 : 0);
-    const actions = Math.max(estimate, Math.ceil(actionsRect?.width ?? 0));
-    return Math.max(
-      actions + (isBetaPlacement ? 56 + 6 : 0),
-      Math.ceil(headerTextWidth)
+  // Reroll (Generate only) sits in the row too. In the compact row it is the
+  // dice alone: with its word, an upright phone squeezed the title down to a
+  // letter a line ("Editi / ng").
+  const rerollIconOnly = $derived(compactControls);
+
+  // Beside the picture the action row wraps to its column (Done under Delete)
+  // and the β⇄ box stretches, so their boxes there are not their widths, and
+  // feeding those back flipped the form without end. Read with wrapping and
+  // stretching off, they are the same in every form, so the chooser needs no
+  // estimate and does not depend on which form showed first.
+  // The side form lets the row's buttons join the header's own lines
+  // (display: contents), so the row has no box there; it is read as a row.
+  function naturalBox(el: HTMLElement | undefined): {
+    width: number;
+    height: number;
+    items: number[];
+  } {
+    if (!el) return { width: 0, height: 0, items: [] };
+    const { display, flex, flexWrap, width } = el.style;
+    el.style.display = "flex";
+    el.style.flex = "0 0 auto";
+    el.style.flexWrap = "nowrap";
+    el.style.width = "max-content";
+    const box = el.getBoundingClientRect();
+    const items = [...el.children].map(
+      (child) => child.getBoundingClientRect().width
     );
+    el.style.display = display;
+    el.style.flex = flex;
+    el.style.flexWrap = flexWrap;
+    el.style.width = width;
+    return { width: box.width, height: box.height, items };
+  }
+
+  let actionItemWidths = $state<number[]>([]);
+  let actionsRowWidth = $state(0);
+  let betaChipWidth = $state(0);
+  let actionRowHeight = $state(36);
+  let headerGap = $state(6);
+  $effect(() => {
+    // The words, the button size and which buttons show change the widths.
+    void modeLabel;
+    void deleteScopeText;
+    void deleteRangeLabel;
+    void compactControls;
+    void hasSelection;
+    void isStartPlacementSelected;
+    void onReroll;
+    const actions = actionsEl;
+    const chip = isBetaPlacement ? betaChipEl : undefined;
+    const measure = () => {
+      const row = naturalBox(actions);
+      const chipBox = naturalBox(chip);
+      actionsRowWidth = row.width;
+      if (row.items.join() !== actionItemWidths.join()) {
+        actionItemWidths = row.items;
+      }
+      betaChipWidth = chipBox.width;
+      actionRowHeight = Math.max(row.height, chipBox.height) || actionRowHeight;
+      const header = actions?.parentElement;
+      if (header) {
+        headerGap = parseFloat(getComputedStyle(header).columnGap) || headerGap;
+      }
+    };
+    measure();
+    document.fonts?.ready.then(measure);
+    return observeResize([actions, chip], measure);
   });
+
+  /** The action row with the β⇄ chip and its gap when shown, px. */
+  const actionRowWidth = $derived(
+    Math.ceil(actionsRowWidth) +
+      (isBetaPlacement && betaChipWidth > 0
+        ? Math.ceil(betaChipWidth) + headerGap
+        : 0)
+  );
+  const stepActionsWidth = $derived(
+    Math.max(actionRowWidth, Math.ceil(headerTextWidth))
+  );
+
+  // In the one-row header (an upright phone's tall form, a phone held
+  // sideways) the title and red line get what the β⇄ chip and the buttons
+  // leave: the row less its 12px padding each side and the gap. In French
+  // that was 37 px on a 360-wide phone, and the title broke a letter or two a
+  // line; at 844 it broke "Modific/ation". Where a word of either would not
+  // fit whole within its lines (two; one for a sideways title with no red
+  // line, which stays on one line), the chip and buttons take a row of their
+  // own under the words. Read from the widths alone, not from the form, so
+  // the chooser below can count that row.
+  const headerStacks = $derived.by(() => {
+    if (!compactControls || editorWidth <= 0 || !titleWords) return false;
+    return !headerFitsBeside({
+      room: editorWidth - 24 - headerGap - actionRowWidth,
+      title: titleWords,
+      scope: deleteRange ? scopeWords : null,
+      maxLines: isShortLandscape && !deleteRange ? 1 : 2,
+    });
+  });
+
   // The tall header's text room: the row less its 12px padding each side,
-  // the 6px gap, the action row and the beta chip (estimated 56 + 6). The
-  // action row is read only while the tall form shows: beside the picture it
-  // wraps to the column's width, and feeding that back flipped the form
-  // between tall and below without end.
-  let tallActionsWidth = $state(0);
+  // the 6px gap and the action row; or, stacked, the whole row, with the
+  // action row and its 4px gap under it.
   const tallHeaderExtra = $derived.by(() => {
-    const estimate = 90 + 6 + 72 + (isAdmin() && hasSelection ? 36 + 6 : 0);
-    const actions =
-      Math.max(estimate, tallActionsWidth) + (isBetaPlacement ? 56 + 6 : 0);
     return tallHeaderExtraHeight({
-      textRoom: editorWidth - 24 - 6 - actions,
+      textRoom: headerStacks
+        ? editorWidth - 24
+        : editorWidth - 24 - 6 - actionRowWidth,
       titleWidth: titleTextWidth,
       titleLine: titleLineHeight,
       scopeWidth: deleteRange ? scopeTextWidth : 0,
       scopeLine: scopeLineHeight,
+      actionsBelow: headerStacks ? 4 + Math.ceil(actionRowHeight) : 0,
     });
+  });
+  // The side form's header for the chooser: the title block on one line (the
+  // side form cuts, never wraps, its words), then the β⇄ chip and each button
+  // at its one-line width. Its buttons wrap one by one beside the title
+  // (header-actions is display: contents there), 6px apart, lines 4px apart.
+  const hasSubtitle = $derived(
+    !!deleteRange || (cascadeCount > 0 && !isStartPlacementSelected)
+  );
+  const sideHeader = $derived<SideHeader>({
+    infoWidth: Math.ceil(headerTextWidth),
+    infoHeight: titleLineHeight + (hasSubtitle ? 2 + scopeLineHeight : 0),
+    items: [
+      ...(isBetaPlacement && betaChipWidth > 0 ? [betaChipWidth] : []),
+      ...actionItemWidths,
+    ].map((width) => Math.ceil(width)),
+    itemHeight: Math.ceil(actionRowHeight),
+    gap: headerGap,
+    rowGap: 4,
   });
   const phoneChoice = $derived.by(() => {
     if (!phoneLayout || editorWidth <= 0 || editorHeight <= 0) return null;
@@ -497,15 +663,16 @@
           editorWidth,
           editorHeight,
           stepActionsWidth,
-          tallHeaderExtra
+          tallHeaderExtra,
+          actionItemWidths.length > 0 ? sideHeader : undefined
         );
   });
   const phoneForm = $derived(phoneChoice?.form ?? null);
-  $effect(() => {
-    if (phoneForm !== "tall" || !actionsRect) return;
-    const width = Math.ceil(actionsRect.width);
-    if (width !== tallActionsWidth) tallActionsWidth = width;
-  });
+  // The side, column and below forms put the header in a column of its own,
+  // so only the one-row header stacks.
+  const headerStacked = $derived(
+    headerStacks && (isShortLandscape || phoneForm === "tall")
+  );
   const startTwoUp = $derived(
     phoneChoice && "twoUp" in phoneChoice ? phoneChoice.twoUp : true
   );
@@ -731,6 +898,7 @@
       class="panel-header"
       class:compact={compactControls}
       class:short-landscape={isShortLandscape}
+      class:stacked={headerStacked}
       class:tour-dim={tourHighlight !== "none"}
     >
       <div class="header-info">
@@ -759,7 +927,7 @@
          keyboard hint is in the chip itself (pointer devices only), which is
          what makes the window-level "b" shortcut discoverable. -->
       {#if isBetaPlacement}
-        <div class="beta-swap">
+        <div class="beta-swap" bind:this={betaChipEl}>
           <FilterChipBase
             label="β⇄"
             mode="toggle"
@@ -789,7 +957,7 @@
         <ArrowAdjustmentHistory />
       {/if}
 
-      <div class="header-actions" bind:contentRect={actionsRect}>
+      <div class="header-actions" bind:this={actionsEl}>
         {#if isAdmin() && hasSelection && displayedStepData}
           <button
             class="icon-btn inspect"
@@ -800,13 +968,29 @@
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
           </button>
         {/if}
+        {#if onReroll && hasSelection && !isStartPlacementSelected}
+          <!-- Generate only: a new move for this step that still fits between
+             its neighbours (in a LOOP, in every repeat). The rest stay. -->
+          <PanelButton
+            variant="primary"
+            accentColor="var(--semantic-success)"
+            size={compactControls ? "compact" : "md"}
+            onclick={() => onReroll()}
+            disabled={rerollBusy}
+            ariaLabel={t("generator_reroll_step_label")}
+            title={t("generator_reroll_step_label")}
+          >
+            <i class="fa-solid fa-dice" class:fa-spin={rerollBusy} aria-hidden="true"></i>
+            {#if !rerollIconOnly}{t("generator_reroll_step")}{/if}
+          </PanelButton>
+        {/if}
         <!-- No delete button on the start placement: with only a start placement
            the user can already edit it in place, and "deleting" it means
            clearing the whole sequence — that lives on the Clear button. -->
         {#if onDelete && hasSelection && !isStartPlacementSelected}
-          <!-- The pill says Delete, and the line under the title says how much
-             goes when that is more than this step. The button's name carries
-             the same sentence, so a screen reader hears it too. -->
+          <!-- The pill says how much goes when that is more than this step,
+             and the line under the title says why. The button's name carries
+             both, so a screen reader hears them too. -->
           <div class="delete-action">
             <PanelButton
               variant="primary"
@@ -814,14 +998,14 @@
               size={compactControls ? "compact" : "md"}
               onclick={() => onDelete()}
               ariaLabel={deleteRange
-                ? deleteScopeText
+                ? `${deleteRangeLabel}. ${deleteScopeText}`
                 : t("create_ui_delete_this_step")}
               title={deleteRange
-                ? deleteScopeText
+                ? `${deleteRangeLabel}. ${deleteScopeText}`
                 : t("create_ui_delete_this_step")}
             >
               <i class="fa-solid fa-trash" aria-hidden="true"></i>
-              {t("action_delete")}
+              {deleteRange ? deleteRangeLabel : t("action_delete")}
             </PanelButton>
           </div>
         {/if}
@@ -1041,6 +1225,38 @@
     gap: 8px;
   }
 
+  /* With Delete naming its steps, the red line no longer fits beside the
+     title on a phone held sideways: it cut "Editing step 2" to "Editing…".
+     It goes under the title, as on an upright phone. Both lines fit the
+     row's height (title 18, line 15), so the preview keeps its room. */
+  .panel-header.short-landscape .header-info:has(.delete-scope) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  /* A longer title ("Schritt 2 wird bearbeitet", "Modification de l'étape 2")
+     is wider than the room left of Delete and Done on an 844-wide phone, and
+     ran under Delete. Title and red line keep to their own room and take a
+     second line instead; only those languages give the row the extra line. */
+  .panel-header.short-landscape .header-info:has(.delete-scope) > h2,
+  .panel-header.short-landscape .header-info:has(.delete-scope) > .subtitle {
+    max-width: 100%;
+  }
+
+  .panel-header.short-landscape .header-info:has(.delete-scope) > h2 {
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  /* The red line wraps too, so French keeps its last word ("aussi")
+     instead of ending in an ellipsis. */
+  .panel-header.short-landscape .header-info:has(.delete-scope) .delete-scope {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
   .beta-swap {
     display: flex;
     align-items: center;
@@ -1142,6 +1358,18 @@
 
   .panel-header.compact .subtitle {
     line-height: 1.2;
+  }
+
+  /* Stacked (headerStacked): the words have the whole first line, and the
+     β⇄ chip and the buttons a row of their own under them, at the trailing
+     edge as before. */
+  .panel-header.stacked {
+    justify-content: flex-end;
+    row-gap: 4px;
+  }
+
+  .panel-header.stacked .header-info {
+    flex: 1 0 100%;
   }
 
   .panel-header.compact .icon-btn {
@@ -1510,6 +1738,30 @@
   .editor-layout.phone.form-below .controls-section.mobile {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+
+  /* The title column here is 150 wide, and Delete and Done side by side are
+     wider (183 in English, 194 in German): the row wraps, Done under Delete,
+     where it used to run past the column's edge and lose Done. The side
+     form's column is about 202 wide, and French "Supprimer 1–4" with
+     "Terminer", or Generate's dice with Delete and Done, are wider: Done
+     was cut at the screen edge. It wraps too, and so does the column form's,
+     which is sized to fit the row. The editor reads the row with wrapping
+     and shrinking off (naturalBox), so this does not feed back into the
+     choice of form. */
+  .editor-layout.phone:is(.form-side, .form-column, .form-below)
+    .header-actions {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  /* A step's side form: the buttons join the header's lines one by one, so
+     Generate's dice or the β⇄ chip sits beside the title where it fits and
+     the row takes one line fewer. At 360 x 591 a third line put Done under
+     Duration. editor-layout.ts counts these lines (wrappedHeaderHeight) and
+     steps the picture down until they fit. */
+  .editor-layout.phone.form-side:not(.start) .header-actions {
+    display: contents;
   }
 
   /* The start's side form: the board carries its prompt line above it, so

@@ -2094,6 +2094,9 @@
                         downloadIcon={shareDownload.icon}
                         linkCopied={share.linkCopied}
                         onCopyLink={() => void share.copyShareLink()}
+                        getScanLink={share.scanLink()
+                          ? share.scanLink
+                          : undefined}
                         embedCopied={share.embedCopied}
                         onCopyEmbed={() => void share.copyEmbedSnippet()}
                         onDownload={() => void downloadFromShare()}
@@ -3092,6 +3095,52 @@
     container-type: size;
     --viewer-sideways-tray-max: calc(100cqh - 4rem);
     --dock-tray-max: var(--viewer-sideways-tray-max);
+  }
+
+  /* The sideways Effects tray never scrolls. Its Off and hand bar sits over
+     four rows of picture tiles, which needed 270px where a 390px-high phone
+     leaves the tray 253, and 240 where a 360px one leaves 223. Here the tray
+     closes its gaps and bottom padding, its grab strip slims to 14px, and the
+     tile pictures take what the layer's height leaves (the layer is the size
+     container, so 100cqh is its height): full 27px from about 335px of layer
+     up, down to 18px. Tiles keep a 44px touch floor. The other trays already
+     fit and keep their spacing. */
+  .viewer-and-export.sideways
+    .export-panel-container
+    > .inspector-content-layer
+    :global(.tray-scroll:has(.effect-selector)) {
+    padding-bottom: 0;
+  }
+  .viewer-and-export.sideways
+    .export-panel-container
+    > .inspector-content-layer
+    :global(.tray:has(.effect-selector) > .tray-handle) {
+    min-height: 14px;
+    padding-block: 0;
+  }
+  .viewer-and-export.sideways
+    .export-panel-container
+    > .inspector-content-layer
+    :global(.tray-scroll .drill-view:has(> .effect-selector-shell)) {
+    gap: 3px;
+  }
+  .viewer-and-export.sideways
+    .export-panel-container
+    > .inspector-content-layer
+    :global(.tray-scroll .effect-selector) {
+    row-gap: 3px;
+  }
+  .viewer-and-export.sideways
+    .export-panel-container
+    > .inspector-content-layer
+    :global(.tray-scroll .effect-selector .effect-btn) {
+    min-height: 44px;
+  }
+  .viewer-and-export.sideways
+    .export-panel-container
+    > .inspector-content-layer
+    :global(.tray-scroll .tray-portrait) {
+    height: clamp(18px, calc((100cqh - 228px) / 4), 27px);
   }
 
   .viewer-and-export.sideways

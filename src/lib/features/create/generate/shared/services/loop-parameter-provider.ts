@@ -202,9 +202,3 @@ export class LOOPParameterProvider {
     return array[Math.floor(Math.random() * array.length)]!;
   }
 }
-
-import { pictographFilter } from "./pictograph-filter";
-
-export const loopParameterProvider = new LOOPParameterProvider(
-  pictographFilter
-);

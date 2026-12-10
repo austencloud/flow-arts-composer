@@ -913,6 +913,16 @@ Delegates ALL logic to services (SRP compliant)
     min-width: 0;
   }
 
+  /* The level buttons have a fixed width, and a long level name (Russian
+     "Половинные обороты, Float") ran past its button's edge. Here the name
+     may take a second line inside the button instead. */
+  .level-selector-slot :global(.level-selector .name) {
+    white-space: normal;
+    line-height: 1.15;
+    text-wrap: balance;
+    text-align: start;
+  }
+
   .compact-level-card {
     display: none;
   }

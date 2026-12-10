@@ -85,12 +85,14 @@
       onclick={() => onchange(prop)}
       onkeydown={onKeydown}
     >
-      <img
+      <!-- The picker art drawn as a mask in the tile's ink, as the notation
+           page's prop switcher draws it: the bare files are dark navy and
+           all but vanished on these dark tiles. -->
+      <span
         class="prop-img"
-        src={getPropTypeDisplayInfo(prop).image}
-        alt=""
-        draggable="false"
-      />
+        aria-hidden="true"
+        style:mask-image={`url("${getPropTypeDisplayInfo(prop).image}")`}
+      ></span>
       <span class="prop-name">{localizedPropName(prop)}</span>
     </button>
   {/each}
@@ -203,10 +205,20 @@
   }
 
   .prop-img {
+    display: block;
     width: var(--prop-img-size, 34px);
     height: var(--prop-img-size, 34px);
-    object-fit: contain;
+    mask-size: contain;
+    mask-position: center;
+    mask-repeat: no-repeat;
+    background: currentColor;
+    opacity: 0.6;
     pointer-events: none;
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+  .prop-option.active .prop-img,
+  .prop-option:hover .prop-img {
+    opacity: 1;
   }
 
   .prop-name {
@@ -235,7 +247,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .prop-option {
+    .prop-option,
+    .prop-img {
       transition: none;
     }
   }

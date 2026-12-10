@@ -21,7 +21,6 @@ OptionViewer456Group.svelte - Grouped panel for Types 4, 5, 6
     Letter,
     getLetterType,
   } from "#lib/shared/foundation/domain/models/letter.js";
-  import type { TypeFilter } from "../../domain/option-picker-types";
   import OptionViewerSection from "./OptionViewerSection.svelte";
   import {
     TYPE_GROUP_LABEL_HEIGHT,
@@ -58,7 +57,6 @@ OptionViewer456Group.svelte - Grouped panel for Types 4, 5, 6
     containerWidth = 800,
     containerHeight = 600,
     gridGap = "8px",
-    typeFilter,
     currentSequence = [],
     contentAreaBounds = null,
     forcedPictographSize,
@@ -70,7 +68,6 @@ OptionViewer456Group.svelte - Grouped panel for Types 4, 5, 6
     containerWidth?: number;
     containerHeight?: number;
     gridGap?: string;
-    typeFilter?: TypeFilter;
     currentSequence?: PictographData[];
     contentAreaBounds?: { left: number; right: number; width: number } | null;
     forcedPictographSize?: number;
@@ -189,22 +186,6 @@ OptionViewer456Group.svelte - Grouped panel for Types 4, 5, 6
   // Store the result to avoid multiple function calls in template
   const currentPictographsByType = $derived(() => pictographsByType());
 
-  // Helper function to check if a type is enabled in the filter
-  function isTypeEnabled(letterType: string): boolean {
-    if (!typeFilter) return true; // If no filter provided, show all types
-
-    switch (letterType) {
-      case "Type4":
-        return typeFilter.type4;
-      case "Type5":
-        return typeFilter.type5;
-      case "Type6":
-        return typeFilter.type6;
-      default:
-        return true;
-    }
-  }
-
   const ROW_GAP = 12;
   const MIN_PICTOGRAPH_SIZE = 40;
   // Tiles stop growing here so they never dwarf the step grid's cells.
@@ -256,7 +237,6 @@ OptionViewer456Group.svelte - Grouped panel for Types 4, 5, 6
   const layoutPlan = $derived.by(() => {
     const byType = currentPictographsByType();
     const typeCounts = groupableTypes
-      .filter((type) => isTypeEnabled(type))
       .map((type) => ({ type, count: byType[type]?.length || 0 }))
       .filter((item) => item.count > 0);
 

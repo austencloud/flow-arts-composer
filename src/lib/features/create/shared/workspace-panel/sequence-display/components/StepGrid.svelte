@@ -43,6 +43,7 @@
     clampTimelineUnitSizeToHeight,
     fitTimelineRows,
     timelineRowUnits,
+    TIMELINE_FIT_MIN_UNIT,
     TIMELINE_TOUCH_FLOOR,
     WORKBENCH_EDGE_RESERVE,
   } from "#lib/shared/create/utils/grid-calculations.js";
@@ -54,6 +55,7 @@
   import PictographArrivalStage from "./PictographArrivalStage.svelte";
   import WorkspaceGrid from "./WorkspaceGrid.svelte";
   import { isConstructPhoneTier } from "#lib/features/create/construct/services/construct-phone-split.js";
+  import { generateFoldFit } from "#lib/features/create/shared/components/sequence-actions/sequence-actions-fit.svelte";
   import type { GridJoin } from "@tka/tka-types";
   import { gridJoinCellResolver } from "@tka/render-core";
   import {
@@ -316,7 +318,8 @@
   const LONGEST_REPETITION_ROW = 8;
   const repetitionLength = $derived(shownRepeat?.count ?? partLength);
   // A repetition of one step stays on one line with the rest, so the grid is
-  // never a column of single cells.
+  // never a column of single cells. When the whole LOOP fits, fitTimelineRows
+  // may still put it two to a row if that draws it bigger (`fewerPerRow`).
   const rowPartLength = $derived(
     repetitionLength !== null && repetitionLength > 1 ? repetitionLength : null
   );
@@ -362,6 +365,33 @@
       })
   );
 
+  // Generate on a narrow phone folds its settings to one row under a made
+  // sequence (GeneratePanel) and hands the workspace that height. The usual
+  // column table ignores height, so the steps stayed the size they had above
+  // the cards; there the grid fits every step as large as the band allows,
+  // like Construct's band, with the same legibility floor.
+  const fitsGenerateFoldedBand = $derived(
+    activeMode === "generate" && generateFoldFit.active
+  );
+
+  // Generate side by side gives the sequence the whole workspace, and the
+  // usual table holds a made sequence at the width of a full row: 125px on a
+  // 1440x900 laptop with most of the height empty. It fits the same way as
+  // the folded band, so a row may hold an even share of a repetition (rows of
+  // two) when that draws the steps larger. The legibility floor is unchanged.
+  // A phone on its side keeps the usual table: its workspace is too short for
+  // the floor, so a fit there pushed the last steps below the edge.
+  const GENERATE_FIT_MIN_HEIGHT = 400;
+  const fitsGenerateSideBySide = $derived(
+    activeMode === "generate" &&
+      isSideBySideLayout &&
+      sizingProfile === "workbench" &&
+      containerHeight >= GENERATE_FIT_MIN_HEIGHT
+  );
+  const fitsGenerateBand = $derived(
+    fitsGenerateFoldedBand || fitsGenerateSideBySide
+  );
+
   // The Create workspace shrinks its pictographs to show the whole sequence
   // down to TIMELINE_FIT_MIN_UNIT (timelineFit below), and past that scrolls
   // rather than shrink them further; embedded and preview grids keep the
@@ -372,7 +402,10 @@
       : null
   );
 
-  function calculateResponsiveGridLayout(stepCount: number) {
+  function calculateResponsiveGridLayout(
+    stepCount: number,
+    manualColumns: number | null | undefined = layoutColumnCount
+  ) {
     const isNarrowAssemble =
       activeMode === "assemble" && containerWidth > 0 && containerWidth < 650;
     const responsiveNarrowMaxColumns = isNarrowAssemble
@@ -395,21 +428,68 @@
             : rampedMaxCellSize,
         isSideBySideLayout,
         heightSizingRowThreshold,
-        manualColumnCount: alignedColumnCount,
+        manualColumnCount: manualColumns,
         stableColumnCount:
-          isConstructWorkbench(activeMode) && !isTimelineMode ? 4 : stableColumnCount,
+          isConstructWorkbench(activeMode) && !isTimelineMode
+            ? 4
+            : stableColumnCount,
         narrowMaxColumns: responsiveNarrowMaxColumns,
         preferWidthSizingOnNarrow:
           isNarrowAssemble || preferWidthSizingOnNarrow,
         allowFewStepOverflowOnNarrow,
-        fitAllSteps: fitAllSteps || fitsConstructPhoneBand,
+        fitAllSteps:
+          fitAllSteps || fitsConstructPhoneBand || fitsGenerateBand,
         preferLongRows: activeMode !== null && sizingProfile === "workbench",
-        legibleCellSize,
+        // The folded band's usual layout is already under the legible size
+        // (62px on a 360 phone), so its fit runs down to the workspace's own
+        // fit floor. Below that a long sequence scrolls as it did before the
+        // fold, rather than fitting whole at smaller steps.
+        legibleCellSize: fitsGenerateFoldedBand
+          ? TIMELINE_FIT_MIN_UNIT
+          : legibleCellSize,
         widthPaddingRatio: sizingProfile === "preview" ? 1 : undefined,
         heightPaddingRatio: sizingProfile === "preview" ? 1 : undefined,
       }
     );
   }
+
+  // A LOOP lays one repetition to a row, which on a phone holds its steps at
+  // the width of four or more cells whatever the height. In the folded band
+  // a row may hold an even share of a repetition instead (two rows of two for
+  // a repetition of four), so every repetition still starts a row, when that
+  // shows the steps larger. Repetitions past eight already wrap this way.
+  // Generate side by side does the same.
+  const layoutColumnCount = $derived.by(() => {
+    const aligned = alignedColumnCount;
+    if (!fitsGenerateBand || aligned === null || aligned === undefined) {
+      return aligned;
+    }
+    let best = aligned;
+    let bestSize = calculateResponsiveGridLayout(
+      layoutSteps.length,
+      aligned
+    ).cellSize;
+    // Side by side, a narrower row only counts when its rows still fit the
+    // height: a long sequence in rows of two came out at the legible floor
+    // and scrolled where the full rows showed every step at once.
+    const availableHeight = Math.max(0, containerHeight - 2 * edgeReserve);
+    for (let columns = aligned - 1; columns >= 2; columns--) {
+      if (aligned % columns !== 0) continue;
+      const candidate = calculateResponsiveGridLayout(
+        layoutSteps.length,
+        columns
+      );
+      const size = candidate.cellSize;
+      const fitsHeight =
+        !fitsGenerateSideBySide ||
+        candidate.rows * size <= availableHeight + 0.5;
+      if (size > bestSize && fitsHeight) {
+        best = columns;
+        bestSize = size;
+      }
+    }
+    return best;
+  });
 
   // Computed grid layout - must use $derived.by for reactive recalculation
   const gridLayout = $derived.by(() =>
@@ -456,11 +536,13 @@
   // it keeps a 20-per-repeat LOOP readable instead of stamping out a row of
   // floor-sized slivers that used to run past the wrapper and get clipped.
   const TIMELINE_MIN_UNIT = 48;
+  // layoutColumnCount is the LOOP alignment, or an even share of it in
+  // Generate's folded band.
   const requestedBeatsPerRow = $derived.by(() => {
     const fallback = gridLayout.columns;
-    if (alignedColumnCount === null || alignedColumnCount === undefined)
-      return fallback;
-    if (containerWidth <= 0) return alignedColumnCount;
+    const aligned = layoutColumnCount;
+    if (aligned === null || aligned === undefined) return fallback;
+    if (containerWidth <= 0) return aligned;
 
     const sizingWidth = Math.max(0, containerWidth - 2 * edgeReserve);
     const usable = sizingWidth - calculateTimelinePadding(containerWidth);
@@ -468,7 +550,7 @@
     const maxUnits = Math.floor(usable / TIMELINE_MIN_UNIT);
     const maxBeats = maxUnits - (hasStart ? 1 : 0);
 
-    if (maxBeats >= alignedColumnCount) return alignedColumnCount;
+    if (maxBeats >= aligned) return aligned;
     return Math.max(1, Math.min(fallback, maxBeats));
   });
   // A made LOOP on Construct's phone band is the picture the moment is about:
@@ -493,6 +575,7 @@
       shrinkToFit,
       partLength: rowPartLength,
       minUnit: madeLoopOnPhoneBand ? TIMELINE_TOUCH_FLOOR : undefined,
+      fewerPerRow: repetitionLength === 1,
     });
   });
   const timelineBeatsPerRow = $derived(
@@ -669,6 +752,12 @@
         setTimeout(() => {
           triggerFullAnimation();
         }, 10);
+      } else if (isConstructWorkbench(activeMode)) {
+        // A draft that comes back with a reload is already here when the
+        // grid first draws. Show its end, where Construct's choices build
+        // on (see the same rule for a sequence arriving whole, below). The
+        // scroll area registers in a later effect, so ask after this pass.
+        setTimeout(() => scrollState.scrollToBottom("instant"), 0);
       }
 
       previousStepCount = currentStepCount;
@@ -751,9 +840,36 @@
       ) {
         // Cycle extension - scroll to bottom to reveal new beats
         scrollState.scrollToBottom();
+      } else if (isConstructWorkbench(activeMode)) {
+        // Construct's choices always continue from the last step, so a
+        // sequence that arrives whole (a draft coming back after a reload,
+        // or one opened to keep building) shows its end, where the next
+        // step goes. It opened at the start, with the choices for a step
+        // two rows out of view on a phone.
+        scrollState.scrollToBottom();
       } else {
         // Multiple steps added at once (generation) - scroll to top to see start placement
         scrollState.scrollToTop();
+      }
+    } else if (isConstructWorkbench(activeMode) && beatsArrayChanged) {
+      // Undo, Redo and Delete change the sequence from outside the window.
+      // The window follows the change: to the new last step when steps went,
+      // or to the step that changed back. It used to stay on the step last
+      // edited, so on a phone each Undo took a step away out of sight.
+      if (currentStepCount < previousStepCount && currentStepCount > 0) {
+        revealStep(currentStepCount - 1);
+      } else if (currentStepCount === previousStepCount) {
+        // An edited step keeps its id, so compare what it holds. A different
+        // sequence of the same length (every id new) keeps its scroll.
+        const swappedWhole = steps.every(
+          (step, index) => step.id !== previousStepsRef[index]?.id
+        );
+        const first = swappedWhole
+          ? -1
+          : steps.findIndex((step, index) =>
+              stepDiffers(step, previousStepsRef[index])
+            );
+        if (first >= 0) revealStep(first);
       }
     }
 
@@ -916,6 +1032,34 @@
     const beat = layoutSteps[stepIndex] ?? steps[stepIndex];
     const duration = beat?.duration ?? 1.0;
     return formatDurationCompact(duration);
+  }
+
+  function stepDiffers(step: StepData, previous: StepData | undefined): boolean {
+    if (!previous) return true;
+    if (step === previous) return false;
+    if (step.id !== previous.id) return true;
+    return JSON.stringify(step) !== JSON.stringify(previous);
+  }
+
+  // Brings one step into the window by the shortest scroll, keeping the same
+  // edge reserve the arrival scroll keeps. Waits for the grid to draw the
+  // changed sequence, as scrollToBottom does.
+  function revealStep(stepIndex: number) {
+    if (!scrollState.autoScrollEnabled) return;
+    setTimeout(() => {
+      const host = scrollContainerRef;
+      const cell = containerRef?.querySelector<HTMLElement>(
+        `[data-step-index="${stepIndex}"]`
+      );
+      if (!host || !cell) return;
+      const hostRect = host.getBoundingClientRect();
+      const cellRect = cell.getBoundingClientRect();
+      const hiddenBelow = cellRect.bottom + edgeReserve - hostRect.bottom;
+      const hiddenAbove = hostRect.top + edgeReserve - cellRect.top;
+      if (hiddenBelow > 0) host.scrollBy({ top: hiddenBelow, behavior: "smooth" });
+      else if (hiddenAbove > 0)
+        host.scrollBy({ top: -hiddenAbove, behavior: "smooth" });
+    }, 100);
   }
 
   function getArrivalDestinationRect(stepIndex: number): ArrivalRect | null {

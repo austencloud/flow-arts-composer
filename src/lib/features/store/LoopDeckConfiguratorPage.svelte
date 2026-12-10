@@ -16,6 +16,7 @@
   Spec: docs/superpowers/specs/2026-07-10-loop-configurator-bento-redesign-design.md
 -->
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import "./styles/config-page.css";
   import * as singleBuyCheckoutCreator from "#lib/features/store/services/single-buy-checkout-creator.js";
   import { getProductLoader } from "#lib/features/store/get-product-loader.js";
@@ -761,7 +762,10 @@
           <span class="preset-name">Custom</span>
           <span class="preset-sub">open the Deck Architect</span>
         </span>
-        <i class="fas fa-arrow-right preset-check" aria-hidden="true"></i>
+        <i
+          class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS} preset-check"
+          aria-hidden="true"
+        ></i>
       </a>
     </div>
     <!-- Composition line: names the selected option and its recipe.

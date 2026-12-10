@@ -768,6 +768,9 @@ Supports letter highlighting during animation playback.
 
   .word-text {
     display: flex;
+    /* A TKA word reads left to right in every language. Without this an
+       Arabic page lays the letters out right to left, so CΨΩX showed as XΩΨC. */
+    direction: ltr;
     align-items: center;
     /* `safe` so that if a word ever does outgrow its box it clips at the end
        rather than losing its first letter on the left. */

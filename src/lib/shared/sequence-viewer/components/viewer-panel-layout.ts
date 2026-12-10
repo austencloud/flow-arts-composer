@@ -116,9 +116,25 @@ export function resolveViewerPaneRevealReady(
     available !== undefined && available > 0
       ? Math.min(floor, available * 0.9)
       : floor;
+  // Side by side, each pane has about half of the axis the split runs along.
+  // A phone with the Share sheet open below the stage leaves each half under
+  // the general floor even once the layout has settled, and both panes stayed
+  // hidden: the sequence vanished behind the sheet. So on that axis the floor
+  // follows the pane's half, the same way it already follows a short stage.
+  const paneShare = (
+    axis: ViewerPaneRevealInput["direction"],
+    available: number | undefined
+  ) =>
+    input.focusedPane === null &&
+    input.direction === axis &&
+    available !== undefined
+      ? available / 2
+      : available;
   return (
-    input.width >= threshold(input.stageWidth, input.minWidth) &&
-    input.height >= threshold(input.stageHeight, input.minHeight)
+    input.width >=
+      threshold(paneShare("horizontal", input.stageWidth), input.minWidth) &&
+    input.height >=
+      threshold(paneShare("vertical", input.stageHeight), input.minHeight)
   );
 }
 

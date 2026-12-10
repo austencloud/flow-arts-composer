@@ -1,11 +1,29 @@
 {
-  "about": "Routes for npm run layout:sweep. Guest-reachable only. `hero` is an optional CSS selector for the thing the person came for; the sweep reports the share of the window it covers.",
+  "about": "Routes for npm run layout:sweep. Guest-reachable only. `hero` is an optional CSS selector for the thing the person came for; the sweep reports the share of the window it covers. `states` are screens one tap or more in: each has a `name` and `taps`, CSS selectors pressed in turn after the first screen settles.",
   "routes": [
     { "name": "home", "path": "/" },
     { "name": "create", "path": "/create" },
-    { "name": "construct", "path": "/create/construct" },
+    {
+      "name": "construct",
+      "path": "/create/construct",
+      "states": [
+        { "name": "start picked", "taps": ["[data-start-morph-tile]"] }
+      ]
+    },
     { "name": "generate", "path": "/create/generate" },
-    { "name": "loop", "path": "/create/loop" },
+    {
+      "name": "loop",
+      "path": "/create/loop",
+      "states": [
+        {
+          "name": "start picked",
+          "taps": [
+            { "tap": ".loop-explainer button.go", "optional": true },
+            "[data-start-morph-tile]"
+          ]
+        }
+      ]
+    },
     { "name": "fuse", "path": "/create/fuse" },
     { "name": "shape-engine", "path": "/create/shape-engine" },
     { "name": "assemble", "path": "/create/assemble" },
@@ -15,7 +33,66 @@
     { "name": "guide-zans-diamond", "path": "/guide/zans-diamond" },
     { "name": "guide-eight-step", "path": "/guide/eight-step" },
     { "name": "learn", "path": "/learn" },
-    { "name": "settings", "path": "/settings" },
+    {
+      "name": "settings",
+      "path": "/settings",
+      "states": [
+        { "name": "main menu", "taps": [".menu-button"] },
+        { "name": "section picker", "taps": [".tab-picker-trigger"] }
+      ]
+    },
+    {
+      "name": "settings-display",
+      "path": "/settings/display",
+      "states": [
+        {
+          "name": "theme",
+          "taps": ["[data-display-boxes] .drill-box:nth-child(1) .drill-hit"]
+        },
+        {
+          "name": "pictograph",
+          "taps": ["[data-display-boxes] .drill-box:nth-child(2) .drill-hit"]
+        },
+        {
+          "name": "animation",
+          "taps": ["[data-display-boxes] .drill-box:nth-child(3) .drill-hit"]
+        },
+        {
+          "name": "card",
+          "taps": ["[data-display-boxes] .drill-box:nth-child(4) .drill-hit"]
+        }
+      ]
+    },
+    {
+      "name": "settings-props",
+      "path": "/settings/props",
+      "states": [
+        { "name": "colors", "taps": [".drill-row:nth-child(1) .drill-hit"] },
+        { "name": "presets", "taps": [".drill-row:nth-child(2) .drill-hit"] }
+      ]
+    },
+    {
+      "name": "settings-preferences",
+      "path": "/settings/preferences",
+      "states": [
+        {
+          "name": "confirmations",
+          "taps": [".drill-boxes .drill-row:nth-child(1) .drill-hit"]
+        },
+        {
+          "name": "guides",
+          "taps": [".drill-boxes .drill-row:nth-child(2) .drill-hit"]
+        },
+        {
+          "name": "about",
+          "taps": [".drill-boxes .drill-row:nth-child(3) .drill-hit"]
+        },
+        {
+          "name": "advanced",
+          "taps": [".drill-boxes .drill-row:nth-child(4) .drill-hit"]
+        }
+      ]
+    },
     { "name": "compose", "path": "/compose" },
     { "name": "codex", "path": "/codex" },
     { "name": "atlas", "path": "/atlas" }

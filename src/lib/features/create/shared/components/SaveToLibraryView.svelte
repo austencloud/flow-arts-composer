@@ -44,6 +44,7 @@
   import { detectPlatform } from "#lib/shared/mobile/services/platform-detector.js";
   import { getDeviceDetector } from "#lib/shared/device/get-device-detector.js";
   import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
+  import type { SaveToLibraryOptions } from "#lib/shared/library/domain/library-contract-types.js";
   import { onMount, untrack } from "svelte";
   import { getEscapeLayerManager } from "#lib/shared/keyboard/get-escape-layer-manager.js";
   import { cardPresentationFromFooterSettings } from "#lib/shared/share/domain/models/card-presentation.js";
@@ -68,6 +69,13 @@
     screen?: boolean;
     onClose?: () => void;
     onSaveComplete?: (sequenceId: string) => void;
+    /** Where the save started, for the save funnel (Fuse passes "fuse"). */
+    analyticsSource?: SaveToLibraryOptions["analyticsSource"];
+    /**
+     * False while a host keeps the view on screen as it leaves (Fuse's column
+     * closing over it): Enter and Escape are no longer the view's.
+     */
+    open?: boolean;
   }
 
   let {
@@ -77,6 +85,8 @@
     screen = false,
     onClose,
     onSaveComplete,
+    analyticsSource,
+    open = true,
   }: Props = $props();
 
   // Context
@@ -129,12 +139,13 @@
       ),
     // Decided once: a host either has its own sequence or saves the workspace's.
     getSequence: untrack(() => sequence) ? () => sequence ?? null : undefined,
+    analyticsSource: untrack(() => analyticsSource),
   });
 
   // The view is mounted only while the save mode is open, so the state sees
-  // it as open for as long as it exists.
+  // it as open for as long as it exists, unless its host says it is leaving.
   s.setPropsGetter(() => ({
-    show: true,
+    show: open,
     word,
     showShareContext,
     onClose,
@@ -720,6 +731,7 @@
         <PropPairField
           bind:value={s.saveProps}
           disabled={s.isSaving}
+          label={t("create_save_row_props")}
           hint={t("prop_pair_saved_default_hint")}
           fill
           picker="modal"
@@ -729,18 +741,19 @@
 
     {@render notices()}
 
-    <!-- Community visibility: one row, the whole row is the control. -->
+    <!-- Community visibility: one row, the whole row is the control. Same
+         words as the phone screen's Public row. -->
     {#if !s.isFlagged && !s.isSolo && !s.isMixed}
       <SettingToggleButton
-        label={t("create_ui_make_this_sequence_public")}
+        label={t("create_save_row_public")}
         description={s.canPublishToCommunity
-          ? t("create_ui_anyone_can_find_and_view_it_in_the_community_library")
+          ? t("create_save_row_public_hint")
           : t("create_save_min_note", { count: s.communityMinSteps })}
         checked={s.publishToCommunity}
         disabled={s.isSaving || !s.canPublishToCommunity}
         onToggle={() => (s.publishToCommunity = !s.publishToCommunity)}
-        onLabel={t("create_save_state_public")}
-        offLabel={t("create_save_state_private")}
+        onLabel={t("settings_on")}
+        offLabel={t("settings_off")}
         ariaLabel={!s.canPublishToCommunity
           ? t("create_save_min_public", { count: s.communityMinSteps })
           : s.publishToCommunity

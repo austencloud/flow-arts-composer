@@ -114,6 +114,11 @@
     min-width: 0;
   }
 
+  /* Back sits on the right in Arabic, so its chevron points right. */
+  .back:dir(rtl) :global(i) {
+    transform: scaleX(-1);
+  }
+
   .actions {
     display: flex;
     justify-content: flex-end;

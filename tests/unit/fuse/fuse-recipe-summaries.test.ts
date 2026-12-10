@@ -108,4 +108,18 @@ describe("Fuse pairing summary", () => {
       })
     ).toBe("Separate");
   });
+
+  it("points its arrows the reading way in a right-to-left language", () => {
+    const linked = {
+      mode: "symmetry" as const,
+      driverSide: "left" as const,
+      rule: createFuseRule({ reflect: "mirror" }),
+    };
+    expect(buildFusePairingSummary(linked, "rtl")).toBe(
+      "Left ← Together, opposite ← Right"
+    );
+    expect(buildFusePairingSummary(linked, "ltr")).toBe(
+      "Left → Together, opposite → Right"
+    );
+  });
 });

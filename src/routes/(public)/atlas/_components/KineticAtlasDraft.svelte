@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass, MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import { insertCodexGroup } from "./codex-navigation";
   import LinkChip from "#lib/shared/ui/components/LinkChip.svelte";
   import "#lib/shared/landing/styles/public-editorial.css";
@@ -612,7 +613,7 @@
           : activeAtlasRegion?.sectionSlug}
       >
         <button type="button" class="back-btn" onclick={returnToAtlas}>
-          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+          <i class={actionIconClass("back")} aria-hidden="true"></i>
           Atlas
         </button>
         <h2 class="view-title">{viewTitle}</h2>
@@ -633,7 +634,7 @@
               <span class="codex-result-kicker">Codex</span>
               <strong>{codexSearchLetter}</strong>
               <span>Open its pictographs and variations</span>
-              <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+              <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}" aria-hidden="true"></i>
             </a>
           {/if}
 
@@ -731,7 +732,7 @@
         animate.
       </p>
       <a class="cta-button" href="/create"
-        >Open the Composer <i class="fa-solid fa-arrow-right"></i></a
+        >Open the Composer <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"></i></a
       >
     </div>
 

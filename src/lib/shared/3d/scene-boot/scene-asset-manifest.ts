@@ -27,7 +27,10 @@ export const SCENE_ASSET_MANIFEST: Readonly<
   Record<BackgroundType, readonly string[]>
 > = {
   [BackgroundType.AUTUMN]: ["/models/autumn/autumn-clearing.glb"],
-  [BackgroundType.BLOSSOM]: ["/models/blossom/blossom_environment.glb"],
+  [BackgroundType.BLOSSOM]: [
+    "/models/blossom/blossom_trees_r2.glb",
+    "/models/blossom/blossom_garden_r2.glb",
+  ],
   // The same constant the scene loads, `?v=` tag included, so the warmed
   // cache entry is the one the scene asks for.
   [BackgroundType.CELESTIAL]: [CELESTIAL_SHELL_URL],

@@ -34,7 +34,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The chunk vite.config.ts (classifyChunk) puts every Firebase package in. */
+/** The chunk vite.config.ts (classifyChunk) puts Firebase in; lazy products are `vendor-firebase-<name>`. */
 export const FIREBASE_CHUNK_NAME = "vendor-firebase";
 
 /**
@@ -156,7 +156,9 @@ export function inspectRoutes({
 }) {
   const firebaseKeys = new Set(
     Object.keys(clientManifest).filter(
-      (key) => clientManifest[key].name === FIREBASE_CHUNK_NAME
+      (key) =>
+        clientManifest[key].name === FIREBASE_CHUNK_NAME ||
+        clientManifest[key].name?.startsWith(`${FIREBASE_CHUNK_NAME}-`)
     )
   );
   if (firebaseKeys.size === 0) {

@@ -19,6 +19,7 @@
   LazyMount only when the section nears the viewport.
 -->
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import { onDestroy } from "svelte";
   import {
     createArcadeSession,
@@ -93,7 +94,10 @@
           </button>
           <a href="/learn" class="arcade-link" data-sveltekit-reload>
             <span>Open the arcade</span>
-            <i class="fas fa-arrow-right" aria-hidden="true"></i>
+            <i
+              class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
+              aria-hidden="true"
+            ></i>
           </a>
         </div>
       </div>

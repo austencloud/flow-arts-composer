@@ -5,7 +5,8 @@
   Supports help mode where clicking buttons shows educational content instead of applying transforms.
 -->
 <script lang="ts">
-  import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { tick } from "svelte";
+  import { getLocale, t } from "#lib/shared/i18n/i18n.svelte.js";
   import type { SequenceActionId } from "#lib/shared/create/domain/sequence-action-types.js";
   import SwapIcon from "#lib/shared/icons/SwapIcon.svelte";
   import SegmentedControl from "#lib/shared/ui/components/SegmentedControl.svelte";
@@ -380,6 +381,87 @@
       ? `--tile-height: ${fit.tileHeight}px; --fit-columns: ${fit.columns}; --fit-rows: ${fit.rows}; --fit-box: ${fitBox?.height ?? 0}px;`
       : undefined
   );
+
+  // Row tiles give a word only the room beside its glyph. A word wider than
+  // that room (Russian "Инвертировать" beside a 94 px sideways tile) would run
+  // over the next tile, so the whole panel stacks glyph over word instead.
+  // A word may run into its tile's side padding but must keep the 4px the
+  // stacked tile keeps: English "Rotate" sits 9px inside its tile and stays
+  // beside its glyph, French "Échanger" touches the edge and stacks.
+  const ROW_WORD_CLEARANCE = 4;
+  let containerEl = $state<HTMLElement | null>(null);
+  let rowWordsStack = $state(false);
+
+  // Read in the row layout with the stacked rule lifted, so the panel can read
+  // again once stacked: a read taken mid cross-fade would otherwise keep
+  // English stacked for good.
+  function rowWordsTooWide(container: HTMLElement): boolean {
+    const had = container.classList.contains("row-stacked");
+    container.classList.remove("row-stacked");
+    const labels = container.querySelectorAll<HTMLElement>(
+      ".grid-btn .btn-label"
+    );
+    const tooWide = [...labels].some((label) => {
+      const tile = label.closest(".grid-btn");
+      if (!tile) return false;
+      const words = document.createRange();
+      words.selectNodeContents(label);
+      const text = words.getBoundingClientRect();
+      const box = tile.getBoundingClientRect();
+      // A tile not shown (another tab's, or the help row) has no room to read.
+      if (box.width === 0 || text.width === 0) return false;
+      return (
+        text.left < box.left + ROW_WORD_CLEARANCE - 0.5 ||
+        text.right > box.right - ROW_WORD_CLEARANCE + 0.5
+      );
+    });
+    if (had) container.classList.add("row-stacked");
+    return tooWide;
+  }
+
+  $effect(() => {
+    const container = containerEl;
+    const row = fit?.shape === "row";
+    // Read again for a new language, column count or tile height, and when a
+    // drill tab shows tiles not read yet.
+    void getLocale();
+    void fit?.columns;
+    void fit?.tileHeight;
+    void activeCategory;
+    if (!container || !row || typeof ResizeObserver === "undefined") {
+      rowWordsStack = false;
+      return;
+    }
+    let live = true;
+    let frame = 0;
+    const soon = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    const measure = () => {
+      if (!live) return;
+      rowWordsStack = rowWordsTooWide(container);
+      // The tiles cross-fade in: read while both copies are on screen and
+      // English reads as too wide. Read again once the panel stops moving.
+      const moving = container.getAnimations?.({ subtree: true }) ?? [];
+      if (moving.length > 0) {
+        void Promise.allSettled(moving.map((a) => a.finished)).then(soon);
+      }
+    };
+    const resize = new ResizeObserver(soon);
+    resize.observe(container);
+    // The outgoing copy leaving changes no size, so watch the tiles come and go.
+    const swaps = new MutationObserver(soon);
+    swaps.observe(container, { childList: true, subtree: true });
+    void tick().then(soon);
+    void document.fonts?.ready.then(soon);
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      swaps.disconnect();
+    };
+  });
 </script>
 
 {#snippet lockBadge()}
@@ -569,6 +651,8 @@
   class:fit-three={fit?.columns === 3}
   class:drill={fit?.mode === "one"}
   class:fit-row={fit?.shape === "row"}
+  class:row-stacked={fit?.shape === "row" && rowWordsStack}
+  bind:this={containerEl}
   style={fitStyle}
   class:three-column={isDesktopPanel && desktopColumns === 3}
   class:mobile={!isDesktopPanel && !toolbar}
@@ -1596,6 +1680,34 @@
     width: 18px;
     height: 18px;
     font-size: 9px;
+  }
+  /* A word too wide for the room beside its glyph (see `rowWordsStack`):
+     glyph over word, so the word gets the tile's whole width. Words still
+     break only between words. */
+  .actions-container.desktop.fitted.fit-row.row-stacked .grid-btn {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    gap: 3px;
+    padding: 4px;
+  }
+  .actions-container.desktop.fitted.fit-row.row-stacked .grid-btn .btn-icon i,
+  .actions-container.desktop.fitted.fit-row.row-stacked .swap-icon-host {
+    font-size: var(--font-size-lg);
+  }
+  .actions-container.desktop.fitted.fit-row.row-stacked .btn-text {
+    align-items: center;
+    text-align: center;
+    max-width: 100%;
+  }
+  .actions-container.desktop.fitted.fit-row.row-stacked .btn-label {
+    font-size: var(--font-size-compact);
+    line-height: 1.15;
+  }
+  .actions-container.desktop.fitted.fit-row.row-stacked .lock-badge {
+    top: 4px;
+    right: 4px;
+    transform: none;
   }
 
   .grid-btn.mirror {

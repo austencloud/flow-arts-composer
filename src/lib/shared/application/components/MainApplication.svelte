@@ -923,13 +923,7 @@
   .tka-app {
     display: flex;
     flex-direction: column;
-    /* The in-app-browser banner is fixed to the viewport bottom at --z-sticky,
-       the same tier as BottomNavigation, and it mounts later in the DOM — so
-       without this it paints straight over the tab bar, and `overflow: hidden`
-       below means there is no scrolling out from under it. +layout.svelte
-       publishes the measured height on :root (0px whenever no banner shows,
-       which is every session but a detected webview). */
-    height: calc(100dvh - var(--iab-banner-height, 0px));
+    height: 100dvh;
     width: 100%;
     position: relative;
     z-index: 2;

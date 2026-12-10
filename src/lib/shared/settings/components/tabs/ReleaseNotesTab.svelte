@@ -1,5 +1,6 @@
 <!-- ReleaseNotesTab - Master-detail version history with container query responsive layout -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { createVersionState } from "#lib/shared/feedback/state/version-state.svelte.js";
   import type { AppVersion } from "#lib/shared/versioning/domain/models/version-models.js";
@@ -329,7 +330,7 @@
           </div>
         {:else}
           <div class="no-selection">
-            <i class="fas fa-arrow-left" aria-hidden="true"></i>
+            <i class={actionIconClass("back")} aria-hidden="true"></i>
             <p>{t("settings_select_version_details")}</p>
           </div>
         {/if}

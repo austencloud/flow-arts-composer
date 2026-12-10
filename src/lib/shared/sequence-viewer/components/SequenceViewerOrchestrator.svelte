@@ -114,7 +114,6 @@
   } from "#lib/shared/application/state/app-state.svelte.js";
   import { handleModuleChange } from "#lib/shared/navigation-coordinator/navigation-coordinator.svelte.js";
   import { calculateThumbnailAspectRatio } from "#lib/shared/render/services/layout-calculator.js";
-  import { loadViewMode } from "#lib/shared/sequence-viewer/services/sequence-modal-persistence.js";
   import { legacyViewModeFor } from "#lib/shared/sequence-viewer/services/viewer-modes.js";
   import { cellPreWarmer } from "#lib/shared/sequence-viewer/services/cell-pre-warmer.js";
   import { getScanCardCloudProbe } from "#lib/shared/sequence-viewer/scan-card-cloud-context.js";
@@ -616,7 +615,10 @@
   // The surface someone last chose is restored by createViewerState above.
 
   let viewMode = $state<ViewMode>(
-    playOnOpen ? legacyViewModeFor(viewerState.viewerMode) : loadViewMode()
+    // Only "image" changes anything (autoplay stays still), and only a
+    // playOnOpen onto the card surface asks for it. The old remembered view
+    // this read was last written in May, and it never returned "image".
+    playOnOpen ? legacyViewModeFor(viewerState.viewerMode) : "split"
   );
   $effect.pre(() => {
     if (initialViewMode) {

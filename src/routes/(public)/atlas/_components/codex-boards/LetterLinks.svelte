@@ -6,6 +6,7 @@
   never drift.
 -->
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import FilterChipBase from "#lib/shared/browse/components/filter-chips/FilterChipBase.svelte";
   import LinkChip from "#lib/shared/ui/components/LinkChip.svelte";
   import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
@@ -83,7 +84,8 @@
   {#if composerHref}
     <a class="action primary" href={composerHref}>
       Continue in Composer
-      <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+      <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}" aria-hidden="true"
+      ></i>
     </a>
   {/if}
 {/snippet}

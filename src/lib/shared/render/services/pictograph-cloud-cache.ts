@@ -22,6 +22,8 @@
  * CORS-blocked on localhost.)
  */
 
+import { writesToLiveSharedStores } from "#lib/shared/environment/live-store-writes.js";
+
 const FIREBASE_STORAGE_BUCKET = "the-kinetic-alphabet.firebasestorage.app";
 const KNOWN_EXISTS_KEY = "tka-cloud-pictograph-cells";
 const KNOWN_MISSING_KEY = "tka-cloud-pictograph-cells-missing";
@@ -187,9 +189,10 @@ export async function download(
 /**
  * Upload a freshly-rendered WebP for this hash so later scanners download it.
  * First-write-wins, deduped per session. Never throws — returns the URL on
- * success, null on failure.
+ * success, null on failure. A dev-server copy never writes to this live store.
  */
 export async function upload(hash: string, blob: Blob): Promise<string | null> {
+  if (!writesToLiveSharedStores()) return null;
   const pending = pendingUploads.get(hash);
   if (pending) return pending;
 

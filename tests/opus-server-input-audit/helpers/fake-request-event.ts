@@ -15,6 +15,8 @@ export interface FakeEventOptions {
   body?: BodyInit | null;
   params?: Record<string, string>;
   clientAddress?: string;
+  /** The matched route id SvelteKit would set, e.g. `/api/qr-video/[hash]`. */
+  routeId?: string | null;
   /** The Worker bindings `workerEnv()` returns for this request. */
   workerEnv?: Partial<Cloudflare.Env>;
 }
@@ -33,18 +35,9 @@ export function fakeEvent(options: FakeEventOptions): RequestEvent {
     url,
     request,
     params: options.params ?? {},
+    route: { id: options.routeId ?? null },
     getClientAddress: () => options.clientAddress ?? "203.0.113.7",
   } as unknown as RequestEvent;
-}
-
-/** A 12-byte `ftyp`/`isom` prelude — the shape `isMP4()` in qr-video accepts. */
-export function minimalMp4Bytes(): Uint8Array {
-  const bytes = new Uint8Array(16);
-  const view = new DataView(bytes.buffer);
-  view.setUint32(0, 16); // box size
-  view.setUint32(4, 0x66747970); // "ftyp"
-  view.setUint32(8, 0x69736f6d); // "isom"
-  return bytes;
 }
 
 /** 64 lowercase hex characters, deterministic per index. */

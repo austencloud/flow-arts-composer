@@ -333,6 +333,24 @@ export async function setPageLocale(locale: Locale): Promise<void> {
   await applyLocale(locale, false);
 }
 
+/**
+ * Show the language the page being moved to is written in: a public page its
+ * URL's language (English until its copy is translated), any other page the
+ * reader's own choice. Without the second half, a German reader who tapped
+ * through to About and pressed Back found the home page in English until a
+ * fresh load. Run on client navigations only: a link preloaded on hover must
+ * not switch the page still being read.
+ */
+export async function followPageLanguage(
+  routeId: string | null,
+  pathname: string
+): Promise<void> {
+  const pageLocale =
+    localizedPageLocale(pathname) ??
+    (routeId?.startsWith("/(public)/") ? baseLocale : undefined);
+  await applyLocale(pageLocale ?? getInitialLocale(), false);
+}
+
 async function applyLocale(locale: Locale, persist: boolean): Promise<void> {
   const request = ++localeRequest;
   const canonicalLocale = toLocale(locale);

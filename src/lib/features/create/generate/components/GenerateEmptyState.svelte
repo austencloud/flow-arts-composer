@@ -161,10 +161,16 @@
     margin: 0;
     text-align: center;
     font-family: "Playfair Display", Georgia, serif;
-    font-size: clamp(1rem, 4.6cqi, 2rem);
+    /* The height term only bites on a short panel (under ~530px, a phone on
+       its side), where a 2rem line wrapped to two in German and pushed the
+       cards into each other; there the hint shrinks to stay on one line. */
+    font-size: clamp(1rem, min(4.6cqi, 6cqh), 2rem);
     font-weight: 500;
     line-height: 1.2;
-    white-space: nowrap;
+    /* One line wherever it fits; a longer language (German, Russian) wraps
+       to a balanced second line instead of running off the panel. */
+    white-space: normal;
+    text-wrap: balance;
     color: var(--theme-text, #fff);
     text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
   }

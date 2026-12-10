@@ -25,7 +25,9 @@
      result (FuseCustomizeDock) so it stays in view. -->
 <GenerationSettingsDrawer
   {isOpen}
-  ariaLabel={t("fuse_settings_new_paths_aria")}
+  ariaLabel={destination === "pairing"
+    ? t("fuse_rule_name")
+    : t("fuse_settings_new_paths_aria")}
   surface="panel"
   fullHeightOnPhone={destination === "pairing"}
   fillShortScreen={destination === "pairing"}

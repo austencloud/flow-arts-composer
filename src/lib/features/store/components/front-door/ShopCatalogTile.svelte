@@ -7,6 +7,7 @@
   resolver, so a tile can never promise a checkout the shop can't take.
 -->
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import type { CatalogEntry } from "../../domain/catalog-listings";
   import { formatUsd } from "../../domain/preorder-pricing";
   import {
@@ -117,7 +118,8 @@
     <span class="status" class:live={purchase !== "notify"}>{statusLabel}</span>
     <span class="cta">
       {ctaLabel}
-      <i class="fas fa-arrow-right" aria-hidden="true"></i>
+      <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}" aria-hidden="true"
+      ></i>
     </span>
   </div>
 </a>

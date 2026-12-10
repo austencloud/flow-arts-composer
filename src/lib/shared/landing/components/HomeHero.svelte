@@ -34,9 +34,34 @@
 
   const heroAct = getResidentHeroAct();
 
+  // Each sentence of the line under the title stays whole, so a translation
+  // that needs two rows breaks between its sentences, never inside a word.
+  const subSentences = $derived(
+    [
+      ...siteCopy("Write down flow arts moves. Watch them play back.").matchAll(
+        /([^.。!?؟]+[.。!?؟]*)(\s*)/gu
+      ),
+    ].map((m) => ({ text: m[1], gap: m[2] }))
+  );
+
+  // Upright phones open on real people spinning, with the notation under it.
+  // The clip loads only where it shows, and stays on its still picture for
+  // reduced motion or a slow connection.
+  const PHONE_UPRIGHT =
+    "(width < 35rem), (width < 42rem) and (height >= 500px)";
+  let performers = $state<HTMLVideoElement | null>(null);
+
   onMount(() => {
     heroAct.takeStage({ cycleProps: true });
     if (isConstrainedConnection()) return;
+    if (
+      performers &&
+      matchMedia(PHONE_UPRIGHT).matches &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      performers.preload = "auto";
+      void performers.play().catch(() => {});
+    }
     return runAfterNamedRouteMorphIdle(heroAct.start);
   });
 
@@ -54,8 +79,24 @@
        still carries both the brand and the "notation ... flow arts" phrase. -->
   <h1 class="home-hero-title">
     <span class="title-main">The Kinetic Alphabet</span>
-    <span class="title-sub">{siteCopy("Notation for flow arts")}</span>
+    <span class="title-sub"
+      >{#each subSentences as sentence}<span class="sub-sentence"
+          >{sentence.text}</span
+        >{sentence.gap}{/each}</span
+    >
   </h1>
+
+  <video
+    bind:this={performers}
+    class="hero-performers"
+    src="/assets/landing/hero-video-DAME3bEvN3N.mp4"
+    poster="/images/landing/hero-poster-DAME3bEvN3N.webp"
+    aria-label={siteCopy("Two people spinning staffs together")}
+    muted
+    loop
+    playsinline
+    preload="none"
+  ></video>
 
   <SequenceHeroDemo
     resident
@@ -124,6 +165,29 @@
   .home-hero-title {
     margin: 0;
   }
+
+  /* Shown on upright phones only (below); every other size keeps its
+     composition exactly as it was. */
+  .hero-performers {
+    display: none;
+    width: 100%;
+    max-width: var(--hero-demo-max-width);
+    height: auto;
+    /* The clip is a 360 by 640 reel with its title above the performers and
+       credits below them. A 360 by 296 window at 170 px down shows only the
+       two people spinning. */
+    aspect-ratio: 360 / 296;
+    margin: 0.85rem auto 0;
+    /* The notation card's own corner and edge (.demo-stage in
+       SequenceHeroDemo), so the clip and the card read as one stack. The
+       footage itself stays as filmed: no tint or darkening. */
+    box-sizing: border-box;
+    border-radius: 18px;
+    border: 1px solid oklch(0.4 0.04 270 / 0.14);
+    object-fit: cover;
+    object-position: 50% 49.4%;
+    background: oklch(0.2 0.03 270);
+  }
   .title-main {
     display: block;
     max-width: 14ch;
@@ -148,6 +212,9 @@
     font-weight: 400;
     letter-spacing: 0.04em;
     color: oklch(0.72 0.02 270);
+  }
+  .sub-sentence {
+    display: inline-block;
   }
 
   .hero-actions {
@@ -322,6 +389,9 @@
       justify-content: center;
       --hero-demo-max-width: min(100%, 21rem);
     }
+    .hero-performers {
+      display: block;
+    }
     .home-hero :global(.hero-demo.with-notation-strip) {
       margin-top: 0.75rem;
     }
@@ -333,6 +403,9 @@
     .title-sub {
       margin-top: 0.25em;
       font-size: var(--font-size-min, 0.875rem);
+      /* Two short sentences: on a narrow phone they break between them,
+         never with one word left alone on the second line. */
+      text-wrap: balance;
     }
     .hero-actions {
       display: flex;

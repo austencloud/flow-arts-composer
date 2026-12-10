@@ -73,8 +73,9 @@ describe("body moves", () => {
       b.go(0.2);
       const outs = [b.step({ jump: true }), ...b.go(1.4)];
       expect(outs.findIndex((o) => o.launch !== null) / fps).toBeLessThan(0.16);
-      expect(Math.max(...b.heights)).toBeGreaterThan(0.4);
-      expect(Math.max(...b.heights)).toBeLessThan(0.5);
+      // The flight alone; the clip's rise off the toes takes the hips to 40 to 50 cm (site-walk-jumps.test.ts).
+      expect(Math.max(...b.heights)).toBeGreaterThan(0.28);
+      expect(Math.max(...b.heights)).toBeLessThan(0.36);
       expect(b.heights.at(-1)).toBe(0);
       expect(names(outs)).toEqual(["jump"]);
     }

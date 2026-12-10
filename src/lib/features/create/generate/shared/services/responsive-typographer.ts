@@ -27,11 +27,3 @@ export function calculateResponsiveFontSize(
 export function getViewportWidth(): number {
   return window.innerWidth;
 }
-
-/**
- * Drop-in replacement for the old singleton.
- */
-export const responsiveTypographer = {
-  calculateResponsiveFontSize,
-  getViewportWidth,
-};

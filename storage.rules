@@ -74,18 +74,19 @@ service firebase.storage {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // User thumbnails - users can write their own, anyone can read (for public library)
+    // User thumbnails and animations - legacy public prefixes. No browser code
+    // writes these Firebase Storage paths (the same key shapes in the R2
+    // uploader and /api/thumbnail are Cloudflare R2 keys), and an open owner
+    // write with no type or size cap made them free public file hosting.
+    // Writes closed 2026-12-05; reads stay until old objects are checked.
     match /users/{userId}/thumbnails/{allPaths=**} {
-      // Owner can write their own thumbnails
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
       // Anyone can read thumbnails (for public sequence display)
       allow read: if true;
     }
 
-    // User animations - users can write their own, anyone can read (for public library)
     match /users/{userId}/animations/{allPaths=**} {
-      // Owner can write their own animations
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
       // Anyone can read animations (for public sequence display)
       allow read: if true;
     }
@@ -157,14 +158,22 @@ service firebase.storage {
     match /thumbnails/{variant}/{propType}/{fileName} {
       // Anyone can read thumbnails (for fast loading)
       allow read: if true;
-      // Authenticated users can upload thumbnails (crowd-sourced rendering)
-      allow create, update: if request.auth != null
+      // Authenticated users can upload a thumbnail nobody has rendered yet
+      // (crowd-sourced rendering). First writer wins, as prepared-qrs does:
+      // a renderer change bumps the _r suffix, so no client needs to replace
+      // an existing name. In Storage rules `create` covers every write of file
+      // contents, overwrites included, so `resource == null` is the guard and
+      // only admins may replace existing bytes.
+      allow create: if request.auth != null
+        && (resource == null
+          || request.auth.token.admin == true
+          || request.auth.token.role == 'admin')
         // Only allow WebP images
         && request.resource.contentType == 'image/webp'
         // Limit file size to 500KB (thumbnails should be small)
         && request.resource.size < 500 * 1024;
-      // Only admins can delete thumbnails (cache clearing)
-      allow delete: if request.auth != null
+      // Only admins can change metadata or delete thumbnails (cache clearing)
+      allow update, delete: if request.auth != null
         && (request.auth.token.admin == true || request.auth.token.role == 'admin');
     }
 
@@ -181,14 +190,17 @@ service firebase.storage {
     match /thumbnails/{propType}/{fileName} {
       // Anyone can read thumbnails (for fast loading)
       allow read: if true;
-      // Authenticated users can upload thumbnails (crowd-sourced rendering)
-      allow create, update: if request.auth != null
+      // First writer wins, as in the variant layout above.
+      allow create: if request.auth != null
+        && (resource == null
+          || request.auth.token.admin == true
+          || request.auth.token.role == 'admin')
         // Only allow WebP images
         && request.resource.contentType == 'image/webp'
         // Limit file size to 500KB (thumbnails should be small)
         && request.resource.size < 500 * 1024;
-      // Only admins can delete thumbnails (cache clearing)
-      allow delete: if request.auth != null
+      // Only admins can change metadata or delete thumbnails (cache clearing)
+      allow update, delete: if request.auth != null
         && (request.auth.token.admin == true || request.auth.token.role == 'admin');
     }
 

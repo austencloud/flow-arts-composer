@@ -198,36 +198,38 @@ describe("finding A: the public pictograph cell cache is overwritable", () => {
 // ===========================================================================
 // FINDING B — the same gap on the crowd-sourced thumbnail caches, which are
 // world-readable and rendered directly in Browse and on scan cards.
+// CLOSED 2026-12-05 (codex/tonight-sana-rules): create requires
+// `resource == null`; update and delete are admin-only. Pictograph cells
+// (finding A) stay open: a QR warm path uploads blind over existing names.
 // ===========================================================================
-describe("finding B: crowd-sourced thumbnail caches are overwritable", () => {
+describe("finding B: crowd-sourced thumbnail caches are first-writer-wins", () => {
   const VARIANT = "thumbnails/gallery/staff/ABCD_diamond.webp";
   const LEGACY = "thumbnails/staff/ABCD_diamond.webp";
 
-  it("MEASURED: any signed-in session replaces a published thumbnail (both layouts)", async () => {
+  it("FIXED: no signed-in session replaces a published thumbnail (both layouts)", async () => {
     for (const path of [VARIANT, LEGACY]) {
       await env.clearStorage();
       await seedObject(path, VICTIM_BYTES);
-      expect(await byteLength(path)).toBe(VICTIM_BYTES.byteLength);
 
-      await assertSucceeds(
+      await assertFails(
         uploadBytes(ref(attackerStorage(), path), ATTACKER_BYTES, WEBP)
       );
-      expect(await byteLength(path)).toBe(ATTACKER_BYTES.byteLength);
-
-      // And anonymously.
-      await assertSucceeds(
-        uploadBytes(ref(guestStorage(), path), VICTIM_BYTES, WEBP)
+      await assertFails(
+        uploadBytes(ref(guestStorage(), path), ATTACKER_BYTES, WEBP)
       );
+      expect(await byteLength(path)).toBe(VICTIM_BYTES.byteLength);
     }
   });
 
-  it("the replaced object stays world-readable, so the swap reaches every viewer", async () => {
-    await seedObject(VARIANT, VICTIM_BYTES);
+  it("a FIRST upload by any signed-in renderer still works, and stays world-readable", async () => {
+    // A name no other test seeds: a full-file run showed the previous test's
+    // seeded object can still be present when this one starts.
+    const FRESH = "thumbnails/gallery/staff/FRESH_diamond.webp";
     await assertSucceeds(
-      uploadBytes(ref(attackerStorage(), VARIANT), ATTACKER_BYTES, WEBP)
+      uploadBytes(ref(guestStorage(), FRESH), ATTACKER_BYTES, WEBP)
     );
     const bytes = await assertSucceeds(
-      getBytes(ref(signedOutStorage(), VARIANT))
+      getBytes(ref(signedOutStorage(), FRESH))
     );
     expect((bytes as ArrayBuffer).byteLength).toBe(ATTACKER_BYTES.byteLength);
   });
@@ -262,18 +264,15 @@ describe("finding B: crowd-sourced thumbnail caches are overwritable", () => {
     );
   });
 
-  repro(
-    "REPRO (red while open): a published thumbnail must not be replaceable",
-    async () => {
-      await seedObject(VARIANT, VICTIM_BYTES);
-      await assertFails(
-        uploadBytes(ref(attackerStorage(), VARIANT), ATTACKER_BYTES, WEBP)
-      );
-      await assertFails(
-        uploadBytes(ref(guestStorage(), VARIANT), ATTACKER_BYTES, WEBP)
-      );
-    }
-  );
+  it("a published thumbnail is not replaceable (was the red repro)", async () => {
+    await seedObject(VARIANT, VICTIM_BYTES);
+    await assertFails(
+      uploadBytes(ref(attackerStorage(), VARIANT), ATTACKER_BYTES, WEBP)
+    );
+    await assertFails(
+      uploadBytes(ref(guestStorage(), VARIANT), ATTACKER_BYTES, WEBP)
+    );
+  });
 });
 
 // ===========================================================================

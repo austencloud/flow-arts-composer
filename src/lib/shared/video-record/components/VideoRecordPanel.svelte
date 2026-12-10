@@ -103,7 +103,7 @@
   // flag the camera opens after the panel is gone and stays open.
   let destroyed = false;
 
-  // The manager is one shared instance: PerformancePreview reaches the same one
+  // The manager is one shared instance: any other surface reaches the same one
   // through getCameraManager(), and its stop() releases whatever that instance
   // currently holds, whoever opened it. This panel never calls it. Every
   // release here is scoped to this panel's own handshake instead: the

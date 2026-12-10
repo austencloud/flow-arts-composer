@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { format } from "date-fns";
   import type { Festival } from "../../domain/models/festival";
   import type { UserFestivalTracker } from "../../domain/models/festival-tracker";
@@ -185,7 +186,7 @@
                   rel="noopener noreferrer"
                   class="apply-btn"
                 >
-                  <i class="fas fa-external-link-alt" aria-hidden="true"></i> Apply
+                  <i class={actionIconClass("external")} aria-hidden="true"></i> Apply
                 </a>
               {/if}
               {#if festival.websiteUrl}

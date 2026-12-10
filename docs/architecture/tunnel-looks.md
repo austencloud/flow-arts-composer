@@ -115,7 +115,7 @@ toggle, and a live prop-count readout. No checkboxes; 44px touch floor.
 ## Files
 
 - `tunnel-config.ts` — `TunnelConfig`, `CopyOp`, `generateCopyOps`,
-  `copyModulators`, `generateCopies`, `imageCount`/`propCount`, `clampConfig`,
+  `copyModulators`, `imageCount`/`propCount`, `clampConfig`,
   `configKey`, RM budgets.
 - `tunnel-layer-builder.ts` — `buildTunnelLayers(base, cfg)` + op dispatch.
 - `tunnel-prop-sampling.ts` — shared sampler with `offset` + `speed`.

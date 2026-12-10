@@ -445,6 +445,18 @@
     padding: 0 0 4px;
   }
 
+  /* Hands stay physical in every language (Austen, 12-05): in Arabic the page
+     mirrors, but the Left / Right hand picker keeps the left hand on the left and the right hand on
+     the right, as on the body and in the pictograph. The words inside still
+     read right to left. */
+  .mobile-hand-picker:dir(rtl) :global(.ui-segments) {
+    direction: ltr;
+  }
+
+  .mobile-hand-picker:dir(rtl) :global(.ui-segments > button) {
+    direction: rtl;
+  }
+
   /* Inner column so single (stepper + prop row) and batch (segmented + palette)
      both stack the same way inside the shared card. */
   .hand-inner {

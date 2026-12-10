@@ -34,6 +34,14 @@ const APP_SHELL_HEADS: Readonly<Record<string, AppShellHead>> = {
     description:
       "Pick a length and a level, and Flow Arts Composer writes a flow arts sequence you can play and edit.",
   },
+  // The LOOP tab, open to every visitor since noor-53. Its words follow the
+  // tab's own line ("Build a LOOP step by step."): the visitor picks a start
+  // and adds each step; the tab never writes the sequence for them.
+  "/create/loop": {
+    title: "Build a LOOP | Flow Arts Composer",
+    description:
+      "Pick a start and build a LOOP step by step in The Kinetic Alphabet notation.",
+  },
   "/browse/explore/sequences": {
     title: "Explore Sequences | Flow Arts Composer",
     description:

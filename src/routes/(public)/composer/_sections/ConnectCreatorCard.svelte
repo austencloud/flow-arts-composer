@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   // Marketing-only trim of the removed creators-discovery CreatorCard
   // (formerly src/lib/features/creators/components/CreatorCard.svelte).
   // Used exclusively by ConnectSection.svelte on the public /composer route,
@@ -129,7 +130,8 @@
 
     <span class="profile-cue">
       View profile
-      <i class="fas fa-arrow-right" aria-hidden="true"></i>
+      <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}" aria-hidden="true"
+      ></i>
     </span>
   </div>
 </article>

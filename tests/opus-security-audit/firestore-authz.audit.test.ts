@@ -438,10 +438,12 @@ describe("finding 2: Hall of Shame submission cap is not enforceable", () => {
 // the only validation is the email field's type and length. No key allowlist,
 // no auth, no shape cap on anything else in the document.
 // ===========================================================================
-describe("finding 3: shop_waitlist accepts unauthenticated arbitrary documents", () => {
-  it("MEASURED: a signed-out client writes 50 KB of unrelated fields", async () => {
+// CLOSED 2026-12-05 (codex/tonight-sana-rules) for the shape: create now has
+// a key allow-list (email, createdAt, source) and caps. Volume stays open.
+describe("finding 3: shop_waitlist documents are shape-bounded", () => {
+  it("FIXED: a signed-out client can no longer write 50 KB of unrelated fields", async () => {
     const junk = "x".repeat(50_000);
-    await assertSucceeds(
+    await assertFails(
       setDoc(doc(signedOutDb(), "shop_waitlist/attacker-chosen-id"), {
         email: "a@b.co",
         junkPayload: junk,
@@ -466,19 +468,19 @@ describe("finding 3: shop_waitlist accepts unauthenticated arbitrary documents",
   // it, and it is not closed: the create clause has no auth predicate, so a
   // signed-in caller passes on identical terms. Assert BOTH outcomes so the
   // claim can never drift back.
-  it("MEASURED: an authenticated caller writes the same junk — create is auth-agnostic", async () => {
+  it("create stays auth-agnostic: every caller is refused the junk and allowed a signup", async () => {
     const junk = "x".repeat(50_000);
     const payload = { email: "a@b.co", junkPayload: junk, forged: "yes" };
+    const signup = { email: "a@b.co", source: "shop-coming-soon" };
 
-    await assertSucceeds(
-      setDoc(doc(signedOutDb(), "shop_waitlist/signed-out-id"), payload)
-    );
-    await assertSucceeds(
-      setDoc(doc(attackerDb(), "shop_waitlist/full-user-id"), payload)
-    );
-    await assertSucceeds(
-      setDoc(doc(guestDb(), "shop_waitlist/guest-id"), payload)
-    );
+    for (const [db, id] of [
+      [signedOutDb(), "signed-out-id"],
+      [attackerDb(), "full-user-id"],
+      [guestDb(), "guest-id"],
+    ] as const) {
+      await assertFails(setDoc(doc(db, `shop_waitlist/${id}`), payload));
+      await assertSucceeds(setDoc(doc(db, `shop_waitlist/${id}-ok`), signup));
+    }
   });
 
   // CORRECTION: a shape allowlist bounds each document, not the number of
@@ -495,26 +497,27 @@ describe("finding 3: shop_waitlist accepts unauthenticated arbitrary documents",
     }
   });
 
-  repro(
-    "REPRO (red while open): the document shape should be allowlisted",
-    async () => {
-      await assertFails(
-        setDoc(doc(signedOutDb(), "shop_waitlist/shape-probe"), {
-          email: "a@b.co",
-          junkPayload: "x".repeat(50_000),
-        })
-      );
-    }
-  );
+  it("the document shape is allowlisted (was the red repro)", async () => {
+    await assertFails(
+      setDoc(doc(signedOutDb(), "shop_waitlist/shape-probe"), {
+        email: "a@b.co",
+        junkPayload: "x".repeat(50_000),
+      })
+    );
+  });
 });
 
 // ===========================================================================
 // FINDING 4 — errorTelemetry update is open to ANY caller, signed out
 // included. Doc ids are deterministic ({utcDay}_{hash(key)}), so a caller who
 // can derive an id can rewrite someone else's report in place.
+// CLOSED 2026-12-05 (codex/tonight-sana-rules) for the report's content:
+// update is limited to the reporter's recurrence fields with count + 1. The
+// recurrence fields themselves (lastStack, lastAdditionalData, lastUserId)
+// stay caller-supplied, since the reporter runs before sign-in.
 // ===========================================================================
-describe("finding 4: errorTelemetry reports are rewritable by anyone", () => {
-  it("MEASURED: a signed-out client rewrites an existing report's contents", async () => {
+describe("finding 4: errorTelemetry reports keep their content", () => {
+  it("FIXED: a signed-out client cannot rewrite an existing report's contents", async () => {
     await seed([
       [
         "errorTelemetry/20260913_abcdef",
@@ -522,7 +525,7 @@ describe("finding 4: errorTelemetry reports are rewritable by anyone", () => {
       ],
     ]);
 
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(signedOutDb(), "errorTelemetry/20260913_abcdef"), {
         message: "overwritten",
         count: 0,
@@ -547,23 +550,20 @@ describe("finding 4: errorTelemetry reports are rewritable by anyone", () => {
     );
   });
 
-  repro(
-    "REPRO (red while open): a report should not be rewritable by a stranger",
-    async () => {
-      await seed([
-        [
-          "errorTelemetry/20260913_abcdef",
-          { message: "real failure", count: 12 },
-        ],
-      ]);
-      await assertFails(
-        updateDoc(doc(signedOutDb(), "errorTelemetry/20260913_abcdef"), {
-          message: "overwritten",
-          count: 0,
-        })
-      );
-    }
-  );
+  it("a report is not rewritable by a stranger (was the red repro)", async () => {
+    await seed([
+      [
+        "errorTelemetry/20260913_abcdef",
+        { message: "real failure", count: 12 },
+      ],
+    ]);
+    await assertFails(
+      updateDoc(doc(signedOutDb(), "errorTelemetry/20260913_abcdef"), {
+        message: "overwritten",
+        count: 0,
+      })
+    );
+  });
 });
 
 // ===========================================================================

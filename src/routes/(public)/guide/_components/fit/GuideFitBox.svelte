@@ -269,22 +269,27 @@
 </div>
 
 <style>
+  /* A screen smaller than its box rests at the optical centre: two parts
+     of the spare room above it, three below, which reads as centred where
+     true centre reads low. The content's own row is sized by the content,
+     so the fit measures the same height either way, and a screen taller
+     than the box starts at the top. */
   .fit-area {
     position: relative;
     display: grid;
-    align-content: safe center;
+    grid-template-rows: minmax(0, 2fr) auto minmax(0, 3fr);
     width: 100%;
     height: 100%;
     min-height: 0;
     overflow: hidden;
   }
   .fit-area.top {
-    align-content: start;
+    grid-template-rows: 0 auto minmax(0, 1fr);
   }
   /* Even the smallest figures overflow: the content pans inside its own
      area; the page itself never scrolls. */
   .fit-area.pans {
-    align-content: start;
+    grid-template-rows: 0 auto minmax(0, 1fr);
     overflow-y: auto;
     overscroll-behavior: contain;
     /* No bar: its width would narrow the box, restart the search, and the
@@ -292,6 +297,7 @@
     scrollbar-width: none;
   }
   .fit-content {
+    grid-row: 2;
     --fit: 1;
     opacity: 0;
     width: 100%;

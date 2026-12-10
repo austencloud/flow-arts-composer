@@ -161,8 +161,9 @@ export function createLoopGoalState({
     return groups.length === 1 ? groups[0]! : "other";
   });
 
-  // Where every step closes the LOOP (going backwards works from anywhere),
-  // no step is special. A LOOP that mixes in Rewound still marks its steps.
+  // Where every step closes the LOOP, no step is special: Rewound alone
+  // (going backwards works from anywhere), and "Rewound, then X" from a start
+  // that X leaves where it is. Any other mix with Rewound marks its steps.
   const marks = $derived(
     hasStart &&
       !standing &&

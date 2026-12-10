@@ -46,6 +46,7 @@
   } from "./create-method-loaders";
   import { getStartPlacementDisplayLabel } from "../../construct/start-placement-picker/services/start-placement-display-label";
   import { areStartPlacementsEquivalent } from "../../construct/start-placement-picker/services/start-placement-equivalence";
+  import { isSequenceActionsPanelShown } from "../services/sequence-actions-tabs";
 
   const ctx = getCreateModuleContext();
   const {
@@ -160,6 +161,15 @@
   );
 
   const isOverlayView = $derived(isSaveView || isStepEditorView);
+  // Sequence Actions slides over this panel. The tools stay drawn under it,
+  // but they must not take Tab or Enter: Enter on a hidden step choice added
+  // a step. They go inert like they do under the save view and step editor.
+  const isUnderSequenceActions = $derived(
+    isSequenceActionsPanelShown(
+      panelState.isSequenceActionsPanelOpen,
+      activeToolPanel
+    )
+  );
   const toolStageKey = $derived(
     isSaveView ? "save" : isStepEditorView ? "step-editor" : "tools"
   );
@@ -362,8 +372,7 @@
     </div>
   {:else}
     <ConstructTabContent
-      shouldShowStartPlacementPicker={shouldShowStartPlacementPicker ===
-        true}
+      shouldShowStartPlacementPicker={shouldShowStartPlacementPicker === true}
       startPlacementState={constructTabState.startPlacementStateService}
       currentSequence={currentSequenceData}
       currentGridMode={sequenceGridMode}
@@ -377,8 +386,7 @@
       {onCloseFilters}
       {isFilterPanelOpen}
       isContinuousOnly={constructTabState.isContinuousOnly}
-      onToggleContinuous={(value) =>
-        constructTabState.setContinuousOnly(value)}
+      onToggleContinuous={(value) => constructTabState.setContinuousOnly(value)}
       onStartPlacementSubmitted={handleStartPlacementSubmitted}
       {suppressStartHeading}
     />
@@ -416,9 +424,9 @@
     class="creation-tool-content generate-tool-content"
     class:is-active={isGeneratePanelActive}
     class:save-mode={isOverlayView}
-    aria-hidden={!showGeneratePanel}
+    aria-hidden={!showGeneratePanel || isUnderSequenceActions}
     aria-busy={showGeneratePanel && generateLoadStatus === "loading"}
-    inert={!showGeneratePanel}
+    inert={!showGeneratePanel || isUnderSequenceActions}
   >
     <div class="sub-tab-content" data-tab="generate">
       <LazyMount
@@ -434,6 +442,8 @@
         props={{
           sequenceState: createModuleState.getActiveTabSequenceState(),
           isDesktop: isSideBySideLayout(),
+          foldable: true,
+          hidden: !showGeneratePanel,
         }}
       />
     </div>
@@ -447,8 +457,8 @@
     class:is-idle={showGeneratePanel}
     class:covered={isOverlayView}
     class:under-drawer={arrivesUnderDrawer}
-    aria-hidden={isOverlayView}
-    inert={isOverlayView}
+    aria-hidden={isOverlayView || isUnderSequenceActions}
+    inert={isOverlayView || isUnderSequenceActions}
   >
     {#if !isPersistenceFullyInitialized}
       <!-- Loading state while persistence is being restored -->

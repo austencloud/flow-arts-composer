@@ -11,6 +11,7 @@
   the free Composer.
 -->
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import { onMount } from "svelte";
   import { browser } from "$app/env";
   import ShimmerBlock from "#lib/shared/components/loading/ShimmerBlock.svelte";
@@ -250,7 +251,10 @@
                header, the footer and the home hero send this label to. -->
           <a class="onward-cta" href="/create">
             Open the Composer
-            <i class="fas fa-arrow-right" aria-hidden="true"></i>
+            <i
+              class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
+              aria-hidden="true"
+            ></i>
           </a>
           <a class="onward-cta secondary" href="/guide">Read the free guide</a>
         </div>

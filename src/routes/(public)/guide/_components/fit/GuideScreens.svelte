@@ -738,13 +738,24 @@
     overflow: hidden;
     box-sizing: border-box;
     color: var(--ink, #1a1a1a);
+    /* One spacing rhythm for the frame (2026-12-03). Each step follows the
+       window's height, so a short phone gives its room to the figure.
+       Loose: the room above a title. Step: from a title to what it heads,
+       and the top and bottom of the body. Tight: a title and its tagline.
+       Gutter: the one side edge the head, body and foot share, so the box,
+       the figures and Back and Next line up. A wide window with a mouse
+       takes larger loose and step values (the query further down). */
+    --gs-loose: clamp(1rem, 2.4vh, 2.25rem);
+    --gs-step: clamp(0.5rem, 1.4vh, 1.25rem);
+    --gs-tight: clamp(0.25rem, 0.7vh, 0.5rem);
+    --gs-gutter: clamp(0.5rem, 2vw, 3rem);
   }
 
   .head {
     display: grid;
-    gap: clamp(0.35rem, 1vh, 0.9rem);
+    gap: var(--gs-step);
     min-width: 0;
-    padding: clamp(0.5rem, 1.4vh, 1.5rem) clamp(0.75rem, 2vw, 3rem) 0;
+    padding: var(--gs-loose) var(--gs-gutter) 0;
     text-align: center;
   }
   .titles {
@@ -779,7 +790,7 @@
       clamp(1.7rem, 0.6rem + 3.6vh, 3.75rem) * var(--guide-script-scale, 1) *
         var(--guide-script-narrow, 1)
     );
-    line-height: 1.05;
+    line-height: 1.1;
     letter-spacing: 0;
     text-wrap: balance;
     color: var(--ink, #1a1a1a);
@@ -795,7 +806,7 @@
     white-space: nowrap;
   }
   .subtitle {
-    margin: 0.15rem 0 0;
+    margin: var(--gs-tight) 0 0;
     max-width: 60ch;
     font-family: "Cormorant Garamond", Georgia, serif;
     font-size: clamp(1rem, 0.75rem + 0.8vh, 1.4rem);
@@ -805,12 +816,14 @@
     text-wrap: balance;
   }
 
-  /* The chapter's line: a piece per lesson, as long as the lesson. */
+  /* The chapter's line: a piece per lesson, as long as the lesson. The
+     kicker sits the loose step under it (this margin and the head's gap);
+     on touch the box comes first and the line sits tight under it. */
   .line {
     display: flex;
     gap: 5px;
     width: min(100%, 56rem);
-    margin: 0 auto 0.35rem;
+    margin: 0 auto calc(var(--gs-loose) - var(--gs-step));
   }
   .piece {
     flex: 1 1 0;
@@ -858,6 +871,12 @@
   .screens-row.boxed .pills,
   .screens-row:not(.boxed) .screen-box {
     visibility: hidden;
+  }
+  /* A hidden pill whose name runs to two lines must not make the row
+     taller than one line of pills, or that page's box and title sit lower
+     than every other page's. */
+  .screens-row.boxed .pills {
+    max-height: 3.25rem;
   }
 
   /* One pill per screen, centred, when they all fit. They never scroll:
@@ -982,7 +1001,7 @@
     position: relative;
     min-height: 0;
     min-width: 0;
-    padding: clamp(0.25rem, 1vh, 1rem) clamp(0.5rem, 2vw, 3rem);
+    padding: var(--gs-step) var(--gs-gutter);
     overflow: hidden;
   }
   .waiting {
@@ -991,10 +1010,12 @@
     pointer-events: none;
   }
   /* The first paint's frame: GuideFitBox's box at the figures' designed
-     size (--fit 1), so the live frame takes over in place. */
+     size (--fit 1), so the live frame takes over in place. Like that box,
+     it rests the screen at the optical centre: two parts of the spare room
+     above, three below (a screen taller than the body starts at the top). */
   .first {
     display: grid;
-    align-content: safe center;
+    grid-template-rows: minmax(0, 2fr) auto minmax(0, 3fr);
     height: 100%;
     min-height: 0;
     overflow: hidden;
@@ -1004,14 +1025,14 @@
   /* A steady-head page's first screen shows before the script, at the top
      of the body like its live screens. */
   .steady .first {
-    align-content: start;
+    grid-template-rows: 0 auto minmax(0, 1fr);
     opacity: 1;
   }
-  /* A page that keeps its screen mounted stands it centred in the body,
-     and its first paint stays out of sight: its words, list and card share
-     one group whose size only the live fit knows. */
+  /* A page that keeps its screen mounted stands it at the optical centre
+     of the body, and its first paint stays out of sight: its words, list
+     and card share one group whose size only the live fit knows. */
   .steady.body-head .first {
-    align-content: safe center;
+    grid-template-rows: minmax(0, 2fr) auto minmax(0, 3fr);
     opacity: 0;
   }
   /* Once live, the first paint stays over the live frame (which is still
@@ -1024,6 +1045,7 @@
     pointer-events: none;
   }
   .first-content {
+    grid-row: 2;
     width: 100%;
     min-width: 0;
     container-type: inline-size;
@@ -1053,7 +1075,7 @@
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 0.6rem;
-    padding: clamp(0.4rem, 1vh, 1rem) clamp(0.75rem, 2vw, 3rem)
+    padding: clamp(0.4rem, 1vh, 1rem) var(--gs-gutter)
       max(clamp(0.5rem, 1.2vh, 1.25rem), env(safe-area-inset-bottom));
     border-top: 1px solid
       color-mix(in oklab, var(--ink, #1a1a1a) 12%, transparent);
@@ -1176,13 +1198,34 @@
     }
   }
 
+  /* A wide window with a mouse (the rail's query) has height to give: the
+     loose and step spacing open up a little. */
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+    .guide-screens {
+      --gs-loose: clamp(1rem, 2.6vh, 2.5rem);
+      --gs-step: clamp(0.75rem, 1.6vh, 1.5rem);
+    }
+    /* A lesson: its line stays 12px under the site header. */
+    .threaded .head {
+      padding-top: 0.75rem;
+    }
+  }
+
   /* The floating Contents pill sits over the top-left of the frame on
      phones, tablets and touch screens (GuideShell, same query). The pill
      row shares its line, starting just past it, and the title follows, so
      the header costs one row less than stacking under the pill. */
   @media (max-width: 1023.98px), not ((hover: hover) and (pointer: fine)) {
+    /* The pill row's page (the only head this reaches; the rules below
+       take the others): the box sits 12px under the site header, as a
+       lesson's does, the pills and the Contents button on the same line. */
     .head {
-      padding-top: 1rem;
+      padding-top: 0.5rem;
+    }
+    /* From the box to the title, the loose step. The row is 4px (0.25rem)
+       taller than the box under it, and the head's gap adds a step. */
+    .head:has(.pills) .titles {
+      margin-top: calc(var(--gs-loose) - var(--gs-step) - 0.25rem);
     }
     /* One screen, no pill row: the title clears the Contents pill. */
     .head:not(:has(.pills)) {
@@ -1267,14 +1310,19 @@
       clip-path: inset(50%);
       white-space: nowrap;
     }
+    /* No title, so no room kept above it: the screen comes up under the
+       pills. */
+    .later .head:has(.pills) .titles {
+      margin-top: 0;
+    }
   }
   /* A phone: the footer row tightens so Back and Next keep room for a whole
-     name (All guides is already its icon here, the container query above). */
+     name (All guides is already its icon here, the container query above).
+     Its sides are the frame's gutter, like the head and body. */
   @media (max-width: 520px) {
     .controls {
       gap: 0.25rem;
       font-size: 0.875rem;
-      padding-inline: 0.5rem;
     }
     .pills {
       justify-content: flex-start;
@@ -1320,9 +1368,12 @@
       padding: 0 0 0 calc(0.5rem + 40px + 0.6rem);
       text-align: start;
     }
-    .titles {
+    .titles,
+    .head:has(.pills) .titles {
       flex: 0 1 auto;
       justify-items: start;
+      /* One row: no loose step above the title here. */
+      margin-top: 0;
     }
     .title {
       max-width: 22rem;

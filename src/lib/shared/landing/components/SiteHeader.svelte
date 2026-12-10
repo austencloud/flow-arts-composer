@@ -180,7 +180,9 @@
     // The Notation group holds the live reference system and one page per prop.
     {
       label: "Notation",
-      icon: "fa-language",
+      // The translate mark already means "language" (Settings, page language
+      // links); the notation is an alphabet, so it gets the letter.
+      icon: "fa-font",
       items: [
         {
           label: "Shape Engine",
@@ -248,7 +250,8 @@
         {
           label: "Read the Guide",
           href: "/guide",
-          icon: "fa-book-open",
+          // The Learn group above already wears the open book.
+          icon: "fa-book",
           desc: "Written reference and PDFs",
         },
         {
@@ -775,12 +778,22 @@
   .surface-back i {
     font-size: 0.8rem;
   }
+  /* In Arabic back sits on the right and points right, and leans that way. */
+  .surface-back:dir(rtl) i {
+    transform: scaleX(-1);
+  }
+  .surface-back:dir(rtl):hover,
+  .surface-back:dir(rtl):focus-visible {
+    transform: translateX(2px);
+  }
   @media (prefers-reduced-motion: reduce) {
     .surface-back {
       transition: none;
     }
     .surface-back:hover,
-    .surface-back:focus-visible {
+    .surface-back:focus-visible,
+    .surface-back:dir(rtl):hover,
+    .surface-back:dir(rtl):focus-visible {
       transform: none;
     }
   }
@@ -1197,6 +1210,10 @@
   .m-chev {
     font-size: 0.85rem;
     color: #6f6b8e;
+  }
+  /* A row's "go in" chevron points the way the page reads. */
+  .m-chev.fa-chevron-right:dir(rtl) {
+    transform: scaleX(-1);
   }
 
   .m-actions {

@@ -8,6 +8,7 @@ Renders a section with:
 -->
 <script lang="ts">
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { describePictograph } from "#lib/shared/pictograph/shared/domain/utils/pictograph-description.js";
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
   import {
     reversalDetector as _reversalDetector,
@@ -104,6 +105,9 @@ Renders a section with:
      *  the grid keeps its 4px insets and fits tiles to the full width. */
     inlineGutter?: { start: number; end: number };
   }>();
+
+  // Each choice's moves, read after its short "Add C" name (see OptionCard).
+  const descriptionIdBase = $props.id();
 
   // Width the fitter must leave free beside the tiles.
   const gutterWidth = $derived(
@@ -471,6 +475,7 @@ Renders a section with:
       {#each displayedItems() as pictograph, index (index)}
         {@const borderColors = getLetterBorderColors(pictograph.letter)}
         {@const mark = marks?.isMarked(pictograph) ? marks.mark : null}
+        {@const descriptionId = `${descriptionIdBase}-${index}`}
         <button
           class="pictograph-option"
           class:continuation={continuationIndex === index}
@@ -495,11 +500,15 @@ Renders a section with:
           aria-label={`${t("create_option_add_preview", {
             letter: pictograph.letter ?? t("create_option_movement"),
           })}${mark ? ` ${mark.label}.` : ""}`}
+          aria-describedby={descriptionId}
           aria-keyshortcuts="Shift+Space"
           title={t("create_ui_tap_to_add_hold_to_preview")}
           {@attach holdToAudition}
           in:emanate|global={optionCardEmanate(sheet, index)}
         >
+          <span id={descriptionId} class="sr-only"
+            >{describePictograph(pictograph)}</span
+          >
           <OptionPictographCell
             pictographData={pictograph as PreparedPictographData}
             leftReversal={pictograph.leftReversal || false}

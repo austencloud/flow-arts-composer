@@ -147,7 +147,12 @@
 {/if}
 
 <style>
+  /* A TKA word spells left to right in every language, like WordLabel.
+     Without this an Arabic page laid the letters out right to left and the
+     word read backwards ("-Z-Σ" for "Σ-Z-"), and a word too long for its box
+     lost its first letters instead of its last. */
   .tka-word-glyph {
+    direction: ltr;
     display: flex;
     align-items: center;
     overflow: hidden;
@@ -160,6 +165,12 @@
 
   .tka-word-glyph.dark-mode {
     color: #ffffff;
+  }
+
+  /* The word still sits where an Arabic page starts, on the right. `safe`
+     keeps a word too long for its box clipped at its end. */
+  .tka-word-glyph:dir(rtl) {
+    justify-content: safe flex-end;
   }
 
   .tka-word-glyph.fit-to-parent {

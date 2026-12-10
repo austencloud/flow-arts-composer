@@ -2614,11 +2614,20 @@ service cloud.firestore {
     // ── STORE: SHOP WAITLIST (anyone may join, admin reads) ──
     // Coming Soon page collects emails for a launch announcement. Open create so
     // signed-out visitors can join; shape-checked; never client-readable/editable.
+    // Key allow-list and caps match exactly what
+    // src/lib/features/store/services/waitlist.ts sends (email, createdAt,
+    // source). This bounds each document; it does not bound how many.
     match /shop_waitlist/{entryId} {
       allow read: if isAdmin();
-      allow create: if request.resource.data.email is string
+      allow create: if request.resource.data.keys().hasOnly(['email', 'createdAt', 'source'])
+        && request.resource.data.email is string
         && request.resource.data.email.size() > 3
-        && request.resource.data.email.size() < 320;
+        && request.resource.data.email.size() < 320
+        && (!('createdAt' in request.resource.data)
+          || request.resource.data.createdAt is timestamp)
+        && (!('source' in request.resource.data)
+          || (request.resource.data.source is string
+            && request.resource.data.source.size() <= 200));
       allow update, delete: if false;
     }
 
@@ -2700,14 +2709,48 @@ service cloud.firestore {
     // Error telemetry — passive client-side error reports.
     // Doc IDs are deterministic ({utcDay}_{hash(key)}), so clients dedup by
     // writing straight to a known ID — no reads needed (reads stay denied).
-    // create/update: true — errors (and their recurrences) happen before auth
-    // initializes. Updates may not touch `resolved`: that flag is the admin
-    // triage state, set only via Admin SDK scripts.
+    // create/update need no sign-in — errors (and their recurrences) happen
+    // before auth initializes. The key lists and string caps match exactly what
+    // src/lib/shared/error/services/error-telemetry-reporter.ts sends: the
+    // first occurrence's setDoc, and the recurrence's updateDoc (count + 1,
+    // lastSeen, lastStack, lastAdditionalData, lastUserId). `resolved` is the
+    // admin triage state, set only via Admin SDK scripts. lastAdditionalData
+    // is a free-form context object and is not size-capped here.
     // read/delete: false — access via Admin SDK / scripts only.
     match /errorTelemetry/{docId} {
-      allow create: if true;
-      allow update: if !request.resource.data.diff(resource.data)
-        .affectedKeys().hasAny(['resolved']);
+      function isNullOrShortString(value, max) {
+        return value == null || (value is string && value.size() <= max);
+      }
+
+      allow create: if request.resource.data.keys().hasOnly([
+          'key', 'message', 'technicalDetails', 'module', 'action', 'severity',
+          'count', 'firstSeen', 'lastSeen', 'lastStack', 'lastAdditionalData',
+          'firstUserId', 'lastUserId', 'userAgent', 'resolved'
+        ])
+        && request.resource.data.key is string
+        && request.resource.data.key.size() <= 9100
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 8000
+        && request.resource.data.module is string
+        && request.resource.data.module.size() <= 500
+        && request.resource.data.action is string
+        && request.resource.data.action.size() <= 500
+        && request.resource.data.severity in ['info', 'warning', 'error', 'critical']
+        && request.resource.data.count == 1
+        && request.resource.data.resolved == false
+        && request.resource.data.firstSeen is timestamp
+        && request.resource.data.lastSeen is timestamp
+        && isNullOrShortString(request.resource.data.get('technicalDetails', null), 20000)
+        && isNullOrShortString(request.resource.data.get('lastStack', null), 30000)
+        && isNullOrShortString(request.resource.data.get('firstUserId', null), 128)
+        && isNullOrShortString(request.resource.data.get('lastUserId', null), 128)
+        && isNullOrShortString(request.resource.data.get('userAgent', null), 1000);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['count', 'lastSeen', 'lastStack', 'lastAdditionalData', 'lastUserId'])
+        && request.resource.data.count == resource.data.count + 1
+        && request.resource.data.lastSeen is timestamp
+        && isNullOrShortString(request.resource.data.get('lastStack', null), 30000)
+        && isNullOrShortString(request.resource.data.get('lastUserId', null), 128);
       allow read: if false;
       allow delete: if false;
     }

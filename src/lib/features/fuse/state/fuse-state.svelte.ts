@@ -26,9 +26,7 @@ import { createSoloProp } from "#lib/shared/foundation/services/solo-prop-factor
 import {
   deriveWordFromBeats,
   deriveWordStatusFromSteps,
-  getSequenceDisplayName,
 } from "#lib/shared/foundation/services/word-deriver.js";
-import { simplifyRepeatedWord } from "#lib/shared/foundation/utils/word-simplifier.js";
 import {
   GridLocation,
   GridMode,
@@ -57,6 +55,7 @@ import {
 } from "#lib/shared/create/services/sequence-transformer.js";
 import { soloPropToSequence } from "#lib/shared/foundation/services/solo-prop-sequence-adapter.js";
 import { isSeamlesslyLoopable } from "#lib/shared/foundation/services/sequence-loopability-checker.js";
+import { fusePathSpokenName } from "../domain/fuse-path-spoken-name";
 import {
   DEFAULT_SOLO_LOOP_RECIPE,
   fitSoloPathToLoop,
@@ -74,14 +73,7 @@ import {
   parseFuseRule,
   type FuseRule,
 } from "../domain/fuse-rule";
-import { checkFuseTnD, type FuseTnDCheck } from "../domain/fuse-tnd-check";
-import {
-  classifyFuseRule,
-  coerceToTnDRule,
-  DEFAULT_TND_SELECTION,
-  resolveFuseRule,
-  type FuseTnDSelection,
-} from "../domain/fuse-tnd-rule";
+import { coerceToTnDRule, resolveFuseRule } from "../domain/fuse-tnd-rule";
 import { t } from "#lib/shared/i18n/i18n.svelte.js";
 import { fusedDisplayName, fuseSequences } from "../services/sequence-fuser";
 import { createCircularFuseSoloSequence } from "../services/fuse-solo-sequence";
@@ -670,7 +662,7 @@ function sourceReadyMessage(
   restored: boolean
 ): string {
   const left = side === "left";
-  const name = simplifyRepeatedWord(getSequenceDisplayName(sequence)).trim();
+  const name = fusePathSpokenName(sequence);
   if (!name) {
     if (restored) {
       return t(
@@ -833,15 +825,6 @@ export function createFuseState({
     writePersistedState(persisted);
   }
 
-  const tndSelection = $derived<FuseTnDSelection>(
-    classifyFuseRule(rule) ?? DEFAULT_TND_SELECTION
-  );
-
-  const tndCheck = $derived<FuseTnDCheck | null>(
-    mode === "symmetry" && previewSequence
-      ? checkFuseTnD(previewSequence, tndSelection.mode)
-      : null
-  );
   let symmetryPreview = $state<SequenceData | null>(null);
   let symmetryGeneration = 0;
   let relationshipDraftKey: string | null = null;
@@ -2713,9 +2696,6 @@ export function createFuseState({
     get bpm() {
       return bpm;
     },
-    get recipes(): Readonly<Record<FuseSide, Readonly<FuseHandRecipe>>> {
-      return recipes;
-    },
     recipeFor(side: FuseSide): FuseHandRecipeControls {
       return recipeControls[side];
     },
@@ -2770,12 +2750,6 @@ export function createFuseState({
     get rule(): FuseRule {
       return rule;
     },
-    get tndSelection(): FuseTnDSelection {
-      return tndSelection;
-    },
-    get tndCheck(): FuseTnDCheck | null {
-      return tndCheck;
-    },
     get ruleAdjusted(): boolean {
       return ruleAdjusted;
     },
@@ -2801,7 +2775,6 @@ export function createFuseState({
     left,
     right,
     initialize,
-    loadPair: () => loadPair(),
     setLength,
     shuffle,
     setSource,

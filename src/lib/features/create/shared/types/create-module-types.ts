@@ -36,12 +36,9 @@ export interface IConstructTabState {
   // Loading and error state
   readonly isLoading: boolean;
   readonly error: string | null;
-  readonly isTransitioning: boolean;
   readonly hasError: boolean;
 
   // Picker state
-  readonly canSelectOptions: boolean;
-  readonly showStartPlacementPicker: boolean | null;
   readonly shouldShowStartPlacementPicker: () => boolean | null;
   readonly isPickerStateLoading: boolean;
 
@@ -62,14 +59,12 @@ export interface IConstructTabState {
 
   // State mutations
   setLoading: (loading: boolean) => void;
-  setTransitioning: (transitioning: boolean) => void;
   setError: (errorMessage: string | null) => void;
   clearError: () => void;
   setShowStartPlacementPicker: (show: boolean | null) => void;
   setSelectedStartPlacement: (placement: StartPlacementData | null) => void;
   setContinuousOnly: (continuous: boolean) => void;
   clearSequenceCompletely: () => Promise<void>;
-  restorePickerStateAfterUndo: () => void;
   syncPickerStateWithSequence: () => void;
 
   // Event handlers

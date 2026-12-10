@@ -18,6 +18,10 @@ center label opens an anchored popover with all four orientations.
     /** Opt in to the four compound orientations between the radial and
      * tangential axes. Construct keeps its existing four-option default. */
     allowInterradial?: boolean;
+    /** Name the hand (Left / Right) above the orientation. For a pair of
+     * cyclers with no label of their own, which otherwise differ only by
+     * colour (and not at all in high-contrast mode). */
+    showSide?: boolean;
   }
 
   const {
@@ -26,6 +30,7 @@ center label opens an anchored popover with all four orientations.
     color,
     centered = false,
     allowInterradial = false,
+    showSide = false,
   }: Props = $props();
 
   interface OrientationOption {
@@ -206,8 +211,9 @@ center label opens an anchored popover with all four orientations.
   );
 
   // Left is the blue prop, right is the red one. The control itself is fully
-  // tinted, so the word lives in the accessible name rather than on screen
-  // (`chip-primitives.md`, Blue/Red prop identity).
+  // tinted; the word is always in the accessible name, and on screen too
+  // when the host asks for `showSide` (`chip-primitives.md`, Blue/Red prop
+  // identity).
   const colorLabel = $derived(
     color === "blue"
       ? t("create_ui_left")
@@ -268,11 +274,15 @@ center label opens an anchored popover with all four orientations.
         <button
           {...props}
           class="cycle-center"
+          class:with-side={showSide && colorLabel !== ""}
           aria-label={t("create_ui_orientation_options", {
             side: colorLabel,
             orientation: currentDisplay.label,
           })}
         >
+          {#if showSide && colorLabel !== ""}
+            <span class="trigger-side">{colorLabel}</span>
+          {/if}
           <span class="trigger-label">{currentDisplay.label}</span>
         </button>
       {/snippet}
@@ -433,6 +443,31 @@ center label opens an anchored popover with all four orientations.
     white-space: nowrap;
   }
 
+  /* The hand's name sits over the orientation, in the hand's own colour, so
+     the pair reads apart by word as well as by tint. Two short lines fit the
+     44px landscape cycler as well as the 48px one. */
+  .cycle-center.with-side {
+    flex-direction: column;
+    gap: 0;
+    padding-block: 2px;
+    line-height: 1.15;
+  }
+
+  .trigger-side {
+    font-size: var(--font-size-compact);
+    font-weight: 600;
+    letter-spacing: normal;
+    color: var(--theme-text-dim);
+  }
+
+  .color-blue .trigger-side {
+    color: var(--prop-blue-text, #818cf8);
+  }
+
+  .color-red .trigger-side {
+    color: var(--prop-red-text, #f87171);
+  }
+
   @media (hover: hover) {
     .cycle-arrow:hover {
       background: var(--theme-card-hover-bg, rgba(255, 255, 255, 0.08));
@@ -460,19 +495,41 @@ center label opens an anchored popover with all four orientations.
     transform: scale(0.85);
   }
 
+  /* In Arabic the row mirrors and "previous" sits on the right, so each
+     chevron turns to point outward, away from the word. */
+  .cycle-arrow:dir(rtl) i {
+    transform: scaleX(-1);
+  }
+
+  .cycle-arrow:dir(rtl):active i {
+    transform: scale(-0.85, 0.85);
+  }
+
   .cycle-arrow:focus-visible,
   .cycle-center:focus-visible {
     outline: 2px solid var(--theme-accent);
     outline-offset: -2px;
   }
 
+  /* In a narrow picker the 3:4:3 split left the word 57px at 360 wide, and
+     "Vers l'intérieur", "Hacia dentro" and "Nach innen" ran under the
+     arrows. The arrows keep a 40px target, the word gets the rest and may take
+     a second line. */
   @container (max-width: 500px) {
     .cycle-arrow {
-      padding: 0 8px;
+      flex: 0 0 40px;
+      padding: 0;
     }
 
     .cycle-center {
+      flex: 1 1 0;
+      min-width: 0;
       padding: 8px 4px;
+      white-space: normal;
+      text-align: center;
+      line-height: 1.1;
+      hyphens: auto;
+      overflow-wrap: break-word;
     }
   }
 

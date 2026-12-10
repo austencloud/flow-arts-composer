@@ -69,45 +69,6 @@ export interface GridFitResult {
 }
 
 /**
- * Layout configuration object
- */
-export type LayoutConfig = {
-  containerWidth: number;
-  optionsPerRow?: number;
-  [key: string]: unknown;
-};
-
-/**
- * OptionTransitionCoordinator - Orchestrates option selection transitions
- *
- * Manages the complex setTimeout choreography for smooth fade-out/fade-in
- * transitions when options are selected or undone.
- *
- * EXTRACTED FROM: OptionViewer.svelte lines 278-327, 348-369
- */
-export interface TransitionLifecycle {
-  /** Current fade-out state */
-  readonly isFadingOut: boolean;
-
-  /** Current transitioning state (prevents navigation during transition) */
-  readonly isTransitioning: boolean;
-
-  /** Cancel any in-flight transitions */
-  cancel(): void;
-}
-
-export interface TransitionCallbacks {
-  /** Called halfway through fade-out (ideal time for data updates) */
-  onMidFadeOut?: () => void;
-
-  /** Called when fade-out completes and fade-in begins */
-  onFadeInStart?: () => void;
-
-  /** Called when entire transition completes */
-  onComplete?: () => void;
-}
-
-/**
  * Describes the rotation relationship between two placements in the same group.
  * - 'exact': Same placement (0° rotation)
  * - 'quarter': 90° rotation (placements are 2 steps apart in alpha/beta, 4 in gamma)

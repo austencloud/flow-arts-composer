@@ -482,3 +482,34 @@ describe("BaseModal morph mode", () => {
     expect(getComputedStyle(dialog).transform).toBe("matrix(1, 0, 0, 1, 0, 0)");
   });
 });
+
+describe("BaseModal Tab key", () => {
+  it("keeps Tab going round inside a native modal and leaves first focus to the browser", async () => {
+    render(BaseModalTestHarness, { shortContent: true });
+    await expect
+      .element(page.getByTestId("base-modal-opened-state"))
+      .toHaveTextContent("1:true");
+    const dialog =
+      document.querySelector<HTMLDialogElement>("dialog.base-modal")!;
+
+    // showModal() picks first focus itself; the trap must not move it to the
+    // dialog box the way the external-overlay trap does.
+    expect(document.activeElement).not.toBe(dialog);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    const controls = Array.from(
+      dialog.querySelectorAll<HTMLElement>("button, a[href], input")
+    ).filter((element) => element.getClientRects().length > 0);
+    const first = controls[0]!;
+    const last = controls[controls.length - 1]!;
+
+    // Without the wrap, Tab after the last control left the page for the
+    // browser's own toolbar.
+    last.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(first);
+
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(last);
+  });
+});

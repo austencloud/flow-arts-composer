@@ -70,11 +70,3 @@ export class OptionLoader {
     return filteredOptions;
   }
 }
-
-import { motionQueryHandler } from "#lib/shared/pictograph/shared/services/motion-query-handler.js";
-import { placementAnalyzer } from "./placement-analyzer";
-
-export const optionLoader = new OptionLoader(
-  motionQueryHandler,
-  placementAnalyzer
-);

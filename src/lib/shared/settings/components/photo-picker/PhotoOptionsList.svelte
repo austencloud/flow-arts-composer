@@ -5,6 +5,7 @@
   Shows the user's current avatar and available photo sources.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import RobustAvatar from "#lib/shared/components/avatar/RobustAvatar.svelte";
   import ProfileColorPicker from "./ProfileColorPicker.svelte";
   import type { User } from "firebase/auth";
@@ -85,7 +86,7 @@
         <span class="option-label">{t("settings_upload_photo")}</span>
         <span class="option-desc">{t("settings_choose_from_device")}</span>
       </div>
-      <i class="fas fa-chevron-right option-arrow"></i>
+      <i class="{actionIconClass('forward')} option-arrow"></i>
     </button>
 
     {#if hasGoogle}

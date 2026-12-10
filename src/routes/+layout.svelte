@@ -14,7 +14,12 @@
 <script lang="ts">
   import type { Snippet, Component } from "svelte";
   import { onMount } from "svelte";
-  import { afterNavigate, beforeNavigate, onNavigate, goto } from "$app/navigation";
+  import {
+    afterNavigate,
+    beforeNavigate,
+    onNavigate,
+    goto,
+  } from "$app/navigation";
   import { noteClientNavigation } from "#lib/shared/navigation/services/client-navigation.js";
   import {
     isInModuleHistoryStep,
@@ -26,7 +31,10 @@
   import { dev } from "$app/env";
   import MarketingChrome from "#lib/shared/landing/components/MarketingChrome.svelte";
   import { siteCopyLocale } from "#lib/shared/landing/site-copy.js";
-  import { pinDocumentLanguage } from "#lib/shared/i18n/i18n.svelte.js";
+  import {
+    followPageLanguage,
+    pinDocumentLanguage,
+  } from "#lib/shared/i18n/i18n.svelte.js";
   import {
     localizedPageLocale,
     routePathFor,
@@ -45,7 +53,6 @@
     markLanding,
     installLandingMarkReader,
   } from "#lib/shared/performance/landing-marks.js";
-  import { getIabBannerHeight } from "#lib/shared/auth/state/iab-banner-state.svelte.js";
   import type { LayoutData } from "./$types";
   // The motion clock (durations, --ease-standard*, staggers), shared with
   // Ringmaster and the website. app.css keeps the Composer's own ease and
@@ -150,7 +157,19 @@
   // Pages that ask "was I reached from inside the app?" read this while they
   // initialize; onNavigate reports a client navigation before the new page mounts.
   onNavigate((navigation) => {
-    noteClientNavigation(navigation.from?.url.pathname, navigation.to?.url.pathname);
+    noteClientNavigation(
+      navigation.from?.url.pathname,
+      navigation.to?.url.pathname
+    );
+  });
+
+  // Each page shows its own language before it is drawn: public pages their
+  // URL's, the rest the reader's choice. onNavigate runs for real moves only,
+  // Back included, never for a link preloaded on hover.
+  onNavigate((navigation) => {
+    const to = navigation.to;
+    if (!to) return;
+    return followPageLanguage(to.route.id, to.url.pathname);
   });
 
   beforeNavigate((navigation) => {
@@ -305,19 +324,6 @@
     return () => {
       cancelled = true;
     };
-  });
-
-  // The in-app browser banner used to render only on /sequence/*, so that one
-  // page read the banner state directly and padded its own footer. It now shows
-  // on every route, so the reservation is published here as a root variable any
-  // surface can consume — `padding-bottom: var(--iab-banner-height, 0px)`.
-  // Height is measured by the banner, since its copy wraps differently by width.
-  $effect(() => {
-    if (typeof document === "undefined") return;
-    document.documentElement.style.setProperty(
-      "--iab-banner-height",
-      `${getIabBannerHeight()}px`
-    );
   });
 
   /**

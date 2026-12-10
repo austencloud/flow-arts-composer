@@ -38,6 +38,9 @@ interface Frame {
   right: Foot;
   /** How near either hand or forearm comes to a thigh's bone (m). */
   hands: number;
+  /** Where the body is. */
+  x: number;
+  z: number;
 }
 
 interface Ask {
@@ -47,10 +50,13 @@ interface Ask {
   /** Already going when it is asked, this long; or from standing. */
   going: number | null;
   crouched?: boolean;
+  /** The keys come up this long after it is asked, and go down again this much later. */
+  letGo?: number;
+  back?: number;
 }
 
 /** The whole body as the scene puts it together, asked for one change of direction. */
-function change({ speed, degrees, going, crouched = false }: Ask): { frames: Frame[]; asked: number } {
+function change({ speed, degrees, going, crouched = false, letGo = Infinity, back = Infinity }: Ask): { frames: Frame[]; asked: number } {
   const { root, bone } = gaitTestBody(clips);
   const host = new Group().add(root);
   const animator = new GaitAnimator(clips);
@@ -83,7 +89,8 @@ function change({ speed, degrees, going, crouched = false }: Ask): { frames: Fra
   for (let i = 0; i * DT < asked + 2.4; i++) {
     const t = i * DT;
     const heading = t >= asked - 1e-9 ? degrees * DEG : 0;
-    const want = t >= asked - 1e-9 || (going !== null && t >= still) ? speed : 0;
+    const up = t >= asked + letGo - 1e-9 && t < asked + letGo + back - 1e-9;
+    const want = up ? 0 : t >= asked - 1e-9 || (going !== null && t >= still) ? speed : 0;
     const wantX = Math.sin(heading) * want;
     const wantZ = Math.cos(heading) * want;
     const doing = moves.step({
@@ -126,7 +133,7 @@ function change({ speed, degrees, going, crouched = false }: Ask): { frames: Fra
     const turned = Math.atan2(Math.sin(body.yaw - before), Math.cos(body.yaw - before));
     animator.update(DT, { speed: out.speed, turnRate: turned / DT, stopping: out.stopping, crouched: doing.crouched, move: doing.move });
     host.updateMatrixWorld(true);
-    frames.push({ t, yaw: body.yaw, speed: pace, move: doing.move?.name ?? null, left: foot("Left"), right: foot("Right"), hands: handsToThighs() });
+    frames.push({ t, yaw: body.yaw, speed: pace, move: doing.move?.name ?? null, left: foot("Left"), right: foot("Right"), hands: handsToThighs(), x: host.position.x, z: host.position.z });
   }
   return { frames, asked };
 }
@@ -155,6 +162,18 @@ function worst({ frames, asked }: ReturnType<typeof change>): { slide: number; s
     }
   }
   return { slide, spin };
+}
+
+/** The most a foot that is down turns from one frame to the next (rad): a pivot on the ball, never a snap. */
+function snap({ frames, asked }: ReturnType<typeof change>): number {
+  const seen = frames.filter((f) => f.t > asked - 0.3);
+  let most = 0;
+  for (const side of ["left", "right"] as const)
+    for (let i = 1; i < seen.length; i++) {
+      const [was, is] = [seen[i - 1]![side], seen[i]![side]];
+      if (was.ball < 0.02 && is.ball < 0.02) most = Math.max(most, Math.abs(wrap(is.yaw - was.yaw)));
+    }
+  return most;
 }
 
 /** Seconds until it faces within ten degrees of the way asked for. */
@@ -221,6 +240,51 @@ describe("a change of direction", () => {
 
   it("turns no one who only leans off line", () => {
     for (const going of [null, 1.8]) expect(change({ speed: WALK, degrees: 30, going }).frames.every((f) => f.move === null)).toBe(true);
+  });
+});
+
+// The recorded stop from a run turns the body and plants the front foot in about a quarter of a second and 0.6 m;
+// the walk's own stop then brings the back foot up beside it.
+describe("a stop", () => {
+  /** Seconds and metres from the keys coming up to standing. */
+  const stopped = ({ frames, asked }: ReturnType<typeof change>) => {
+    const from = frames.find((f) => f.t >= asked - 1e-9)!;
+    const still = frames.find((f) => f.t > asked && f.speed < 0.05);
+    return still ? { seconds: still.t - asked, metres: Math.hypot(still.x - from.x, still.z - from.z) } : { seconds: Infinity, metres: Infinity };
+  };
+
+  it("stops a run with the recorded stop, on whichever foot it is on, its feet planted", () => {
+    for (let k = 0; k < 8; k++) {
+      const run = change({ speed: RUN, degrees: 0, going: 1.8 + (k / 8) * 0.72, letGo: 0 });
+      expect(run.frames.find((f) => f.t >= run.asked && f.move)?.move ?? null).toBe("stopRun");
+      const { slide, spin } = worst(run);
+      expect(slide).toBeLessThan(0.06);
+      expect(spin).toBeLessThan(50 * DEG);
+      const { seconds, metres } = stopped(run);
+      expect(seconds).toBeLessThan(1.1);
+      expect(metres).toBeGreaterThan(0.5);
+      expect(metres).toBeLessThan(1.4);
+      // The runner in the clip pivots the back foot up to 11 degrees a frame.
+      expect(snap(run)).toBeLessThan(12 * DEG);
+      // Turned off where it ran as far as the runner in the clip has turned by the time the front foot is planted.
+      const side = Math.abs(wrap(run.frames.at(-1)!.yaw));
+      expect(side).toBeGreaterThan(10 * DEG);
+      expect(side).toBeLessThan(30 * DEG);
+    }
+  });
+
+  it("still stops a walk on its own steps", () => {
+    const run = change({ speed: WALK, degrees: 0, going: 1.8, letGo: 0 });
+    expect(run.frames.every((f) => f.move === null)).toBe(true);
+    expect(stopped(run).seconds).toBeLessThan(0.7);
+  });
+
+  it("runs on again at once when the keys come back in the stop", () => {
+    const { frames, asked } = change({ speed: RUN, degrees: 0, going: 1.8, letGo: 0, back: 0.15 });
+    expect(frames.some((f) => f.move === "stopRun")).toBe(true);
+    const later = frames.filter((f) => f.t > asked + 1.2);
+    expect(later.every((f) => f.move === null)).toBe(true);
+    expect(later.at(-1)!.speed).toBeGreaterThan(RUN * 0.9);
   });
 });
 

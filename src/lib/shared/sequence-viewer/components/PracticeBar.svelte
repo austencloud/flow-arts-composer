@@ -553,11 +553,12 @@
   .pb-hold {
     flex-direction: column;
     gap: 1px;
-    width: 62px;
+    min-width: 62px;
+    padding-inline: 6px;
     background: var(--theme-card-bg, rgba(255, 255, 255, 0.06));
     border-color: var(--theme-stroke, rgba(255, 255, 255, 0.14));
     color: var(--theme-text-dim, rgba(255, 255, 255, 0.75));
-    font-size: 10px;
+    font-size: var(--font-size-compact, 12px);
     text-transform: uppercase;
     letter-spacing: 0.6px;
   }
@@ -588,11 +589,12 @@
   .pb-sound {
     flex-direction: column;
     gap: 1px;
-    width: 62px;
+    min-width: 62px;
+    padding-inline: 6px;
     background: var(--theme-card-bg, rgba(255, 255, 255, 0.06));
     border-color: var(--theme-stroke, rgba(255, 255, 255, 0.14));
     color: var(--theme-text-dim, rgba(255, 255, 255, 0.75));
-    font-size: 10px;
+    font-size: var(--font-size-compact, 12px);
     text-transform: uppercase;
     letter-spacing: 0.6px;
   }
@@ -623,11 +625,12 @@
   .pb-mirror {
     flex-direction: column;
     gap: 1px;
-    width: 62px;
+    min-width: 62px;
+    padding-inline: 6px;
     background: var(--theme-card-bg, rgba(255, 255, 255, 0.06));
     border-color: var(--theme-stroke, rgba(255, 255, 255, 0.14));
     color: var(--theme-text-dim, rgba(255, 255, 255, 0.75));
-    font-size: 10px;
+    font-size: var(--font-size-compact, 12px);
     text-transform: uppercase;
     letter-spacing: 0.6px;
   }
@@ -658,7 +661,8 @@
   .pb-stop {
     flex-direction: column;
     gap: 1px;
-    width: 62px;
+    min-width: 62px;
+    padding-inline: 6px;
     background: var(--theme-card-bg, rgba(255, 255, 255, 0.06));
     border-color: color-mix(
       in srgb,
@@ -666,7 +670,7 @@
       var(--theme-stroke, rgba(255, 255, 255, 0.14))
     );
     color: color-mix(in srgb, var(--semantic-error, #ef4444) 78%, white);
-    font-size: 10px;
+    font-size: var(--font-size-compact, 12px);
     text-transform: uppercase;
     letter-spacing: 0.6px;
   }
@@ -728,7 +732,7 @@
     font-variant-numeric: tabular-nums;
   }
   .pb-level-label {
-    font-size: 10px;
+    font-size: var(--font-size-compact, 12px);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.6px;
@@ -838,7 +842,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: 10px;
+    font-size: var(--font-size-compact, 12px);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.6px;
@@ -1110,6 +1114,35 @@
       grid-column: 1 / -1;
       justify-content: center;
       gap: 12px;
+      width: 100%;
+    }
+    /* At 12px a button sized to its word ran off a 360 phone in most
+       languages. The four share the row instead, and a long word takes a
+       second line with a hyphen. */
+    .pb-hold,
+    .pb-sound,
+    .pb-mirror,
+    .pb-stop {
+      flex: 1 1 0;
+      min-width: 0;
+      padding-inline: 4px;
+      white-space: normal;
+      hyphens: auto;
+      text-align: center;
+      line-height: 1.1;
+    }
+    .pb-level {
+      width: auto;
+      min-width: 68px;
+      max-width: 80px;
+      padding-inline: 4px;
+    }
+    .pb-level-label {
+      letter-spacing: 0;
+      white-space: normal;
+      hyphens: auto;
+      text-align: center;
+      line-height: 1.05;
     }
     .pb-divider {
       display: none;

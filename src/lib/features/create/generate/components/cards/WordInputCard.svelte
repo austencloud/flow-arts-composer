@@ -218,6 +218,42 @@ Replaces the old GenerationModeCard (Freeform/Spell toggle).
     opacity: 0.5;
   }
 
+  /* A short phone with a sequence showing leaves this card about 40px tall:
+     the title's 14px line and the 32px button stacked into each other. Under
+     64px the title sits beside the field, as it does on a wide panel. */
+  @container generate-card (height < 64px) {
+    .word-input-card {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.375rem;
+    }
+
+    /* The header is an inline-size container with no content width of its
+       own, so it gets room for its one word, as on the wide panel. */
+    .word-input-card :global(.card-header-container) {
+      flex: 0 0 3.5rem;
+      width: 3.5rem;
+    }
+
+    /* Spanish and Portuguese titles need about 53px; the header's side
+       padding would leave them 44 and cut "PALABRA" short. */
+    .word-input-card :global(.card-header) {
+      padding-inline: 0;
+    }
+
+    .input-row {
+      flex: 1 1 auto;
+      align-self: stretch;
+      min-width: 0;
+    }
+
+    .word-field {
+      height: auto;
+      min-height: 0;
+      align-self: stretch;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .word-input-card,
     .word-field {

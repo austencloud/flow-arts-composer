@@ -154,4 +154,18 @@
       padding-inline: 10px;
     }
   }
+
+  /* The side column of a phone held sideways (about 290 to 330 wide): beside
+     the Complete button the two hand names ran into each other, so Complete
+     takes its own row and the hand switch gets the full width. */
+  @container tool-panel (max-width: 340px) {
+    .dock-hand-row {
+      flex-wrap: wrap;
+    }
+
+    .dock-hand-picker,
+    .dock-action-slot {
+      flex: 1 1 100%;
+    }
+  }
 </style>

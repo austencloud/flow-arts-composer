@@ -10,6 +10,7 @@
   Mobile: Swipe left from left edge to exit (matches portal animation direction)
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { getDeviceDetector } from "#lib/shared/device/get-device-detector.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
@@ -233,7 +234,7 @@
         onclick={handleBackToModule}
         aria-label={t("action_go_back")}
       >
-        <i class="fas fa-chevron-left" aria-hidden="true"></i>
+        <i class={actionIconClass("back")} aria-hidden="true"></i>
       </button>
       <span class="back-header-title">{t("module_settings")}</span>
     </header>
@@ -314,6 +315,25 @@
     color: var(--foreground, #ffffff);
     font-family:
       -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+
+  /* Arrows point the way the page reads. In Arabic the back button sits on
+     the right and a box opens toward the left, so every back arrow and
+     drill-in chevron in Settings is mirrored, as Fuse's rule chevron is. The
+     swipe hint stays: it shows a finger moving from the screen's left edge,
+     which is physical, not reading order. Icons from the action icon map
+     (icon-mirror-rtl) are already turned by the shared rule in app.css, so
+     they are left out here; turning them twice would point them back. */
+  .settings-module:dir(rtl)
+    :global(
+      :is(
+          .fa-chevron-left,
+          .fa-chevron-right,
+          .fa-arrow-left,
+          .fa-arrow-right
+        ):not(.swipe-arrow > i, .icon-mirror-rtl)
+    ) {
+    transform: scaleX(-1);
   }
 
   /* Remove tap highlight across all settings buttons */

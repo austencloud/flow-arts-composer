@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { flushSync, setContext, type Snippet, type Component } from "svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { effectUiLabel } from "./effect-ui-label";
@@ -1477,7 +1478,7 @@
                 ),
               })}
             >
-              <i class="fas fa-arrow-left" aria-hidden="true"></i>
+              <i class={actionIconClass("back")} aria-hidden="true"></i>
             </button>
             <span class="tune-name"
               >{effectUiLabel(
@@ -1566,7 +1567,7 @@
               onclick={() => (detailOpen = false)}
               aria-label={t("effect_deep_all_effects")}
             >
-              <i class="fas fa-arrow-left" aria-hidden="true"></i>
+              <i class={actionIconClass("back")} aria-hidden="true"></i>
             </button>
             <span class="detail-name">{t("effect_deep_all_effects")}</span>
           </div>
@@ -1691,7 +1692,7 @@
         onclick={handleCustomizeClose}
         aria-label={t("effect_deep_back_to_effect_presets")}
       >
-        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        <i class={actionIconClass("back")} aria-hidden="true"></i>
         <span class="back-row-title">
           <span class="back-row-label"
             >{effectUiLabel(EFFECT_LABELS[activeEffect] ?? activeEffect)}</span

@@ -68,18 +68,3 @@ export function getColoredTextParts(text: string): ColoredTextPart[] {
     return [{ text: "-" }, wordPart];
   });
 }
-
-/**
- * Format a complete section header with colored text.
- * @param typeName The type name (e.g., "Type 3")
- * @param description The description (e.g., "Cross-Shift")
- * @param bold Whether to make the text bold
- * @returns HTML string with the complete colored header
- */
-export function formatSectionHeader(
-  typeName: string,
-  description: string,
-  bold = false
-): string {
-  return `${escapeHtml(typeName)}:&nbsp;${getColoredText(description, bold)}`;
-}

@@ -307,11 +307,12 @@ export async function waitForTunnelHookArtwork(
 }
 
 /**
- * Wait until a card is drawn: its loading state gone and its QR code in. A
- * card mounts on the frame it first shows, and the render keeps one capture
- * per beat, so capturing early kept the loading state (a dark card with a
- * spinner) or a mandala in the QR cell for the whole card. A card with no QR
- * has nothing pending there, so its loading state is what it waits for.
+ * Wait until a card is drawn: its loading state gone, every step drawn and its
+ * QR code in. A card mounts on the frame it first shows, and the render keeps
+ * one capture per beat (one for the whole clip on a ringed card), so capturing
+ * early kept the loading state (a dark card with a spinner), blank steps, steps
+ * with props and no arrows, or a mandala in the QR cell for the whole card. A
+ * card with no QR has nothing pending there.
  */
 export async function waitForChoreoCardReady(
   cardElement: HTMLElement,
@@ -323,14 +324,21 @@ export async function waitForChoreoCardReady(
   const loading = () =>
     cardElement.querySelector('[aria-busy="true"], .loading-placeholder') !==
     null;
-  if (!loading() && !qrPending()) return;
+  // A live card leaves its loading state as soon as its cells are placed,
+  // before each step has drawn; each step marks itself until it has.
+  const stepsDrawing = () =>
+    cardElement.querySelector('[data-card-cell-drawing="true"]') !== null;
+  const pending = () => loading() || stepsDrawing() || qrPending();
+  if (!pending()) return;
   const deadline = performance.now() + timeoutMs;
-  while (loading() || qrPending()) {
+  while (pending()) {
     if (performance.now() > deadline)
       throw new Error(
         loading()
           ? "The card was still loading when it was due to render."
-          : "The card's QR code was not ready to render."
+          : stepsDrawing()
+            ? "The card's steps were still drawing when it was due to render."
+            : "The card's QR code was not ready to render."
       );
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => resolve())

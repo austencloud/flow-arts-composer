@@ -21,10 +21,7 @@
   import type { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
   import type { FanAppearance } from "#lib/shared/pictograph/prop/domain/fan-appearance.js";
   import type { ViewerPlaybackState } from "../domain/viewer-prop-groups";
-  import type {
-    PlaybackMode,
-    StepPlaybackStepSize,
-  } from "#lib/shared/animation-engine/state/animation-panel-state.svelte.js";
+  import type { PlaybackMode } from "#lib/shared/animation-engine/state/animation-panel-state.svelte.js";
   import { getEffectsConfigContext } from "#lib/shared/effects/state/effects-config-context.js";
   import { getAnimationVisibilityManager } from "#lib/shared/animation-engine/state/animation-visibility-state.svelte.js";
   import { animationSettings } from "#lib/shared/animation-engine/state/animation-settings-state.svelte.js";
@@ -240,12 +237,6 @@
   // poster off the rendered canvas.
   const effectsForSave = getEffectsConfigContext();
   let artBodyEl = $state<HTMLDivElement | null>(null);
-
-  // Playback display state read from the live panel state, so the rail's
-  // Playback pane mirrors the 2D transport.
-  const stepSize = $derived<StepPlaybackStepSize>(
-    playback.animationState.stepPlaybackStepSize ?? 1
-  );
 
   let tunnelAttemptActive = false;
   let tunnelDeliveryNeedsRetry = false;
@@ -501,7 +492,7 @@
     })
   );
   // Stamp the look so variant exports of one sequence don't collide.
-  const tunnelSuffix = $derived(`-tunnel-${controller.activeLook.id}`);
+  const tunnelSuffix = $derived(`-tunnel-${controller.configKey}`);
 
   $effect(() => {
     const exporting = exportState.isExporting;
@@ -899,7 +890,6 @@
       {saveTunnelLabel}
       {bpm}
       {playbackMode}
-      {stepSize}
       isPlaying={sharedTunnelCanvas && artType === "tunnel"
         ? playback.isPlaying
         : artType === "tunnel"
@@ -907,7 +897,6 @@
           : playback.isPlaying}
       {onBpmChange}
       {onPlaybackModeChange}
-      onStepSizeChange={() => {}}
       onPlaybackToggle={sharedTunnelCanvas && artType === "tunnel"
         ? onPlaybackToggle
         : artType === "tunnel"

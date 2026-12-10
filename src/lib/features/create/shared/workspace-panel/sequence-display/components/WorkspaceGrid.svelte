@@ -1707,6 +1707,8 @@
   /* ===== A LOOP's waiting repeat =====
      The block already has the shape the finished LOOP will have: a place for
      each step of the repeat, then the repeat itself, faint, once it is known.
+     Until then a place is a plain empty cell: an outline round nothing reads
+     as somewhere to drop a step.
      Making it brings the same cells up to full strength, so nothing moves. */
   .timeline-cell.waiting {
     background: var(--dm-pictograph-bg, #0a0a0f);
@@ -1731,7 +1733,7 @@
     position: absolute;
     inset: 5px;
     z-index: 2;
-    border: 1px dashed
+    border: 1px solid
       color-mix(in oklab, var(--theme-text, #fff) 34%, transparent);
     border-radius: 8px;
     opacity: 0;
@@ -1743,7 +1745,7 @@
       border-color var(--duration-fast) var(--ease-out);
   }
 
-  .timeline-cell.waiting::before {
+  .timeline-cell.waiting.ready::before {
     opacity: 1;
   }
 
@@ -1752,7 +1754,6 @@
   .timeline-cell.waiting.ready::before,
   .timeline-cell.repeat-member:not(.waiting)::before {
     inset: 1px;
-    border-style: solid;
     border-color: var(--waiting-ink);
     border-radius: 4px;
   }
@@ -1952,10 +1953,6 @@
       opacity: 0;
     }
 
-    .timeline-cell.waiting:not(.ready)::before {
-      opacity: 0;
-    }
-
     .timeline-cell.waiting.ready::before {
       border-color: color-mix(
         in oklab,
@@ -2039,6 +2036,22 @@
 
   .timeline-row:last-child > .step-container:last-child {
     border-end-end-radius: var(--block-radius);
+  }
+
+  /* A start with no steps yet is the whole block, so it closes its own right
+     edge: without this it showed square corners and no right seam, and read as
+     cut off. */
+  .grid-surface.timeline:not(:has(.timeline-row > .step-container))
+    .timeline-start-column
+    > .timeline-cell {
+    border-start-end-radius: var(--block-radius);
+    border-end-end-radius: var(--block-radius);
+  }
+
+  .grid-surface.timeline:not(:has(.timeline-row > .step-container))
+    .timeline-start-column
+    > .timeline-cell::after {
+    border-inline-end: 1px solid var(--seam);
   }
 
   /* The mandala is a cell of the block: the seams frame it, and it takes the

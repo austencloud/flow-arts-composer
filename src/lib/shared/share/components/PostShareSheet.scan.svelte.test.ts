@@ -142,15 +142,25 @@ describe("PostShareSheet Show QR code", () => {
     });
   });
 
-  it("never draws a code of the inline link for a guest", async () => {
+  it("leaves Show QR code off Home for a guest with no link", async () => {
     openSheet(false);
+
+    await expect
+      .element(page.getByRole("button", { name: t("share_copy_link") }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: t("share_show_qr") }))
+      .not.toBeInTheDocument();
+    expect(createShortCode).not.toHaveBeenCalled();
+    expect(generateUrlAsImage).not.toHaveBeenCalled();
+  });
+
+  it("still offers a guest the code of a link the sequence already has", async () => {
+    openSheet(false, "https://tkaflowarts.com/sequence/Ab12");
 
     await page.getByRole("button", { name: t("share_show_qr") }).click();
 
-    await expect
-      .element(page.getByText(t("share_save_sequence_link")))
-      .toBeInTheDocument();
+    await expect.poll(() => generateUrlAsImage.mock.calls.length).toBe(1);
     expect(createShortCode).not.toHaveBeenCalled();
-    expect(generateUrlAsImage).not.toHaveBeenCalled();
   });
 });

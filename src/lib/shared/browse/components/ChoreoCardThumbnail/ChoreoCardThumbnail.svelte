@@ -839,36 +839,36 @@ Variation support:
   <SyncStatusBadge status={displayedSequence.syncStatus} />
 
   {#if (showLength && stepCount > 0) || (displayedSequence.publicPerformanceCount ?? 0) > 0}
-  <span class="card-info">
-  {#if showLength && stepCount > 0}
-    <span class="card-badge step-count">
-      {tDynamic(
-        stepCount === 1 ? "create_deep_step_count_one" : "browse_n_steps",
-        { count: stepCount }
-      )}
+    <span class="card-info">
+      {#if showLength && stepCount > 0}
+        <span class="card-badge step-count">
+          {tDynamic(
+            stepCount === 1 ? "create_deep_step_count_one" : "browse_n_steps",
+            { count: stepCount }
+          )}
+        </span>
+      {/if}
+      {#if (displayedSequence.publicPerformanceCount ?? 0) > 0}
+        <span
+          class="card-badge performance-count"
+          aria-label={tDynamic(
+            displayedSequence.publicPerformanceCount === 1
+              ? "browse_results_public_performance_one"
+              : "browse_results_public_performance_many",
+            { count: displayedSequence.publicPerformanceCount ?? 0 }
+          )}
+          title={tDynamic(
+            displayedSequence.publicPerformanceCount === 1
+              ? "browse_results_public_performance_one"
+              : "browse_results_public_performance_many",
+            { count: displayedSequence.publicPerformanceCount ?? 0 }
+          )}
+        >
+          <i class="fas fa-play" aria-hidden="true"></i>
+          {displayedSequence.publicPerformanceCount}
+        </span>
+      {/if}
     </span>
-  {/if}
-  {#if (displayedSequence.publicPerformanceCount ?? 0) > 0}
-    <span
-      class="card-badge performance-count"
-      aria-label={tDynamic(
-        displayedSequence.publicPerformanceCount === 1
-          ? "browse_results_public_performance_one"
-          : "browse_results_public_performance_many",
-        { count: displayedSequence.publicPerformanceCount ?? 0 }
-      )}
-      title={tDynamic(
-        displayedSequence.publicPerformanceCount === 1
-          ? "browse_results_public_performance_one"
-          : "browse_results_public_performance_many",
-        { count: displayedSequence.publicPerformanceCount ?? 0 }
-      )}
-    >
-      <i class="fas fa-play" aria-hidden="true"></i>
-      {displayedSequence.publicPerformanceCount}
-    </span>
-  {/if}
-  </span>
   {/if}
 
   {#if selectionMode || isLongPressing}
@@ -1142,6 +1142,23 @@ Variation support:
     align-items: center;
     gap: 4px;
     pointer-events: none;
+  }
+
+  /* A narrow card has no room for the length beside the chips: with play and
+     the variation counter it needs about 200px in German ("4 Schritte"), and
+     about 150px beside play alone. There it sat half under the play button.
+     The card already shows every step, numbered, so a card that narrow leaves
+     the length out instead. */
+  @container choreo-card (max-width: 209px) {
+    /* The chips are other components' buttons, so the child test is global. */
+    .choreo-card:has(.card-chips > :global(:nth-child(2))) .step-count {
+      display: none;
+    }
+  }
+  @container choreo-card (max-width: 149px) {
+    .step-count {
+      display: none;
+    }
   }
 
   .card-badge {

@@ -125,8 +125,8 @@
   }
 
   /* Under the board a slot is a square tile: the found pair fills it and
-     its name sits in the top corner. An empty slot is a dashed outline
-     holding the placement's symbol. */
+     its name sits in the top corner. An empty slot is a quiet place holding
+     the placement's symbol. */
   li {
     position: relative;
     display: grid;
@@ -139,6 +139,12 @@
       background-color var(--transition-normal),
       border-color var(--transition-normal),
       box-shadow var(--transition-normal);
+  }
+
+  /* A tile not found yet is a quiet, empty place in the set, not a button:
+     no outline, only its faint ground and symbol. */
+  li:not(.filled) {
+    border-color: transparent;
   }
 
   li.filled {

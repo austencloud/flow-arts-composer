@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { getLocale, t } from "#lib/shared/i18n/i18n.svelte.js";
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
   import { UndoOperationType } from "../../../../services/undo-manager";
@@ -86,20 +87,114 @@
       : historyButtonText
   );
 
+  // A focused button that runs out of history goes disabled, and the browser
+  // drops focus to the page: the next Tab started over at the skip link. So
+  // focus moves on as it goes: to the other button of the pair if that one
+  // can act, else to the last step on the grid, else to the main content.
+  let buttonElement = $state<HTMLButtonElement | null>(null);
+  $effect.pre(() => {
+    if (canAct || !buttonElement) return;
+    if (document.activeElement !== buttonElement) return;
+    const from = buttonElement;
+    void tick().then(() => moveFocusOnFrom(from));
+  });
+
+  function moveFocusOnFrom(from: HTMLElement) {
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== from) return;
+    const partner = from.parentElement?.querySelector<HTMLButtonElement>(
+      direction === "undo" ? "[data-redo-shortcut]" : "[data-undo-shortcut]"
+    );
+    if (partner && !partner.disabled) {
+      partner.focus();
+      return;
+    }
+    const cells = (
+      from.closest(".layout-wrapper") ?? document
+    ).querySelectorAll<HTMLElement>(
+      ".workspace-container .step-cell:not(.invisible)"
+    );
+    const lastCell = cells[cells.length - 1];
+    if (lastCell) {
+      lastCell.focus();
+      return;
+    }
+    const main = document.getElementById("main-content");
+    if (!main) return;
+    if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+    main.focus({ preventScroll: true });
+  }
+
   // Simple click handler
   function handleAction() {
     hapticService?.trigger("selection");
+    // Only a button that held focus hands it on. Ctrl+Z with focus on the
+    // page also runs this, and must leave focus where it was.
+    const hadFocus =
+      !!buttonElement && document.activeElement === buttonElement;
     const success =
       direction === "undo"
         ? CreateModuleState.undo()
         : CreateModuleState.redo();
     if (success) {
       onAction();
+      if (hadFocus) handOnFocusIfRemoved(buttonElement);
     }
+  }
+
+  // Undo back to an empty sequence swaps the workspace for the start screen,
+  // which hides or removes these buttons instead of disabling them, so focus
+  // fell to the page. For a moment after the press, if focus lands on the
+  // page, it goes to the same button in its new place (so Enter on Redo
+  // keeps redoing), else the other button of the pair, else the first start
+  // tile.
+  function handOnFocusIfRemoved(from: HTMLElement | null) {
+    if (!from) return;
+    const deadline = performance.now() + 2500;
+    const shown = (element: HTMLElement) =>
+      element.isConnected &&
+      !element.closest("[inert]") &&
+      element.getClientRects().length > 0;
+    const attempt = () => {
+      const active = document.activeElement as HTMLElement | null;
+      const lost =
+        !active ||
+        active === document.body ||
+        (active === from && !shown(from));
+      if (!lost) {
+        if (performance.now() < deadline) requestAnimationFrame(attempt);
+        return;
+      }
+      const usable = (selector: string) =>
+        Array.from(document.querySelectorAll<HTMLButtonElement>(selector)).find(
+          (button) => button !== from && !button.disabled && shown(button)
+        );
+      const same = usable(
+        direction === "undo" ? "[data-undo-shortcut]" : "[data-redo-shortcut]"
+      );
+      const partner = usable(
+        direction === "undo" ? "[data-redo-shortcut]" : "[data-undo-shortcut]"
+      );
+      const target =
+        same ??
+        partner ??
+        Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '[data-testid="start-placement-picker"] [data-start-morph-tile]'
+          )
+        ).find(shown);
+      if (target) {
+        target.focus();
+        return;
+      }
+      if (performance.now() < deadline) requestAnimationFrame(attempt);
+    };
+    requestAnimationFrame(attempt);
   }
 </script>
 
 <button
+  bind:this={buttonElement}
   type="button"
   data-undo-shortcut={direction === "undo" ? "" : undefined}
   data-redo-shortcut={direction === "redo" ? "" : undefined}

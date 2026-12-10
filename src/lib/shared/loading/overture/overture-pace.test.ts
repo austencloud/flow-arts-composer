@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   CRUISE_SHARE,
+  DEFAULT_BOOT_MS,
   MIN_SPEED,
   PACE_SAMPLES,
   PACE_TARGET,
@@ -231,6 +233,20 @@ describe("the learned boot length", () => {
     expect(expectedBootMs(5000, PROFILE)).toBe(5000);
     expect(expectedBootMs(null, PROFILE)).toBe(6380);
     expect(expectedBootMs(null, { t: { ready: 3000 } })).toBe(3000);
-    expect(expectedBootMs(null, null)).toBe(6380);
+    expect(expectedBootMs(null, null)).toBe(DEFAULT_BOOT_MS);
+  });
+});
+
+describe("the first visit's boot length", () => {
+  // The boot bar (app.html) and the overture drawing pace a first visit from
+  // two copies of the same measured boot. If they drift, the bar and the
+  // drawing finish at different moments on the same screen.
+  it("matches the boot screen's default profile", () => {
+    const page = readFileSync("src/app.html", "utf8");
+    const profile = page.match(
+      /var __tkaDefaultBootProfile = \{[\s\S]*?composed:\s*(\d+)/
+    );
+    expect(profile?.[1]).toBeDefined();
+    expect(Number(profile![1])).toBe(DEFAULT_BOOT_MS);
   });
 });

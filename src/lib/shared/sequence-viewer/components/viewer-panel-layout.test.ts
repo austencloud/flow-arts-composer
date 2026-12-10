@@ -148,6 +148,54 @@ describe("Practice on a phone held sideways", () => {
       resolveViewerPaneRevealReady({ ...foot, minHeight: undefined, height: 188 })
     ).toBe(false);
   });
+
+  // A 390x844 phone with Share open: the stage above the sheet is 415 tall and
+  // each stacked pane settles at 208, under the general floor. Both used to
+  // stay hidden, leaving an empty stage behind the sheet.
+  it("shows both side-by-side panes once each nearly fills its half of a short stage", () => {
+    const shared = {
+      focusedPane: null,
+      direction: "vertical" as const,
+      width: 390,
+      stageWidth: 390,
+      stageHeight: 415,
+    };
+    expect(
+      resolveViewerPaneRevealReady({ ...shared, pane: "animation", height: 208 })
+    ).toBe(true);
+    expect(
+      resolveViewerPaneRevealReady({ ...shared, pane: "image", height: 207 })
+    ).toBe(true);
+    // Still a sliver while it opens: wait.
+    expect(
+      resolveViewerPaneRevealReady({ ...shared, pane: "image", height: 60 })
+    ).toBe(false);
+    // A focused pane fills the stage, so it waits for most of the whole stage.
+    expect(
+      resolveViewerPaneRevealReady({
+        ...shared,
+        focusedPane: "animation",
+        pane: "animation",
+        height: 208,
+      })
+    ).toBe(false);
+  });
+
+  it("keeps the general floor for side-by-side panes on a roomy stage", () => {
+    const roomy = {
+      focusedPane: null,
+      direction: "horizontal" as const,
+      height: 800,
+      stageWidth: 1200,
+      stageHeight: 800,
+    };
+    expect(
+      resolveViewerPaneRevealReady({ ...roomy, pane: "animation", width: 200 })
+    ).toBe(false);
+    expect(
+      resolveViewerPaneRevealReady({ ...roomy, pane: "animation", width: 600 })
+    ).toBe(true);
+  });
 });
 
 describe("the Card's motion box after the user resizes the split", () => {

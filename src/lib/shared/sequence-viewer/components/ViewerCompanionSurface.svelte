@@ -145,6 +145,7 @@
             ? false
             : playback.isPlaying || playback.highlightedStepIndex !== null}
         onStepClick={studioCard ? undefined : cardStepClick}
+        redrawWave={!studioCard}
         zoomSteps={cardStepZoom}
         onZoomAction={onCardAction}
         {onQrPlayClick}

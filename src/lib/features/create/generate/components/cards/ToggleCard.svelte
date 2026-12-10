@@ -109,26 +109,30 @@ alone, centred at the sibling value size. A tap still switches the option.
   data-ghost-kind="generate-option"
   data-ghost-label={title}
 >
-  <div class="card-header-wrapper">
-    <CardHeader {title} {headerFontSize} />
-  </div>
+  <!-- No box of its own (display: contents) except on a short, wide card,
+       where it seats the heading beside the pair (see the container query). -->
+  <div class="toggle-body">
+    <div class="card-header-wrapper">
+      <CardHeader {title} {headerFontSize} />
+    </div>
 
-  <!-- Toggle Options Container -->
-  <div class="toggle-options">
-    <ToggleOption
-      label={option1.label}
-      icon={option1.icon}
-      isActive={isOption1Active}
-      isLandscapeMobile={state.isLandscapeMobile}
-      optionsAreSideBySide={state.optionsAreSideBySide}
-    />
-    <ToggleOption
-      label={option2.label}
-      icon={option2.icon}
-      isActive={isOption2Active}
-      isLandscapeMobile={state.isLandscapeMobile}
-      optionsAreSideBySide={state.optionsAreSideBySide}
-    />
+    <!-- Toggle Options Container -->
+    <div class="toggle-options">
+      <ToggleOption
+        label={option1.label}
+        icon={option1.icon}
+        isActive={isOption1Active}
+        isLandscapeMobile={state.isLandscapeMobile}
+        optionsAreSideBySide={state.optionsAreSideBySide}
+      />
+      <ToggleOption
+        label={option2.label}
+        icon={option2.icon}
+        isActive={isOption2Active}
+        isLandscapeMobile={state.isLandscapeMobile}
+        optionsAreSideBySide={state.optionsAreSideBySide}
+      />
+    </div>
   </div>
 
   <!-- Short, narrow card: the chosen option alone (see the container query). -->
@@ -345,6 +349,55 @@ alone, centred at the sibling value size. A tap still switches the option.
      (over 3.5:1) keep the pair side by side; taller ones keep it stacked. */
   .single-value {
     display: none;
+  }
+
+  .toggle-body {
+    display: contents;
+  }
+
+  /* A short card wider than 3.5:1 (a phone held sideways) hid its heading
+     under 65px, so the Grid card was the one card on the screen with no name.
+     There the heading sits beside the pair, as the Word card's does. Under
+     300px wide (level 3 puts a third card in the row) the pair needs all of
+     it, so the card stays as it was. */
+  @container toggle-card (height < 65px) and (aspect-ratio > 3.5) and (width >= 300px) {
+    .toggle-body {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: clamp(4px, 1.5cqi, 8px);
+      width: 100%;
+      height: 100%;
+    }
+
+    .card-header-wrapper {
+      display: block;
+      flex: none;
+      width: auto;
+    }
+
+    /* The header measures nothing of its own (an inline-size container), so
+       it sizes to its word here; side padding off, as on the Word card. */
+    .card-header-wrapper :global(.card-header-container) {
+      container-type: normal;
+      width: auto;
+    }
+
+    .card-header-wrapper :global(.card-header) {
+      padding-inline: clamp(6px, 3cqi, 12px) 0;
+      width: auto;
+    }
+
+    .card-header-wrapper :global(.card-title) {
+      flex: none;
+      overflow: visible;
+    }
+
+    .toggle-options {
+      flex: 1 1 auto;
+      min-width: 0;
+      align-self: stretch;
+    }
   }
 
   @container toggle-card (height < 70px) and (aspect-ratio <= 3.5) {

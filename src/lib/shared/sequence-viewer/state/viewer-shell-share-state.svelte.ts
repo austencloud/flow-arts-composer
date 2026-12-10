@@ -7,6 +7,17 @@ import type { TunnelViewController } from "../tunnel/tunnel-view-controller.svel
 import type { ShareArtifact } from "#lib/shared/share/services/post-handoff.js";
 import { copyEmbedCode } from "#lib/shared/share/services/post-handoff.js";
 import { buildEmbedSnippet } from "#lib/shared/share/services/embed-snippet.js";
+import { isInlineEncoded } from "#lib/shared/navigation/services/inline-qr-envelope.js";
+import { VIEWER_STATE_PARAM_NAMES } from "../services/viewer-url-state-params";
+
+// The view a scan reopens: which tab, the split, effects and columns. The
+// full settings blob ("s") stays out. Copy link pins every field, which runs
+// to thousands of characters, past what a QR code holds at all and far past
+// what a phone reads at arm's length; the preview words go too, since the
+// short code alone finds the sequence.
+const SCAN_VIEW_PARAM_NAMES = VIEWER_STATE_PARAM_NAMES.filter(
+  (name) => name !== "s"
+);
 import type { SequenceSendSession } from "#lib/shared/inbox/state/send-sequence-state.svelte.js";
 
 type ViewerShareActionId = "share-sequence" | "send-sequence" | "copy-link";
@@ -117,6 +128,31 @@ export function createViewerShellShareState(
       const match = parsed.pathname.match(/\/sequence\/([^/]+)\/?$/);
       const code = match?.[1];
       return code ? decodeURIComponent(code) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The address Show QR code draws: the sequence's short code with the view
+   * that is open, short enough to scan. Null while the sequence has only an
+   * inline link: a code of that is too dense to read off a phone, so none is
+   * drawn (the October 26 rule in sharing-export-experience.md).
+   */
+  function scanLink(): string | null {
+    const code = currentSequenceCode();
+    if (!code || isInlineEncoded(code)) return null;
+    try {
+      const shared = new URL(inputs.getContext().getShareUrl());
+      const scan = new URL(
+        `/sequence/${encodeURIComponent(code)}`,
+        shared.origin
+      );
+      for (const name of SCAN_VIEW_PARAM_NAMES) {
+        const value = shared.searchParams.get(name);
+        if (value) scan.searchParams.set(name, value);
+      }
+      return scan.toString();
     } catch {
       return null;
     }
@@ -402,6 +438,7 @@ export function createViewerShellShareState(
     ensureSendSession,
     resetSendSession,
     currentViewParams,
+    scanLink,
     copyShareLink,
     copyEmbedSnippet,
     shareLinkNatively,

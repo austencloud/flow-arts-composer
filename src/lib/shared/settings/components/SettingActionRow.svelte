@@ -7,6 +7,7 @@
   says what the press does.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import type { Snippet } from "svelte";
 
   interface Props {
@@ -61,7 +62,7 @@
   {#if actionLabel || opensPage}
     <span class="action-end" aria-hidden="true">
       {#if actionLabel}<span>{actionLabel}</span>{/if}
-      {#if opensPage}<i class="fas fa-chevron-right"></i>{/if}
+      {#if opensPage}<i class={actionIconClass("forward")}></i>{/if}
     </span>
   {/if}
 </button>

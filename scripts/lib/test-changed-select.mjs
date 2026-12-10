@@ -9,7 +9,9 @@
  *   mentions      the test's text names the changed file (contract tests read
  *                 source as text, so the import graph misses them)
  *   domain        the change sits in a domain that has tests/unit/<domain>/
- *   package       a workspace package changed; its own `test` script runs
+ *   app-wide      the change sits under a folder one of APP_WIDE_RULE_TESTS
+ *                 walks, holding every file in it to one rule
+ *   package      a workspace package changed; its own `test` script runs
  *   full-suite    test config, setup, dependencies or a root config changed
  *
  * The import-graph reason (`imports`) is not decided here. Vitest's own
@@ -234,6 +236,67 @@ export function isRelatableSource(path) {
   return RELATABLE.test(normalized);
 }
 
+/**
+ * Tests that walk a source folder and hold every file in it to one rule. They
+ * import nothing they judge and name no file, so neither the import graph nor
+ * a mention ties them to a change: on 2026-12-06 a component edit broke
+ * motion-coverage, passed the finish gate and left main red. Each one runs
+ * whenever a change lands under a folder it walks (`under`). Add a test here
+ * when it finds its subjects by walking the tree; together they take about 13
+ * seconds on a quiet machine.
+ */
+export const APP_WIDE_RULE_TESTS = [
+  {
+    test: "src/lib/shared/transitions/motion-coverage.test.ts",
+    under: ["src/"],
+  },
+  {
+    test: "src/lib/shared/transitions/reduced-motion-css.test.ts",
+    under: ["src/"],
+  },
+  {
+    test: "src/lib/shared/analytics/replay-css-shorthand.test.ts",
+    under: ["src/"],
+  },
+  {
+    test: "tests/unit/i18n-catalog-contract.test.ts",
+    under: ["src/", "messages/"],
+  },
+  { test: "tests/unit/i18n-t-import-contract.test.ts", under: ["src/"] },
+  { test: "tests/unit/layout/layout-scan.test.ts", under: ["src/"] },
+  {
+    test: "tests/unit/public-collection-count-contract.test.ts",
+    under: ["src/"],
+  },
+  {
+    test: "tests/unit/share-intake/share-intake-host-contract.test.ts",
+    under: ["src/"],
+  },
+  {
+    test: "tests/unit/svelte/pre-effect-declaration-order.test.ts",
+    under: ["src/"],
+  },
+  {
+    test: "tests/unit/theme-shadow-whole-value-contract.test.ts",
+    under: ["src/"],
+  },
+  { test: "tests/unit/video-editor-bound-only.test.ts", under: ["src/"] },
+  { test: "tests/unit/worker-import-graph.test.ts", under: ["src/"] },
+  { test: "tests/unit/ssr-emptied-routes.test.ts", under: ["src/routes/"] },
+  {
+    test: "tests/unit/public-layout-landing-pin-contract.test.ts",
+    under: ["src/routes/(public)/"],
+  },
+  {
+    test: "tests/unit/guide-fit-type-roles-contract.test.ts",
+    under: ["src/routes/(public)/guide/"],
+  },
+  {
+    test: "tests/unit/test-pages-never-default-to-aaaa.test.ts",
+    under: ["src/routes/test/"],
+  },
+];
+
 const COMPONENT_TEST = /\.svelte\.(?:test|spec)\.[jt]s$/;
 
 /**
@@ -287,6 +350,11 @@ export function selectTests({
       for (const test of indexPaths)
         if (dirs.some((dir) => test.startsWith(dir)))
           add(test, "domain", domain);
+    }
+
+    for (const { test, under } of APP_WIDE_RULE_TESTS) {
+      const folder = under.find((prefix) => path.startsWith(prefix));
+      if (folder && indexSet.has(test)) add(test, "app-wide", folder);
     }
 
     const pkg = packageOf(path);

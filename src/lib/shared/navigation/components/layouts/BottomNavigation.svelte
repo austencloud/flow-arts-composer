@@ -543,6 +543,14 @@
     }
   }
 
+  /* A tablet-wide bar has room to spare: German "Benachrichtigungen" is
+     about 91px and ran past both sides of an 80px button. */
+  @container bottom-nav (min-width: 640px) {
+    .bottom-navigation :global(.nav-button.section) {
+      max-width: 112px;
+    }
+  }
+
   /* Compact labels mode (400-519px) */
   @container bottom-nav (min-width: 400px) and (max-width: 519px) {
     .bottom-navigation :global(.nav-label-compact) {

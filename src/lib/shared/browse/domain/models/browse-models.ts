@@ -63,23 +63,6 @@ export interface BrowseLoadingState {
   errorMessage: string | null;
 }
 
-// Factory functions
-export function createDefaultDisplayState(): BrowseDisplayState {
-  return {
-    currentView: "filter_selection",
-    selectedSequence: null,
-    isSequenceDetailOpen: false,
-  };
-}
-
-export function createDefaultLoadingState(): BrowseLoadingState {
-  return {
-    isLoading: false,
-    hasError: false,
-    errorMessage: null,
-  };
-}
-
 // Simple state for persistence (if needed)
 export interface CompleteBrowseState {
   lastUpdated: Date;

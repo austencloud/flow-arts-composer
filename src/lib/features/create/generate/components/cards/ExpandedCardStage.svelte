@@ -10,8 +10,8 @@
     which the container renders this into through its expandedCard snippet.
     The grid is the cards' footprint (centered, capped per breakpoint), so
     the grown card never overhangs it. The Level toolbar above stays.
-    Two cards leave it for the viewport on a short window: LOOP under 700px
-    of window (centered), and Customize when the footprint is under 480px
+    Three cards leave it for the viewport on a short window: LOOP under 700px
+    of window (centered), and Customize or Timing when the footprint is under 480px
     (fill on a window under 520px tall, a phone on its side; float above).
   - stacked: portaled to the app's overlay layer and fixed to the viewport,
     bottom nav included. It cannot stay inside the settings container:
@@ -118,16 +118,19 @@
   // it (a sideways phone, a short laptop window) the grid was a scrolling slot
   // of half-rows, so it takes the window instead. An unmeasured footprint
   // keeps the stage.
+  // Timing and direction (one side: Free, six modes and Match turns) needs
+  // about the same: in a shorter footprint it scrolled, down to a slot that
+  // showed only Free on a sideways phone. It leaves the same way.
   const CUSTOMIZE_STAGE_MIN_HEIGHT = 480;
-  const customizeLeavesFootprint = $derived(
-    openCard === "customize" &&
+  const leavesShortFootprint = $derived(
+    (openCard === "customize" || openCard === "tnd") &&
       footprintHeight > 0 &&
       footprintHeight < CUSTOMIZE_STAGE_MIN_HEIGHT
   );
   const destination = $derived(
     isDesktopLayout &&
       !(openCard === "loop" && viewportHeight < 700) &&
-      !customizeLeavesFootprint
+      !leavesShortFootprint
       ? "stage"
       : "viewport"
   );
@@ -145,13 +148,13 @@
   // the screen, except LOOP and Setups, which stay bottom panels there
   // whatever the height. Anything wider floats on a tall window and rests on the bottom
   // edge on a short one. A desktop window too short for the LOOP stage keeps
-  // its centered panel; Customize leaving a short footprint fills a sideways
+  // its centered panel; Customize or Timing leaving a short footprint fills a sideways
   // phone and floats on anything taller.
   const presentation = $derived(
     destination !== "viewport"
       ? "stage"
       : isDesktopLayout
-        ? openCard === "customize"
+        ? openCard === "customize" || openCard === "tnd"
           ? viewportHeight < SIDEWAYS_PHONE_MAX_HEIGHT
             ? "fill"
             : "float"
@@ -759,16 +762,24 @@
     margin-inline: auto;
   }
 
+  /* The cards' box is shorter than a Combo with its settings and summary
+     (527px against 564px on a 1440x900 laptop), and the choices scrolled
+     inside the panel. The panel stays centred on the cards but may grow into
+     the empty bands above and below them, up to the settings area under the
+     Level bar (100cqh is the settings-grid container). */
   .expanded-card-stage[data-destination="stage"][data-card-id="loop"]
     > :global(.loop-expanded-overlay) {
     position: relative;
     inset: auto;
     width: 100%;
     min-height: 0;
-    max-height: 100%;
+    max-height: max(
+      100%,
+      calc(100cqh - var(--generate-level-toolbar-height, 4.75rem) - 1.5rem)
+    );
   }
 
-  /* A phone held upright, or Customize on a phone held sideways: the whole
+  /* A phone held upright, or Customize or Timing on a phone held sideways: the whole
      screen, bottom nav included. */
   .expanded-card-stage[data-presentation="fill"] {
     /* behind the status bar: the stage's surface runs under it; the panel inside pads below it */

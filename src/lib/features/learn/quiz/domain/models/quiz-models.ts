@@ -12,7 +12,6 @@ import type {
   QuizType,
   QuizView,
 } from "../enums/quiz-enums";
-import type { LetterCategory } from "../../../codex/domain/types/codex-types";
 
 /**
  * Config data for a lesson type.
@@ -133,18 +132,6 @@ export interface QuizState {
   activeSession: QuizSession | null;
   isLoading: boolean;
   error: string | null;
-}
-export interface QuizConfig {
-  id?: string; // Added for QuizRepoManager usage
-  type: string;
-  name: string;
-  description: string;
-  includedCategories: LetterCategory[];
-  includedLetters?: string[];
-  excludedLetters?: string[];
-  categories?: LetterCategory[]; // Added for QuizRepoManager usage
-  letters?: string[]; // Added for QuizRepoManager usage
-  difficulty?: number; // Added for QuizRepoManager usage
 }
 
 export interface QuizAnswerResult {

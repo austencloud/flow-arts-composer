@@ -44,12 +44,17 @@
     compact = false,
     sourceMenu,
     subtitle = null,
+    backStep = null,
   }: {
     compact?: boolean;
     /** The Source menu, when the scope bar gives its row to the content. */
     sourceMenu?: Snippet;
     /** A short line under the current title (the pile's count). */
     subtitle?: string | null;
+    /** A step back inside the current screen (the laptop's cards back to
+     * their ask screen). When set, the back box takes it instead of the
+     * trail's crumb, so the page has one back arrow, not two. */
+    backStep?: { label: string; onclick: () => void } | null;
   } = $props();
 
   const navigation = tryGetBrowseNavigationContext();
@@ -150,11 +155,35 @@
         </div>
       </div>
     {:else}
-      <div class="trail-row">
+      <!-- A phone row with a screen's own buttons as well as the Source menu
+           or Filters (a collection: Follow, its menu, Source, Filters,
+           search) has no room for words: those two shrink to their icons,
+           so every button stays on the screen and the title keeps a slot. -->
+      <div
+        class="trail-row"
+        class:crowded={compact &&
+          !!actions &&
+          !!sourceMenu &&
+          !!filters &&
+          !!search}
+      >
         <!-- The back box keeps its space on Browse home so the trail never
              shifts sideways when it appears. -->
         <div class="back-slot">
-          {#if back}
+          {#if backStep}
+            <PanelButton
+              variant="secondary"
+              ariaLabel={t("browse_verified_back_to", {
+                destination: backStep.label,
+              })}
+              title={t("browse_verified_back_to", {
+                destination: backStep.label,
+              })}
+              onclick={backStep.onclick}
+            >
+              <i class="fas fa-chevron-left" aria-hidden="true"></i>
+            </PanelButton>
+          {:else if back}
             <PanelButton
               variant="secondary"
               ariaLabel={t("browse_verified_back_to", {
@@ -200,7 +229,9 @@
                   mode="swap"
                 >
                   <h1 class="current-label" class:pending={!current.label}>
-                    {current.label}
+                    <!-- A typed name ("8-step caps") keeps its own direction
+                         on a right-to-left page. -->
+                    <bdi>{current.label}</bdi>
                   </h1>
                 </Crossfade>
                 {#if subtitle !== null}
@@ -406,6 +437,34 @@
   .source-slot {
     min-width: 0;
     flex: 0 1 auto;
+  }
+
+  /* Crowded phone row: Source and Filters become 44px icon buttons. The
+     names stay in their accessible labels; a collection writes its whole
+     name on the line under the bar, which also keeps the count. */
+  .crowded .source-slot :global(.chip-label),
+  .crowded .source-slot :global(.chip-arrow),
+  .crowded .action-slot :global(.filters-pill-count) {
+    display: none;
+  }
+  /* The title's Crossfade box takes the slot's width, so a long name ends in
+     "…" instead of being cut mid-letter. */
+  .crowded .crumb-current > :global(*) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* A flex title never shows "…"; a block one with a 44px line does. */
+  .crowded .current-label {
+    display: block;
+    line-height: 44px;
+    /* A Latin name in an Arabic page keeps its start: "Gag…", not "…APs". */
+    unicode-bidi: plaintext;
+  }
+  .crowded .source-slot :global(.filter-chip),
+  .crowded .action-slot :global(.filters-pill) {
+    min-width: 44px;
+    padding-inline: 0;
+    justify-content: center;
   }
 
   /* A name still loading keeps its slot so the row does not jump. */

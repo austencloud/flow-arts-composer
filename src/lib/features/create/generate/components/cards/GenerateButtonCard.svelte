@@ -23,9 +23,13 @@ Always renders as a pure button. Word input is now in WordInputCard.
     startEndOptions = null,
     suspendPulse = false,
     startFeasibility = null,
+    regenerate = false,
   } = $props<{
     isGenerating: boolean;
     hasSettingsChanged?: boolean;
+    /** Reads "Regenerate" even when nothing changed: the folded settings row
+     *  shows it under a sequence the same recipe made. */
+    regenerate?: boolean;
     onGenerateClicked: (options: GenerationOptions) => Promise<void>;
     config: UIGenerationConfig;
     startEndOptions?: StartEndOptions | null;
@@ -44,13 +48,15 @@ Always renders as a pure button. Word input is now in WordInputCard.
       ? t("generator_button_generating")
       : noValidStart
         ? t("create_deep_no_valid_start")
-        : hasSettingsChanged
+        : hasSettingsChanged || regenerate
           ? t("generator_button_regenerate")
           : t("generator_button")
   );
 
   let buttonIcon = $derived(
-    hasSettingsChanged && !isGenerating ? "arrows-rotate" : "dice"
+    (hasSettingsChanged || regenerate) && !isGenerating
+      ? "arrows-rotate"
+      : "dice"
   );
 
   let hapticService: HapticFeedback | null = $state(null);

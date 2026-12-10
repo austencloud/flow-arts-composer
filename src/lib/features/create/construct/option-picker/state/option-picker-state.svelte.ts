@@ -11,7 +11,6 @@ import type {
   OptionPickerState,
   SortMethod,
 } from "../domain/option-picker-types";
-import type { OptionPickerLayout } from "../domain/option-viewer-models";
 import type { OptionFilter } from "#lib/features/create/construct/option-picker/services/option-filter.js";
 import type { OptionLoader } from "#lib/features/create/construct/option-picker/services/option-loader.js";
 import type { OptionSorter } from "#lib/features/create/construct/option-picker/services/option-sorter.js";
@@ -40,7 +39,8 @@ export function createOptionPickerState(config: OptionPickerStateConfig) {
   let state = $state<OptionPickerState>("idle");
   let options = $state<PictographData[]>([]);
   let error = $state<string | null>(null);
-  let sortMethod = $state<SortMethod>("type");
+  // The picker always lists options in letter order; nothing switches it.
+  const sortMethod: SortMethod = "type";
   let lastSequenceId = $state<string | null>(null); // Track last loaded sequence
   let currentSequence = $state<PictographData[]>([]); // Track current sequence for reversal context
 
@@ -51,14 +51,6 @@ export function createOptionPickerState(config: OptionPickerStateConfig) {
     slotIndex: number;
   } | null>(null);
 
-  const layout = $state<OptionPickerLayout>({
-    optionsPerRow: 4,
-    optionSize: 100,
-    gridGap: "8px",
-    gridColumns: "repeat(4, 1fr)",
-    containerWidth: 800,
-    containerHeight: 600,
-  });
 
   function getMotionFingerprint(
     m:
@@ -101,8 +93,6 @@ export function createOptionPickerState(config: OptionPickerStateConfig) {
   let isContinuousOnly = $state(false);
 
   // Computed state
-  const isLoading = $derived(() => state === "loading");
-  const hasError = $derived(() => state === "error");
   const hasOptions = $derived(() => options.length > 0);
 
   const filteredOptions = $derived(() => {
@@ -177,10 +167,6 @@ export function createOptionPickerState(config: OptionPickerStateConfig) {
     }
   }
 
-  function setSortMethod(method: SortMethod) {
-    sortMethod = method;
-  }
-
   function recordClickSlot(typeSection: string, slotIndex: number) {
     lastClickedSlot = { typeSection, slotIndex };
   }
@@ -191,40 +177,6 @@ export function createOptionPickerState(config: OptionPickerStateConfig) {
     if (!value) {
       lastClickedSlot = null;
     }
-  }
-
-  // Get filtered options - called as a function to ensure fresh computation
-  function getFilteredOptions(): PictographData[] {
-    if (options.length === 0) {
-      return [];
-    }
-
-    let filteredResults = [...options];
-
-    // Apply continuity filter if enabled (requires at least 2 steps for rotation context)
-    if (isContinuousOnly && currentSequence.length >= 2) {
-      const continuousFilter = {
-        continuous: true,
-        "1-reversal": false,
-        "2-reversals": false,
-      };
-      filteredResults = filterService.applyReversalFiltering(
-        filteredResults,
-        continuousFilter,
-        currentSequence
-      );
-    }
-
-    // Hide moves the active prop (poi) can't legally do. Identity for non-poi
-    // props or when the gate is off.
-    filteredResults = poiFilter(filteredResults, currentSequence.at(-1) ?? null);
-
-    // Apply sorting
-    if (sortMethod) {
-      filteredResults = optionSorter.applySorting(filteredResults, sortMethod);
-    }
-
-    return filteredResults;
   }
 
   function clearError() {
@@ -240,73 +192,10 @@ export function createOptionPickerState(config: OptionPickerStateConfig) {
     state = "idle";
     options = [];
     error = null;
-    sortMethod = "type";
     lastSequenceId = null;
     // Do NOT reset isContinuousOnly - it's a persisted user preference
     currentSequence = [];
     lastClickedSlot = null;
-  }
-
-  /**
-   * Get debug info for troubleshooting empty options
-   */
-  function getDebugInfo() {
-    // Extract motion data for debugging - this is critical for diagnosing option loading issues
-    const getMotionDebugData = (p: PictographData) => ({
-      hasLeftMotion: !!p.motions?.left,
-      hasRightMotion: !!p.motions?.right,
-      leftMotion: p.motions?.left
-        ? {
-            startLocation: p.motions.left.startLocation,
-            endLocation: p.motions.left.endLocation,
-            startOrientation: p.motions.left.startOrientation,
-            endOrientation: p.motions.left.endOrientation,
-            motionType: p.motions.left.motionType,
-          }
-        : null,
-      rightMotion: p.motions?.right
-        ? {
-            startLocation: p.motions.right.startLocation,
-            endLocation: p.motions.right.endLocation,
-            startOrientation: p.motions.right.startOrientation,
-            endOrientation: p.motions.right.endOrientation,
-            motionType: p.motions.right.motionType,
-          }
-        : null,
-    });
-
-    // Get last beat's motion data separately for quick diagnosis
-    const lastStep =
-      currentSequence.length > 0
-        ? currentSequence[currentSequence.length - 1]
-        : null;
-    const lastStepMotionData = lastStep ? getMotionDebugData(lastStep) : null;
-
-    return {
-      timestamp: new Date().toISOString(),
-      state,
-      optionsCount: options.length,
-      filteredOptionsCount: filteredOptions().length,
-      lastSequenceId,
-      currentSequenceLength: currentSequence.length,
-      // Quick diagnosis: last beat motion status
-      lastStepHasMotions: lastStepMotionData
-        ? lastStepMotionData.hasLeftMotion && lastStepMotionData.hasRightMotion
-        : false,
-      lastStepMotionData,
-      // Full sequence with motion data
-      currentSequence: currentSequence.map((p, i) => ({
-        index: i,
-        id: p.id,
-        letter: p.letter,
-        startPlacement: p.startPlacement,
-        endPlacement: p.endPlacement,
-        ...getMotionDebugData(p),
-      })),
-      isContinuousOnly,
-      sortMethod,
-      error,
-    };
   }
 
   // Return the state interface
@@ -315,53 +204,23 @@ export function createOptionPickerState(config: OptionPickerStateConfig) {
     get state() {
       return state;
     },
-    get options() {
-      return options;
-    },
     get error() {
       return error;
-    },
-    get sortMethod() {
-      return sortMethod;
-    },
-    get isContinuousOnly() {
-      return isContinuousOnly;
-    },
-    get layout() {
-      return layout;
-    },
-    get currentSequence() {
-      return currentSequence;
-    },
-    get lastSequenceId() {
-      return lastSequenceId;
     },
     get lastClickedSlot() {
       return lastClickedSlot;
     },
 
     // Computed getters
-    get isLoading() {
-      return isLoading();
-    },
-    get hasError() {
-      return hasError();
-    },
-    get hasOptions() {
-      return hasOptions();
-    },
     get filteredOptions() {
       return filteredOptions();
     },
 
     // Actions
     loadOptions,
-    setSortMethod,
     setContinuousOnly,
     recordClickSlot,
     clearError,
     reset,
-    getFilteredOptions,
-    getDebugInfo,
   };
 }

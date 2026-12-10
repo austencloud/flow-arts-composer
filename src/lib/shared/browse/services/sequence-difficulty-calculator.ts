@@ -43,16 +43,3 @@ export function analyzeDifficulty(steps: StepData[]): DifficultyAnalysis {
 export function calculateDifficultyLevel(steps: StepData[]): number {
   return analyzeDifficulty(steps).level;
 }
-
-export function levelToString(level: number): string {
-  switch (level) {
-    case 1:
-      return "beginner";
-    case 2:
-      return "intermediate";
-    case 3:
-      return "advanced";
-    default:
-      return "beginner";
-  }
-}

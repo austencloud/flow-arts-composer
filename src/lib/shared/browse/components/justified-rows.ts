@@ -11,9 +11,7 @@
  * step count and start placement before any art loads), never by measuring.
  */
 
-import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
 import { calculateGalleryAspectRatio } from "#lib/shared/render/services/layout-calculator.js";
-import { galleryStepCount } from "#lib/shared/browse/services/gallery-render-input.js";
 
 export interface JustifiedRow {
   /** Index of the row's first card in the input list. */
@@ -175,18 +173,6 @@ export function justifiedCellFlex(
     aspect > 0 && Number.isFinite(aspect) ? aspect : FALLBACK_ASPECT;
   const basis = `${(shape * height).toFixed(3)}px`;
   return filled ? `${shape} 1 ${basis}` : `0 1 ${basis}`;
-}
-
-/**
- * A gallery card's aspect (width / height), from data alone: the same step
- * count and per-length start placement the card itself draws with
- * (PropAwareThumbnail).
- */
-export function galleryCardAspect(
-  sequence: SequenceData,
-  layoutForStepCount: (stepCount: number) => "row" | "column"
-): number {
-  return galleryAspectForSteps(galleryStepCount(sequence), layoutForStepCount);
 }
 
 /** Space between cards and between rows in BrowseGrid's flat grid, in px. */

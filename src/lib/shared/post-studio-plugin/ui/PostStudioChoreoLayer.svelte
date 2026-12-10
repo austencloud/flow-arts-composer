@@ -322,6 +322,7 @@
       showNotes={cardRenderOptions?.showNotes ?? false}
       customNotesText={cardRenderOptions?.customNotesText}
       showLoopGlyph={cardRenderOptions?.showLoopGlyph ?? true}
+      redrawWave={false}
       showQRCode={cardRenderOptions?.visibilityOverrides?.showQRCode ?? false}
       showMandala={cardRenderOptions?.visibilityOverrides?.showMandala ?? false}
       handPathMode={cardRenderOptions?.visibilityOverrides?.handPathMode ??

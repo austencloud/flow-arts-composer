@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import type { Snippet } from "svelte";
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
@@ -94,7 +95,7 @@
           aria-label={t("browse_ui_smart_collection_options")}
           onclick={onOptions}
         >
-          <i class="fas fa-ellipsis-vertical" aria-hidden="true"></i>
+          <i class={actionIconClass("more")} aria-hidden="true"></i>
         </button>
       {/if}
     </div>
@@ -125,7 +126,7 @@
           aria-label={t("browse_verified_back_to", { destination: backLabel })}
           onclick={onBack}
         >
-          <i class="fas fa-arrow-left" aria-hidden="true"></i>
+          <i class={actionIconClass("back")} aria-hidden="true"></i>
           <span>{backLabel}</span>
         </button>
       </div>
@@ -159,7 +160,7 @@
           aria-label={t("browse_ui_back_to_collections")}
           onclick={onBack}
         >
-          <i class="fas fa-arrow-left" aria-hidden="true"></i>
+          <i class={actionIconClass("back")} aria-hidden="true"></i>
           <span>{backLabel}</span>
         </button>
       {/if}
@@ -394,14 +395,19 @@
     white-space: nowrap;
   }
 
+  /* Two lines, not one: the Arabic and German sentences run longer than the
+     English and were cut off mid-word on a phone. A long typed description
+     still stops after the second line. */
   .title-block p {
+    display: -webkit-box;
     margin: 4px 0 0;
     overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     color: var(--theme-text-dim, rgba(255, 255, 255, 0.64));
     font-size: var(--font-size-sm, 14px);
     line-height: 1.35;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .built-in-badge {

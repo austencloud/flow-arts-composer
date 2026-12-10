@@ -16,6 +16,7 @@
 
 <script lang="ts">
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { describePictograph } from "#lib/shared/pictograph/shared/domain/utils/pictograph-description.js";
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
   import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
   import type { BuildModeId } from "#lib/shared/foundation/ui/ui-types.js";
@@ -115,6 +116,12 @@
     onContentReady?: () => void;
   }>();
 
+  // A step said only "Step 2 Pictograph": no letter, no moves, and nothing
+  // told a screen reader which step was selected. The name now carries the
+  // letter, the moves are read after it as the description, and the
+  // selected step reads as pressed.
+  const descriptionId = $props.id();
+
   // Services
   const hapticService = getHapticFeedback();
 
@@ -136,12 +143,24 @@
     if (isStartPlacement) {
       return t("create_ui_start_placement_label");
     }
-    return step.isBlank
-      ? t("create_workspace_empty_step_label", { number: displayStepNumber })
-      : t("create_workspace_pictograph_step_label", {
-          number: displayStepNumber,
-        });
+    if (step.isBlank) {
+      return t("create_workspace_empty_step_label", {
+        number: displayStepNumber,
+      });
+    }
+    const stepLabel = t("create_workspace_pictograph_step_label", {
+      number: displayStepNumber,
+    });
+    return step.letter
+      ? stepLabel +
+          t("pictograph_desc_list_join") +
+          t("pictograph_desc_letter", { letter: step.letter })
+      : stepLabel;
   });
+
+  const stepDescription = $derived(
+    isStartPlacement || step.isBlank ? "" : describePictograph(step)
+  );
 
   // Create step data with selection state for the Pictograph component
   const stepDataWithSelection = $derived.by(() => {
@@ -423,7 +442,12 @@
   role="button"
   tabindex="0"
   aria-label={ariaLabel}
+  aria-describedby={stepDescription ? descriptionId : undefined}
+  aria-pressed={isSelected}
 >
+  {#if stepDescription}
+    <span id={descriptionId} class="sr-only">{stepDescription}</span>
+  {/if}
   <!--
     Selection skin. The gold ring and its glow live on this always-mounted
     overlay so selection only ever animates `opacity`, which the compositor
@@ -432,6 +456,12 @@
     tween forced a repaint of every selected cell for 350ms.
   -->
   <span class="selection-skin" aria-hidden="true"></span>
+  <!--
+    Keyboard focus ring, drawn inside the cell on its own top layer. An outline
+    on the cell itself sat outside it, under the neighbouring cells and the
+    grid's clip, and selected cells switched it off altogether.
+  -->
+  <span class="focus-ring" aria-hidden="true"></span>
 
   <!-- Normal pictograph (will show empty grid when step.isBlank) -->
   <!-- Always disable Svelte transitions to allow CSS transitions on props/arrows -->
@@ -561,15 +591,46 @@
     transform: scale(1.02);
   }
 
-  /* Subtle focus indicator for keyboard navigation */
+  /*
+   * Keyboard focus. The ring is an inset outline on an overlay above the
+   * pictograph and the highlight wash, so neighbouring cells and the grid's
+   * `overflow: hidden` can't hide it, and forced colours keep it (outlines
+   * survive high contrast; the dark halo is only extra contrast). A selected
+   * cell keeps its gold border and gains the ring just inside it, so a
+   * focused selected cell reads differently from an unfocused one.
+   */
   .step-cell:focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.4);
-    outline-offset: 2px;
+    outline: none;
   }
 
-  /* Selected cells already have gold border - no additional outline needed */
-  .step-cell.selected:focus-visible {
-    outline: none;
+  .focus-ring {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    border-radius: inherit;
+  }
+
+  .step-cell:focus-visible > .focus-ring {
+    outline: 3px solid var(--theme-accent, #a78bfa);
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 5px rgba(0, 0, 0, 0.55);
+  }
+
+  /* Inside the 3px gold border of the selection skin, on its inner curve. */
+  .step-cell.selected:focus-visible > .focus-ring {
+    inset: 3px;
+    border-radius: 9px;
+    outline-color: #fff;
+    outline-offset: -4px;
+    box-shadow: inset 0 0 0 6px rgba(0, 0, 0, 0.45);
+  }
+
+  @media (forced-colors: active) {
+    .step-cell:focus-visible > .focus-ring,
+    .step-cell.selected:focus-visible > .focus-ring {
+      outline-color: Highlight;
+    }
   }
 
   /* Visual feedback during long-press */

@@ -60,10 +60,19 @@ describe("Fuse sequence actions contract", () => {
     );
 
     expect(layout).toContain("<FuseEditPathScreen");
-    expect(layout).toContain("inert={editSide !== null}");
+    expect(layout).toContain("inert={editSide !== null || saveScreen}");
     expect(card).toContain("onEditPath(side)");
     expect(screen).toContain("onStepClick={picking");
     expect(screen).toContain('kind: "first-step"');
+  });
+
+  it("asks before saving, in the Save to Library panel the other tabs use", () => {
+    const layout = read("src/lib/features/fuse/components/FuseLayout.svelte");
+
+    expect(layout).toContain("<SaveToLibraryView");
+    expect(layout).toContain('analyticsSource="fuse"');
+    // Saving straight from the button, with no panel, is what this replaced.
+    expect(layout).not.toContain("getLibrarySaveService");
   });
 
   it("keeps phone source actions compact and opens the canonical card viewer", () => {
@@ -168,6 +177,30 @@ describe("Fuse sequence actions contract", () => {
     expect(preview).not.toContain("onToggleDecomposed");
   });
 
+  // A phone's stage has no tempo button, so Customize's Tempo page is the only
+  // way to change the tempo there. Losing it would leave phones at one speed
+  // with nothing on screen to say so.
+  it("keeps a Tempo page in the phone Customize dock", () => {
+    const dock = read(
+      "src/lib/features/fuse/components/FuseCustomizeDock.svelte"
+    );
+    const column = read(
+      "src/lib/features/fuse/components/FuseCustomize.svelte"
+    );
+
+    expect(dock).toContain(
+      'const PAGES = ["effects", "effort", "playback", "display"]'
+    );
+    expect(dock).toContain('{#if page === "playback"}');
+    expect(dock).toContain("<BpmChips");
+    expect(dock).toContain("onBpmChange={(value) => fuseState.setBpm(value)}");
+    // The wide column keeps tempo on its Motion page, so a Tempo page picked on
+    // a phone opens there after the window widens.
+    expect(column).toMatch(
+      /fuseRecipePanel\.section === "playback"\s*\?\s*"motion"/
+    );
+  });
+
   // A fixed tip-effect map on the preview wins over the person's effects
   // state, so the Effects panel would change nothing on screen while every
   // control in it still looked like it worked.
@@ -180,5 +213,45 @@ describe("Fuse sequence actions contract", () => {
     expect(layout).toContain("setEffectsConfigContext(");
     expect(preview).toContain("{effectsConfigState}");
     expect(preview).not.toMatch(/tipEffectMap=/);
+  });
+
+  // Austen's rule for right-to-left languages: words and ordinary rows mirror,
+  // but a left-hand control stays on the left and a right-hand one on the
+  // right. A mirrored pair still works, so only Arabic readers would see the
+  // hands swapped.
+  it("keeps each hand's controls on its own side in Arabic", () => {
+    // Some selectors have more than one rule; one of them must set it.
+    const pinnedLtr = (path: string, selector: string) => {
+      const rules = read(path)
+        .split(
+          `
+  ${selector} {`
+        )
+        .slice(1)
+        .map((rest) => rest.slice(0, rest.indexOf("}")));
+      expect(
+        rules.some((rule) => rule.includes("direction: ltr;")),
+        `${path} ${selector}`
+      ).toBe(true);
+    };
+
+    pinnedLtr(
+      "src/lib/features/fuse/components/FusePreviewStage.svelte",
+      ".mobile-source-toolbar"
+    );
+    pinnedLtr(
+      "src/lib/features/fuse/components/FuseMobileControls.svelte",
+      ".action-row"
+    );
+    pinnedLtr(
+      "src/lib/features/fuse/components/FuseTransformPicker.svelte",
+      ".driver-control"
+    );
+    // Steps are not a hand, but they read left to right in every language,
+    // as in Construct and the LOOP tab.
+    pinnedLtr(
+      "src/lib/features/fuse/components/FuseLivePathGrid.svelte",
+      ".live-path-grid"
+    );
   });
 });

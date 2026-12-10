@@ -18,6 +18,7 @@ import { deployStaticCopyPlugin } from "./src/config/vite-plugin-deploy-static-c
 import { SSR_RESOLVE_CONDITIONS } from "./src/config/vite-ssr-conditions";
 import { featureGatePlugin } from "./src/config/vite-plugin-feature-gate";
 import { localOnlyGatePlugin } from "./src/config/vite-plugin-local-only";
+import { siteWalkSitesPlugin } from "./src/config/vite-plugin-site-walk-sites";
 import { museumPlacementPlugin } from "./src/lib/features/museum/dev/museum-placement-plugin";
 import { composerPlacementPlugin } from "./src/lib/shared/3d/scene-composer/persistence/composer-placement-plugin";
 import { sveltekit } from "@sveltejs/kit/vite";
@@ -34,6 +35,7 @@ import type { Adapter } from "@sveltejs/kit";
 import { defineConfig } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import { visualizer } from "rollup-plugin-visualizer";
+import { chunkCensusPlugin } from "./scripts/startup-chunk-census-plugin.mjs";
 
 /**
  * Serves PNG files from desktop directory
@@ -736,6 +738,8 @@ const classifyChunk = (id: string): string | undefined => {
   // If left unclassified Rollup hoists it into the most-shared manual chunk,
   // which made a lightweight route import `vendor` solely for one tiny helper.
   if (id.includes("vite/preload-helper")) return "vendor-sveltekit";
+  // Vite's stub for node built-ins (see the media packages below).
+  if (id.includes("__vite-browser-external")) return "vendor-browser-external";
 
   const normalizedId = id.replaceAll("\\", "/").split("?")[0];
   // This pure scene helper uses both backgrounds and scene-3d. Give it its
@@ -916,12 +920,17 @@ const classifyChunk = (id: string): string | undefined => {
       const background = normalizedId.match(/\/dist\/backgrounds\/([^/]+)\//);
       return background ? `vendor-bg-${background[1]}` : undefined;
     }
-    if (
-      id.includes("node_modules/mediabunny/") ||
-      id.includes("node_modules/h264-mp4-encoder/") ||
-      id.includes("node_modules/gifenc/") ||
-      id.includes("node_modules/modern-screenshot/")
-    ) {
+    // One chunk per media package. Grouped, they made one 1.5 MB file, and
+    // anything that needed one of them downloaded all of them: a first visit
+    // to Create fetched the 1 MB WebAssembly H.264 encoder (only for browsers
+    // without WebCodecs, at export time) with the rest. The node-only module
+    // stub goes in a chunk of its own too: Vite pinned it into this group via
+    // the encoder's `fs` import, so a node-only `import("fs")` in the shared
+    // render code pointed into the media chunk (it is classified at the top).
+    if (id.includes("node_modules/h264-mp4-encoder/")) return "vendor-h264-encoder";
+    if (id.includes("node_modules/modern-screenshot/")) return "vendor-dom-capture";
+    if (id.includes("node_modules/gifenc/")) return "vendor-gif";
+    if (id.includes("node_modules/mediabunny/")) {
       return "vendor-media-export";
     }
     // The Post editor's package. Its editor UI, renderer and encoder import
@@ -951,8 +960,48 @@ const classifyChunk = (id: string): string | undefined => {
     ) {
       return "vendor-audio-inference";
     }
+    // Firebase products the app loads with import() (live database, file
+    // storage, push messages, server functions) get chunks of their own. In
+    // the one Firebase chunk they came along with Auth and Firestore on every
+    // app start, about 360 KB raw that no first screen uses.
+    const firebaseProduct = normalizedId.match(
+      /node_modules\/(?:@firebase|firebase)\/(database|storage|messaging|functions)(?:-compat)?\//
+    );
+    if (firebaseProduct) return `vendor-firebase-${firebaseProduct[1]}`;
     if (id.includes("firebase")) return "vendor-firebase";
     if (id.includes("dexie")) return "vendor-dexie";
+    // Packages only some screens use. Everything unmatched lands in the
+    // catch-all `vendor` chunk, which every app start downloads, so these
+    // came along even where the code loads them with import(): the Unreal
+    // Pixel Streaming client (about 400 KB raw with its protobuf, stats and
+    // SDP helpers), the QR scanner and QR drawing, the Guide book's page
+    // flip, and the audio tools. Each named group loads only with the code
+    // that imports it. None of them imports from `vendor`, so no chunk cycle.
+    if (
+      id.includes("node_modules/@epicgames-ps/") ||
+      id.includes("node_modules/@protobuf-ts/") ||
+      id.includes("node_modules/@datadog/sketches-js/") ||
+      id.includes("node_modules/sdp/")
+    ) {
+      return "vendor-pixel-streaming";
+    }
+    if (
+      id.includes("node_modules/qr-code-styling/") ||
+      id.includes("node_modules/barcode-detector/") ||
+      id.includes("node_modules/zxing-wasm/") ||
+      id.includes("node_modules/uqr/")
+    ) {
+      return "vendor-qr";
+    }
+    if (id.includes("node_modules/page-flip/")) return "vendor-page-flip";
+    // Deflate for zip and PDF export (jszip, pdf-lib); about 95 KB raw.
+    if (id.includes("node_modules/pako/")) return "vendor-pako";
+    if (
+      id.includes("node_modules/wavesurfer.js/") ||
+      id.includes("node_modules/realtime-bpm-analyzer/")
+    ) {
+      return "vendor-audio-tools";
+    }
     // pixi.js is heavy (~500KB) - keep it in its own chunk
     if (id.includes("pixi.js") || id.includes("pixi")) return "vendor-pixi";
     return "vendor";
@@ -1009,6 +1058,23 @@ const CHUNK_PRIORITY = [
   "vendor-pdf",
   "scene-stage-coordinate-frame",
   "vendor",
+  // Start-speed splits (2026-12-07), below `vendor` for the reason given for
+  // the video editor below: a group ranked above it would take in shared
+  // packages that startup imports and bring its feature back onto startup.
+  // The node stub first, so the encoder chunk never takes it in.
+  "vendor-browser-external",
+  "vendor-h264-encoder",
+  "vendor-dom-capture",
+  "vendor-gif",
+  "vendor-firebase-database",
+  "vendor-firebase-storage",
+  "vendor-firebase-messaging",
+  "vendor-firebase-functions",
+  "vendor-pixel-streaming",
+  "vendor-qr",
+  "vendor-page-flip",
+  "vendor-pako",
+  "vendor-audio-tools",
   // Below `vendor` on purpose. The video editor depends on zod, Font Awesome
   // and other packages that startup code imports too; ranked above `vendor`
   // it would capture them and startup would load the editor. Rolldown cannot
@@ -1193,7 +1259,6 @@ const pagesRouteExcludes = [
   "/firebase-messaging-handler.js",
   "/phone-sign-in-worker.js",
   "/firebase-messaging-sw.js",
-  "/legacy-sw.js",
   "/manifest.webmanifest",
   "/og-default.png",
   "/sw.js",
@@ -1412,6 +1477,7 @@ export default defineConfig(({ command, mode }) => ({
     webpStaticCopyPlugin(),
     museumPlacementPlugin(), // Dev-only: writes placement data to disk via POST /__museum-placements
     composerPlacementPlugin(), // Dev-only: writes scene placements to disk via POST /__composer-placements
+    siteWalkSitesPlugin(), // Dev-only, this PC only: the site walk's local sites via GET /__site-walk/sites
     // 📊 Bundle analyzer - generates stats.html when ANALYZE=true
     process.env.ANALYZE === "true" &&
       visualizer({
@@ -1421,6 +1487,8 @@ export default defineConfig(({ command, mode }) => ({
         brotliSize: true,
         template: "treemap", // or "sunburst", "network"
       }),
+    // Which modules sit in which chunk (TKA_CHUNK_CENSUS=1), for start-speed work.
+    chunkCensusPlugin(),
     // 🔎 CHUNK-CYCLE GUARD — opt-in diagnostic (DIAG_CHUNKS=1). Cross-chunk
     // ESM cycles among manual chunks cause "Cannot access X before
     // initialization" TDZ crashes at runtime (prod outage 2026-06-16, and
@@ -1561,7 +1629,12 @@ export default defineConfig(({ command, mode }) => ({
     // and scripts/upload-sourcemaps.js unconditionally sweeps every *.map from
     // the output on its way out — including the .css.map files PostHog's own
     // JS-only cleanup would leave behind. Maps only ever reach PostHog.
+    // TKA_PROFILE_SOURCEMAP=1 is the start-speed rig on d2
+    // (scripts/startup-measure.ps1 -CpuProfile): hidden maps stay on that
+    // machine's disk so a processor profile can name source files. That
+    // build is never deployed.
     sourcemap:
+      process.env.TKA_PROFILE_SOURCEMAP === "1" ? "hidden" :
       process.env.VITE_SOURCEMAP === "true" &&
       Boolean(
         process.env.POSTHOG_SOURCEMAP_API_KEY ||

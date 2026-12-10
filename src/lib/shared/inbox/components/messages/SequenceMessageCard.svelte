@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   /**
    * SequenceMessageCard
@@ -221,7 +222,7 @@
             <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
             <span>{t("inbox_ui_opening")}</span>
           {:else}
-            <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+            <i class={actionIconClass("external")} aria-hidden="true"></i>
             <span>{t("inbox_ui_open_in_sequence_viewer")}</span>
           {/if}
         </button>

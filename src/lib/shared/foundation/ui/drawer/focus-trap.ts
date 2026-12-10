@@ -47,6 +47,30 @@ export interface FocusTrapOptions {
   inertExclusions?: readonly string[];
   /** Callback when user tries to escape (optional) */
   onEscapeAttempt?: () => void;
+  /**
+   * Only keep Tab going round: leave first focus where the browser put it
+   * (`showModal()` already focuses the first control or an `autofocus` one),
+   * and step in only when Tab leaves the last control or Shift+Tab the first.
+   * Focus that is already outside the container (a popover in the top layer)
+   * is left alone. BaseModal uses this for every native modal dialog.
+   */
+  wrapOnly?: boolean;
+}
+
+/**
+ * Traps that are active right now, oldest first. Only the newest one whose
+ * container is still in the page answers Tab: with two dialogs open (Support
+ * over the menu, a confirm over a form), the lower trap would otherwise pull
+ * focus back out of the upper one on every Tab.
+ */
+const activeTraps: FocusTrap[] = [];
+
+function topTrap(): FocusTrap | undefined {
+  for (let i = activeTraps.length - 1; i >= 0; i--) {
+    const trap = activeTraps[i]!;
+    if (trap.containerIsConnected()) return trap;
+  }
+  return undefined;
 }
 
 // Selector for all focusable elements
@@ -93,6 +117,7 @@ export class FocusTrap {
 
     this.container = container;
     this.isActive = true;
+    activeTraps.push(this);
 
     // Store currently focused element for later restoration
     this.previouslyFocused = returnFocusTarget;
@@ -107,7 +132,7 @@ export class FocusTrap {
     }
 
     // Focus initial element
-    this.focusInitialElement();
+    if (!this.options.wrapOnly) this.focusInitialElement();
   }
 
   /**
@@ -117,6 +142,8 @@ export class FocusTrap {
     if (!this.isActive) return;
 
     this.isActive = false;
+    const index = activeTraps.indexOf(this);
+    if (index >= 0) activeTraps.splice(index, 1);
 
     // Remove keydown handler
     if (this.handleKeydownBound) {
@@ -157,6 +184,11 @@ export class FocusTrap {
    */
   getIsActive(): boolean {
     return this.isActive;
+  }
+
+  /** Whether this trap's container is still in the page. */
+  containerIsConnected(): boolean {
+    return this.container?.isConnected ?? false;
   }
 
   private getFocusableElements(): HTMLElement[] {
@@ -228,6 +260,8 @@ export class FocusTrap {
 
     // Only handle Tab key
     if (event.key !== "Tab") return;
+    // Only the top trap answers; a lower dialog leaves the upper one alone.
+    if (topTrap() !== this) return;
 
     const focusable = this.getFocusableElements();
     if (focusable.length === 0) {
@@ -239,6 +273,9 @@ export class FocusTrap {
     const firstFocusable = focusable[0]!;
     const lastFocusable = focusable[focusable.length - 1]!;
     const activeElement = document.activeElement;
+    if (this.options.wrapOnly && !this.container.contains(activeElement)) {
+      return;
+    }
 
     if (event.shiftKey) {
       // Shift+Tab: if on first element, wrap to last

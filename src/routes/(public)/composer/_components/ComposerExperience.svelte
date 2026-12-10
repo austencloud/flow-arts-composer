@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import { flushSync, onMount, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { activateWhenNear } from "#lib/actions/activate-when-near.js";
@@ -625,7 +626,7 @@
           onclick={() => trackOpenComposer()}
         >
           Open the app
-          <i class="fas fa-arrow-right" aria-hidden="true"></i>
+          <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}" aria-hidden="true"></i>
         </a>
       </div>
 

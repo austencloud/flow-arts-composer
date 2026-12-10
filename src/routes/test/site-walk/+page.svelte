@@ -7,11 +7,16 @@
    * returns to it. Nothing is uploaded. A banner picture can be chosen the same
    * way and is shown on the canopy.
    *
+   * On this PC's dev server the sites kept locally are listed too
+   * (site-walk-sites.ts): the only one opens straight away, several are listed
+   * on the card. Elsewhere the list is empty and the card asks for a file.
+   *
    * WASD or the arrow keys walk, Shift runs, the mouse looks (click the view
    * to lend it the mouse, or drag where the browser will not), V switches between over the shoulder and eye level. On a touch
    * screen a thumbstick walks and a drag looks.
    */
   import { onDestroy, onMount } from "svelte";
+  import { dev } from "$app/env";
   import { Canvas } from "@threlte/core";
   import { NoToneMapping, PCFShadowMap, SRGBColorSpace, TextureLoader, WebGLRenderer, type Texture } from "three";
   import ScenePreparationSurface from "#lib/shared/3d/scene-features/components/ScenePreparationSurface.svelte";
@@ -27,7 +32,8 @@
   import { LOOKS } from "./look/site-walk-look";
   import SiteWalkKeys from "./SiteWalkKeys.svelte";
   import { placeGuests, readSitePlanText, type Pt, type SiteWalkWorld, type Stand } from "./site-walk-plan";
-  import { forgetAround, forgetPlan, recallAround, recallBanner, recallPlan, rememberAround, rememberBanner, rememberPlan } from "./site-walk-storage";
+  import { forgetAround, forgetBanner, forgetPlan, recallAround, recallBanner, recallPlan, rememberAround, rememberBanner, rememberPlan } from "./site-walk-storage";
+  import { chooseStart, fetchSiteList, offersSiteList, sitePartUrl, type ListedSite, type SitePart } from "./site-walk-sites";
   import { readSurroundingsText, type SiteSurroundings } from "./site-walk-around";
   import { guestMayStand, siteFloor } from "./site-walk-floor";
   import { lookAfter, type LookState } from "./site-walk-look-mode";
@@ -68,6 +74,11 @@
   let walkTimer: ReturnType<typeof setInterval> | undefined;
   let unlisten: (() => void) | undefined;
   let dragging = $state(false);
+  /** The sites kept on this PC; null while the dev server is asked. Always empty outside dev. */
+  let sites = $state.raw<ListedSite[] | null>(dev ? null : []);
+  /** A listed site is being read; the card waits instead of flashing. */
+  let opening = $state(false);
+  let siteChoseBanner = false;
   let planInput: HTMLInputElement | undefined;
   let bannerInput: HTMLInputElement | undefined;
   let aroundInput: HTMLInputElement | undefined;
@@ -151,6 +162,46 @@
       openAround(await file.text(), true);
     } catch {
       aroundError = "That file is not a surroundings file.";
+    }
+  }
+
+  async function readPart(site: ListedSite, part: SitePart): Promise<Response> {
+    const response = await fetch(sitePartUrl(site, part));
+    if (!response.ok) throw new Error(`${part} ${response.status}`);
+    return response;
+  }
+
+  /** Opens a listed site through the same paths as files opened by hand. */
+  async function openSite(site: ListedSite): Promise<void> {
+    if (opening) return;
+    opening = true;
+    try {
+      const [planText, aroundText, bannerBlob] = await Promise.all([
+        readPart(site, "plan").then((r) => r.text()),
+        site.surroundings ? readPart(site, "surroundings").then((r) => r.text()) : null,
+        site.banner ? readPart(site, "banner").then((r) => r.blob()) : null,
+      ]);
+      if (aroundText === null) {
+        forgetAround();
+        around = null;
+        aroundError = null;
+      } else {
+        openAround(aroundText, true);
+      }
+      if (!openPlan(planText, true)) return;
+      siteChoseBanner = true;
+      if (bannerBlob) {
+        await useBannerBlob(bannerBlob);
+        await rememberBanner(bannerBlob);
+      } else {
+        bannerTexture?.dispose();
+        bannerTexture = null;
+        await forgetBanner();
+      }
+    } catch {
+      error = `${site.name} could not be opened.`;
+    } finally {
+      opening = false;
     }
   }
 
@@ -241,10 +292,20 @@
     const savedAround = recallAround();
     if (savedAround && !openAround(savedAround, false)) forgetAround();
     const text = recallPlan();
-    if (text && !openPlan(text, false)) forgetPlan();
+    const remembered = !!text && openPlan(text, false);
+    if (text && !remembered) forgetPlan();
     void recallBanner().then((blob) => {
-      if (blob) void useBannerBlob(blob);
+      // A listed site that already chose its own banner wins.
+      if (blob && !siteChoseBanner) void useBannerBlob(blob);
     });
+    if (dev) {
+      void fetchSiteList().then((list) => {
+        sites = list;
+        // A file opened by hand while the list was on its way wins.
+        const start = chooseStart(remembered || world !== null, list);
+        if (start.kind === "open") void openSite(start.site);
+      });
+    }
   });
 
   onDestroy(() => {
@@ -446,7 +507,7 @@
             onclick={(event) => {
               leavePlan();
               releaseFocus(event);
-            }}>Plan</PanelButton
+            }}>{offersSiteList(sites ?? []) ? "Sites" : "Plan"}</PanelButton
           >
           <PanelButton
             size="compact"
@@ -560,12 +621,30 @@
         void onPlanFile(event.dataTransfer?.files?.[0]);
       }}
     >
-      <div class="card">
-        <h1>Site walk</h1>
-        <p>Open a site plan to stand in it at true size, at eye level.</p>
-        <PanelButton variant="primary" onclick={() => planInput?.click()}>Open a site plan</PanelButton>
-        <p class="small">Or drop the file here. It is read in this browser and stays on this computer.</p>
-      </div>
+      {#if sites === null || opening}
+        <!-- Asking this PC for its sites, or reading one: the card waits rather than flashing. -->
+      {:else if sites.length > 0}
+        <div class="card">
+          <h1>Site walk</h1>
+          <p>Pick a site to stand in it at true size, at eye level.</p>
+          <ul class="sites">
+            {#each sites as site (site.id)}
+              <li>
+                <PanelButton variant="primary" onclick={() => void openSite(site)}>{site.name}</PanelButton>
+              </li>
+            {/each}
+          </ul>
+          <PanelButton variant="quiet" onclick={() => planInput?.click()}>Open a plan file</PanelButton>
+          <p class="small">Or drop one here.</p>
+        </div>
+      {:else}
+        <div class="card">
+          <h1>Site walk</h1>
+          <p>Open a site plan to stand in it at true size, at eye level.</p>
+          <PanelButton variant="primary" onclick={() => planInput?.click()}>Open a site plan</PanelButton>
+          <p class="small">Or drop the file here. It is read in this browser and stays on this computer.</p>
+        </div>
+      {/if}
     </main>
   {/if}
 
@@ -794,6 +873,19 @@
 
   .card p {
     margin: 0;
+  }
+
+  .sites {
+    display: grid;
+    gap: 0.5rem;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .sites :global(button) {
+    width: 100%;
   }
 
   .card .small {

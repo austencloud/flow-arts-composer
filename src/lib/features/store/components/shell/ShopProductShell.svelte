@@ -34,6 +34,7 @@
 </script>
 
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   // Scoped under .shop-product-shell, so it can only match inside this shell.
   // Carries the patterns host snippets need but scoped styles can't reach them
   // (a snippet compiles in its host's scope): the labeled field, the spec line,
@@ -179,7 +180,7 @@
   <main class="shell-band">
     <nav class="context-strip" aria-label="Shop navigation">
       <a class="back-button" href={backHref}>
-        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        <i class={actionIconClass("back")} aria-hidden="true"></i>
         {backLabel}
       </a>
       {#if family}

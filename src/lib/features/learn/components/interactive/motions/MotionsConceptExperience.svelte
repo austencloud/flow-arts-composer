@@ -47,6 +47,7 @@
     migrateHandMotionsSavedStep,
   } from "./hand-motions-stage";
   import type { HandPair } from "./hand-pairs-round";
+  import { pairsCount } from "./hand-pairs-step";
   import HandMotionsIntroStage from "./HandMotionsIntroStage.svelte";
   import HandMotionsMapStage from "./HandMotionsMapStage.svelte";
   import HandPairsStage from "./HandPairsStage.svelte";
@@ -177,6 +178,15 @@
           ? quizPassed
           : true
   );
+  /**
+   * The two-hands stage keeps Next reachable while it is locked: it shows how
+   * many of the six are found, and a tap makes the ones left pulse
+   * (2026-12-05: visitors tapped the grey Next and nothing answered).
+   */
+  const pairsLocked = $derived(stepIndex === PAIRS_STAGE && !stageDone);
+  const combinationIds = HAND_COMBINATIONS.map((combination) => combination.id);
+  /** Asks the two-hands stage to pulse the combinations not found yet. */
+  let pairsNudge = $state(0);
   const description = $derived(
     stepIndex === INTRO_STAGE
       ? (handMotionsTopicLines("intro")[0] ?? "")
@@ -315,7 +325,10 @@
   }
 
   function handlePrimaryAction(): void {
-    if (!stageDone) return;
+    if (!stageDone) {
+      if (pairsLocked) pairsNudge += 1;
+      return;
+    }
     if (isLast) {
       complete();
       return;
@@ -411,7 +424,11 @@
         {:else if stepIndex === MAP_STAGE}
           <HandMotionsMapStage found={mapMoves} onFind={foundMove} />
         {:else if stepIndex === PAIRS_STAGE}
-          <HandPairsStage found={pairsFound} onFind={foundCombination} />
+          <HandPairsStage
+            found={pairsFound}
+            onFind={foundCombination}
+            nudge={pairsNudge}
+          />
         {:else if quizOpen}
           <div class="board-stage quiz">
             <HandMotionsQuizStage
@@ -451,7 +468,11 @@
         previousDisabled={viewMode !== "scroll" &&
           stepIndex === INTRO_STAGE &&
           !onPrevious}
-        actionDisabled={!stageDone}
+        actionDisabled={!stageDone && !pairsLocked}
+        actionLocked={pairsLocked}
+        actionCount={pairsLocked
+          ? pairsCount(pairsFound, combinationIds)
+          : undefined}
         {curriculumLabel}
       />
     {/snippet}
@@ -632,6 +653,43 @@
   @media (max-width: 639.98px), (max-width: 767.98px) and (max-height: 700px) {
     .motions-experience :global(.map-layout) {
       --map-gap: 0.5rem;
+    }
+
+    /* The two-hands stage fills the same room (100cqh is its height), and its
+       tiles take what the grids and the readout leave, two across once there
+       is height for three rows. */
+    .motions-experience :global(.pairs-stage:not(.fitted)) {
+      height: 100cqh;
+    }
+
+    .motions-experience :global(.pairs-stage:not(.fitted) .pairs-layout) {
+      height: 100%;
+      grid-template-rows: auto minmax(0, 1fr);
+      align-items: stretch;
+    }
+
+    .motions-experience :global(.pairs-stage:not(.fitted) .results) {
+      container: pairs-results / size;
+      grid-template-rows: auto minmax(0, 1fr);
+      align-content: stretch;
+      min-height: 0;
+    }
+
+    .motions-experience :global(.found-strip.tiles) {
+      grid-auto-rows: minmax(2.75rem, 1fr);
+      height: 100%;
+    }
+
+    .motions-experience :global(.tile-check) {
+      top: 0.3rem;
+      right: 0.35rem;
+      bottom: auto;
+    }
+
+    @container pairs-results (min-height: 16rem) {
+      .motions-experience :global(.found-strip.tiles) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
 
     .motions-experience :global(.map-stage .figure) {

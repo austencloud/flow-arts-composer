@@ -3,10 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BrowseSortMethod } from "#lib/shared/browse/domain/enums/browse-enums.js";
 import type { SectionConfig } from "#lib/shared/browse/domain/models/browse-models.js";
 import { organizeSections } from "#lib/shared/browse/services/browse-section-manager.js";
-import {
-  groupSequencesIntoSections,
-  sortSequences,
-} from "#lib/shared/browse/services/browse-sorter.js";
+import { sortSequences } from "#lib/shared/browse/services/browse-sorter.js";
 import {
   MANDALA_SECTIONS,
   formatDensity,
@@ -130,16 +127,6 @@ describe("sorting the library by mandala", () => {
       "cross-hard",
       "busy",
     ]);
-  });
-
-  it("sections by how busy the mandala is", () => {
-    const sections = groupSequencesIntoSections(
-      [planted("s", 3, 0.2), planted("b", 40, 0.2), planted("c", 90, 0.2)],
-      BrowseSortMethod.DENSITY
-    );
-    expect(Object.keys(sections).sort()).toEqual(
-      ["Busier mandala", "Complex mandala", "Simple mandala"]
-    );
   });
 
   it("organizes the sections simple, busier, complex, with the section as the title", () => {

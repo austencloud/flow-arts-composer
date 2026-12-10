@@ -13,26 +13,19 @@
   import { navigationState } from "#lib/shared/navigation/state/navigation-state.svelte.js";
   import SequenceActionsPanel from "../sequence-actions/SequenceActionsPanel.svelte";
   import { getCreateModuleContext } from "../../context/create-module-context";
+  import { isSequenceActionsPanelShown } from "../../services/sequence-actions-tabs";
 
   const logger = createComponentLogger("SequenceActionsCoordinator");
-
-  // Tabs that support the Sequence Actions Panel
-  const SUPPORTED_TABS = new Set([
-    "construct",
-    "loop",
-    "assemble",
-    "generate",
-    "spell",
-  ]);
 
   const ctx = getCreateModuleContext();
   const { panelState } = ctx;
 
   // Only show panel if the current tab supports it AND panel state says it's open
-  const currentTab = $derived(navigationState.activeTab);
-  const isTabSupported = $derived(SUPPORTED_TABS.has(currentTab));
-  const isEditorOpen = $derived.by(
-    () => panelState.isSequenceActionsPanelOpen && isTabSupported
+  const isEditorOpen = $derived(
+    isSequenceActionsPanelShown(
+      panelState.isSequenceActionsPanelOpen,
+      navigationState.activeTab
+    )
   );
 
   // Event handlers

@@ -4,7 +4,10 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
-    include: ["tests/integration/firestore-rules/**/*.{test,spec}.ts"],
+    include: [
+      "tests/integration/firestore-rules/**/*.{test,spec}.ts",
+      "tests/integration/database-rules/**/*.{test,spec}.ts",
+    ],
     pool: "forks",
     // Every file here talks to ONE shared Firestore/Storage emulator (the
     // `firebase emulators:exec` wrapper in the test:rules* scripts) and wipes

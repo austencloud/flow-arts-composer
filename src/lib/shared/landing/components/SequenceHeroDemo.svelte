@@ -800,6 +800,19 @@
       background var(--duration-fast) var(--ease-standard),
       opacity var(--duration-fast) var(--ease-standard);
   }
+  /* A phone on its side gives the player only about 130 to 150px, and the
+     button shrank to that width: "Roll a new one" broke onto two lines with
+     "one" alone, and Arabic took three. There the button keeps its own
+     width, centred under the player, and its name stays on one line. */
+  .reroll-button {
+    white-space: nowrap;
+  }
+  @media (height < 500px) {
+    .reroll-button {
+      flex-shrink: 0;
+      gap: 0.45rem;
+    }
+  }
   .reroll-button:hover:not(:disabled) {
     transform: translateY(-2px);
     background: oklch(0.34 0.05 270 / 0.26);

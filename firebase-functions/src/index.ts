@@ -94,10 +94,8 @@ export {
 } from "./collections/collectionCollaboration";
 export { promoteFeedbackImages } from "./promoteFeedbackImages";
 export { backupHealthCheck } from "./backupHealthCheck";
-export { createMerchCheckout } from "./merch/createMerchCheckout";
-export { createCartCheckout } from "./merch/createCartCheckout";
-export { handleMerchWebhook } from "./merch/handleMerchWebhook";
-export { createDonationCheckout } from "./donation/createDonationCheckout";
+// Stripe checkout (createMerchCheckout, createCartCheckout, handleMerchWebhook, createDonationCheckout) is switched
+// off by Austen's decision of 2026-12-05; to switch it back on, restore those four exports and their deployManifest test entries.
 export {
   purgeOneCountSequences,
   adminDeleteSequence,

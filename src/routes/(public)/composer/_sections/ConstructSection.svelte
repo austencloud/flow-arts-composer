@@ -30,6 +30,7 @@
   with a real build in progress. Marketing-demo surface, not shipping chrome.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { onMount, onDestroy, tick, untrack, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -872,7 +873,7 @@
   <div class="play-actions">
     {#if steps.length < MAX_STEPS}
       <PanelButton variant="secondary" onclick={keepBuilding}>
-        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        <i class={actionIconClass("back")} aria-hidden="true"></i>
         {t("composer_demo_keep_building")}
       </PanelButton>
     {/if}

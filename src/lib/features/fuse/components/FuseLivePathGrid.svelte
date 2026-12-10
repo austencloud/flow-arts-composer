@@ -97,10 +97,10 @@
     inline
       ? stepRows
       : contextRow
-      ? stepRows + 1
-      : includeStart && showMandala
-        ? Math.max(2, stepRows)
-        : stepRows
+        ? stepRows + 1
+        : includeStart && showMandala
+          ? Math.max(2, stepRows)
+          : stepRows
   );
   const mandalaColumn = $derived(contextRow ? gridColumns : 1);
   const mandalaRow = $derived(contextRow ? 1 : gridRows);
@@ -315,7 +315,10 @@
 </div>
 
 <style>
+  /* Steps read left to right in every language, Arabic included, as they do
+     in Construct and the LOOP tab: Start sits at the left of its row. */
   .live-path-grid {
+    direction: ltr;
     display: grid;
     grid-template-columns: repeat(
       var(--live-grid-columns),
@@ -394,8 +397,12 @@
     outline: none;
   }
 
+  /* Focus is drawn in the text colour, not the path's: the playing step
+     already wears the path colour, and a keyboard user has to tell the step
+     they are on from the step that is playing. */
   .seek-cell:focus-visible::after {
     border-width: 3px;
+    border-color: var(--theme-text, #fff);
   }
 
   .first-step-choice:focus-visible {

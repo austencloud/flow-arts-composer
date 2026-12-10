@@ -2313,13 +2313,6 @@
     padding: 0 8px;
   }
 
-  .export-progress-row {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: 100%;
-  }
-
   .progress-info {
     display: flex;
     justify-content: space-between;

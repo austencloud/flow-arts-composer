@@ -23,10 +23,18 @@
   cell, or its bar on a phone, can be tapped for a hint. It becomes the goal:
   its rule shows in the readout, and dashed rings mark the points on the
   current hand's grid that would make it. The goal clears once it is found.
+  Then (2026-12-05, Lupe's visitors stopped here): a tap on the waiting grid
+  makes the grid whose turn it is pulse its frame once. The hand whose turn
+  it is can be dragged to a point, which picks it as a tap there does: the
+  hand stays where it is, and while the finger moves the arrow and ring show
+  the point it would pick. On a small grid the press targets grow to 44px
+  while the rings keep their size, and on a phone the six hints are named
+  tiles that fill the room under the grids. The host's `nudge` makes the
+  ones not found yet pulse (a tap on the locked Next).
   Spec: docs/superpowers/specs/2026-10-10-hand-motions-rebuild-design.md
 -->
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { Crossfade } from "#lib/shared/transitions/motion.js";
   import { handGlides } from "#lib/features/create/shared/components/method-previews/method-preview-glide.js";
@@ -57,8 +65,17 @@
     BUILD_BEAT_PAUSE_MS,
     createBuildSequence,
   } from "#lib/shared/transitions/build-sequence.js";
-  import { reducedMotion } from "#lib/shared/transitions/motion.js";
+  import {
+    EASE_STANDARD,
+    reducedMotion,
+  } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
+  import {
+    POINT_RADIUS,
+    dragAim,
+    pairsHitRadius,
+    waitingBoardAnswer,
+  } from "./hand-pairs-step";
   import {
     goalPoints,
     isMirrorPair,
@@ -79,9 +96,11 @@
      *  below 1 too, past the window-height floors (2026-11-03: 361 px in a
      *  358 px screen at 960x412). The lesson leaves it off. */
     fitted?: boolean;
+    /** Each change makes the combinations not found yet pulse once. */
+    nudge?: number;
   }
 
-  let { found, onFind, fitted = false }: Props = $props();
+  let { found, onFind, fitted = false, nudge = 0 }: Props = $props();
 
   type Spots = Record<HandSide, GridLocation>;
   const BLUE = HandSide.LEFT;
@@ -123,8 +142,22 @@
     to: GridLocation | null;
   }
 
+  let stage: HTMLDivElement;
   let duo: HTMLDivElement;
   let halvesBox: HTMLDivElement;
+  /** The frame that pulses on each grid when the other grid is tapped. */
+  const turnPulses: Partial<Record<HandSide, HTMLSpanElement>> = {};
+  /** Each grid's width on screen, which sizes its press targets. */
+  let halfWidth = $state<Record<HandSide, number>>({
+    [BLUE]: 0,
+    [RED]: 0,
+  });
+  /** A drag on the hand whose turn it is, and the point it would pick now. */
+  let aim = $state<{
+    hand: HandSide;
+    to: GridLocation;
+    ring: GridLocation | null;
+  } | null>(null);
   let fusedFrame: HTMLDivElement;
   const halves: Partial<Record<HandSide, HTMLDivElement>> = {};
   const backdrops: Partial<Record<HandSide, HTMLDivElement>> = {};
@@ -248,6 +281,86 @@
     const to = round.moves[hand]?.to ?? null;
     return to === round.start[hand] ? null : to;
   }
+
+  /** The ring on `hand`'s grid: the point a drag aims at, else its pick. */
+  function ringPoint(hand: HandSide): GridLocation | null {
+    return aim?.hand === hand ? aim.ring : pickedPoint(hand);
+  }
+
+  /**
+   * While the hand whose turn it is is dragged, its arrow and ring show the
+   * point a drop would pick; the hand itself stays where it is, as after a
+   * pick. A drop picks that point through the grid's own pick, as a tap does.
+   */
+  function aimed(hand: HandSide, target: GridLocation | null) {
+    const next = dragAim(turn, hand, round.start[hand], target);
+    if (next) {
+      aim = { hand, ...next };
+      setArrow(hand, { from: round.start[hand], to: next.to });
+      return;
+    }
+    // The drag ended without a pick (or the pick already took the turn on).
+    if (aim?.hand !== hand) return;
+    aim = null;
+    if (turn === hand) setArrow(hand, { from: round.start[hand], to: null });
+  }
+
+  /** One short pulse, or under reduced motion the same without the movement. */
+  function pulse(element: Element, moving: Keyframe[], still: Keyframe[]) {
+    element.animate(reducedMotion() ? still : moving, {
+      duration: DURATION.dramatic,
+      easing: EASE_STANDARD,
+    });
+  }
+
+  /** A tap on the waiting grid: the grid whose turn it is answers. */
+  function answerWaiting(tapped: HandSide) {
+    const hand = waitingBoardAnswer(turn, tapped);
+    const frame = hand === null ? undefined : turnPulses[hand];
+    if (!frame) return;
+    pulse(
+      frame,
+      [
+        { opacity: 0, transform: "scale(1)" },
+        { opacity: 1, transform: "scale(1.04)", offset: 0.35 },
+        { opacity: 0, transform: "scale(1.08)" },
+      ],
+      [{ opacity: 0 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }]
+    );
+  }
+
+  /** The combinations not found yet pulse once, on the board and the tiles. */
+  function pulseUnfound() {
+    for (const cell of stage.querySelectorAll(
+      ".board-slot .cell:not(.found), .found-strip li:not(.found)"
+    )) {
+      pulse(
+        cell,
+        [
+          { transform: "scale(1)", filter: "brightness(1)" },
+          {
+            transform: "scale(1.06)",
+            filter: "brightness(1.7)",
+            offset: 0.4,
+          },
+          { transform: "scale(1)", filter: "brightness(1)" },
+        ],
+        [
+          { filter: "brightness(1)" },
+          { filter: "brightness(1.7)", offset: 0.4 },
+          { filter: "brightness(1)" },
+        ]
+      );
+    }
+  }
+
+  let lastNudge = untrack(() => nudge);
+  $effect(() => {
+    const asked = nudge;
+    if (asked === lastNudge) return;
+    lastNudge = asked;
+    untrack(pulseUnfound);
+  });
 
   function reveal() {
     if (!pending) return;
@@ -571,6 +684,7 @@
     rest = { ...fusedAt };
     round = startRound(fusedAt[BLUE], fusedAt[RED]);
     for (const hand of HANDS) setArrow(hand, { from: fusedAt[hand], to: null });
+    aim = null;
     flying = false;
     turn = BLUE;
     part();
@@ -592,6 +706,7 @@
     const next = placeHand(round, hand, to);
     if (!next.moves[hand]) return;
     round = next;
+    aim = null;
     setArrow(hand, { from: round.start[hand], to });
     if (hand === RED) {
       fuse();
@@ -616,7 +731,7 @@
   });
 </script>
 
-<div class="pairs-stage" class:fitted>
+<div class="pairs-stage" class:fitted bind:this={stage}>
   <div class="pairs-layout">
     <div class="duo" class:together class:flying bind:this={duo} tabindex="-1">
       <!-- The grids draw no backdrop of their own: these lie under both, so
@@ -634,16 +749,29 @@
       <div class="halves" inert={together} bind:this={halvesBox}>
         {#each HANDS as hand (hand)}
           {@const red = hand === RED}
-          {@const picked = pickedPoint(hand)}
+          {@const picked = ringPoint(hand)}
           {@const hints = hintsFor(hand)}
+          {@const hitRadius = pairsHitRadius(halfWidth[hand])}
+          {@const wideHits = hitRadius > POINT_RADIUS}
+          <!-- A tap on the waiting grid is answered by the other grid's
+               frame; the grid's points stay a pointer's and keyboard's own. -->
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class="half"
             class:red
             data-hand-grid={red ? "red" : "blue"}
             class:turn={turn === hand}
             class:waiting={turn !== null && turn !== hand}
+            class:wide-hits={wideHits}
             bind:this={halves[hand]}
+            bind:clientWidth={halfWidth[hand]}
+            onpointerdown={() => answerWaiting(hand)}
           >
+            <span
+              class="turn-pulse"
+              aria-hidden="true"
+              bind:this={turnPulses[hand]}
+            ></span>
             <PropPlacementGrid
               gridMode={GridMode.DIAMOND}
               hands={red ? "right" : "left"}
@@ -659,11 +787,28 @@
               disabled={turn !== hand}
               editAfterCompletion={true}
               tapToMove={true}
+              dragLocations={true}
+              hitTargetRadius={hitRadius}
               onPick={pick}
+              onDragTarget={(target) => aimed(hand, target)}
               transparentBackground={true}
               animateContent={true}
             >
               {#snippet figureLayer()}
+                {#if wideHits}
+                  <!-- The press targets outgrew the drawing; the rings keep
+                       the grid's own size. -->
+                  <svg class="targets" viewBox="0 0 950 950" aria-hidden="true">
+                    {#each POINTS as point (point.location)}
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r={POINT_RADIUS}
+                        class:shown={turn === hand && aim === null}
+                      />
+                    {/each}
+                  </svg>
+                {/if}
                 <MotionMapArrows
                   from={arrows[hand].from}
                   to={arrows[hand].to}
@@ -794,8 +939,11 @@
         />
       </div>
       <!-- Stacked on a phone, the board would fall under the lesson controls;
-           a row of six bars in the combinations' colors stands in for it. -->
-      <ul class="found-strip">
+           six named tiles stand in for it and fill the room under the grids
+           (2026-12-05: six thin bars in an empty half were not read as
+           anything to tap). A one-screen Guide page keeps the row of bars
+           its fit was sized for. -->
+      <ul class="found-strip" class:tiles={!fitted}>
         {#each strip as { id, name, tones } (id)}
           {@const isFound = foundIds.has(id)}
           <li
@@ -805,18 +953,37 @@
             style:--tone-a={tones[0]}
             style:--tone-b={tones[1]}
           >
-            {#if isFound}
-              <span class="strip-bar" aria-hidden="true"></span>
-              <span class="sr-only">{name}</span>
+            {#if fitted}
+              {#if isFound}
+                <span class="strip-bar" aria-hidden="true"></span>
+                <span class="sr-only">{name}</span>
+              {:else}
+                <button
+                  type="button"
+                  class="strip-hint"
+                  aria-pressed={goal === id}
+                  aria-label={hintLabel(name)}
+                  onclick={() => toggleGoal(id)}
+                >
+                  <span class="strip-bar"></span>
+                </button>
+              {/if}
+            {:else if isFound}
+              <span class="tile">
+                <span class="tile-name">{name}</span>
+                <span class="tile-bar" aria-hidden="true"></span>
+                <i class="fa-solid fa-check tile-check" aria-hidden="true"></i>
+              </span>
             {:else}
               <button
                 type="button"
-                class="strip-hint"
+                class="tile tile-hint"
                 aria-pressed={goal === id}
                 aria-label={hintLabel(name)}
                 onclick={() => toggleGoal(id)}
               >
-                <span class="strip-bar"></span>
+                <span class="tile-name" aria-hidden="true">{name}</span>
+                <span class="tile-bar" aria-hidden="true"></span>
               </button>
             {/if}
           </li>
@@ -978,6 +1145,58 @@
     opacity: 1;
   }
 
+  /* A tap on the waiting grid: the frame of the grid whose turn it is
+     swells and fades once (HandPairsStage pulse()). */
+  .turn-pulse {
+    position: absolute;
+    inset: -0.35rem;
+    border: 2px solid var(--hand);
+    border-radius: 1rem;
+    box-shadow: 0 0 1.75rem color-mix(in srgb, var(--hand) 70%, transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* While the hand whose turn it is is dragged it stays where it is, as
+     after a pick; the arrow and ring show where it would go. */
+  .half :global(.dragging-left .left-prop-svg),
+  .half :global(.dragging-right .right-prop-svg) {
+    translate: none;
+  }
+
+  /* On a small grid the press targets are wider than the rings drawn for
+     them, so the targets go clear and these rings keep the grid's own size
+     (the same look as the grid's rings). */
+  .half.wide-hits :global(.click-target.ring),
+  .half.wide-hits :global(.click-target.ring.tappable:hover) {
+    fill: transparent;
+    stroke: transparent;
+  }
+
+  .half.wide-hits :global(.click-target.ring:focus-visible) {
+    stroke: var(--theme-accent);
+  }
+
+  .targets {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .targets circle {
+    fill: color-mix(in srgb, var(--hand) 8%, transparent);
+    stroke: color-mix(in srgb, var(--hand) 50%, transparent);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    opacity: 0;
+  }
+
+  .targets circle.shown {
+    opacity: 1;
+  }
+
   .fused {
     position: absolute;
     top: 50%;
@@ -1103,18 +1322,119 @@
     box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--tone-a) 35%, transparent);
   }
 
+  /* The lesson's tiles: three across, each its name over a bar in its
+     colours, as the board's cells are; a found one is filled and checked. */
+  .found-strip.tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .found-strip.tiles li {
+    align-items: stretch;
+  }
+
+  .tile {
+    position: relative;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 0.3rem;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-height: 2.75rem;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--theme-text) 16%, transparent);
+    border-radius: 0.75rem;
+    background: transparent;
+    color: var(--theme-text);
+    font: inherit;
+    transition:
+      background-color var(--transition-normal),
+      border-color var(--transition-normal),
+      box-shadow var(--transition-normal);
+  }
+
+  .tile-hint {
+    cursor: pointer;
+  }
+
+  .tile-hint:focus-visible {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
+  }
+
+  .tile-name {
+    font-size: var(--font-size-min, 0.875rem);
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    overflow-wrap: anywhere;
+    opacity: 0.6;
+    transition: opacity var(--transition-normal);
+  }
+
+  .tile-bar {
+    width: min(3.5rem, 70%);
+    height: 0.3rem;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      var(--tone-a) 0 50%,
+      var(--tone-b) 50% 100%
+    );
+    opacity: 0.35;
+    transition: opacity var(--transition-normal);
+  }
+
+  .found .tile-name,
+  .goal .tile-name,
+  .found .tile-bar,
+  .goal .tile-bar {
+    opacity: 1;
+  }
+
+  .found .tile {
+    border-color: color-mix(in srgb, var(--theme-text) 30%, transparent);
+    background: color-mix(in srgb, var(--theme-text) 7%, transparent);
+  }
+
+  .goal .tile {
+    border-style: dashed;
+    border-color: var(--theme-text);
+  }
+
+  .lit .tile {
+    border-color: var(--theme-text);
+    box-shadow:
+      inset 0 0 0 1px var(--theme-text),
+      0 0 1rem color-mix(in srgb, var(--theme-text) 30%, transparent);
+  }
+
+  /* In the short-window row a tile is one line tall and its name reaches the
+     corner, so the check sits low, beside the bar. Phone tiles are taller and
+     put it back in the top corner. The phone layout of this stage lives with
+     the lesson's other phone rules, in MotionsConceptExperience. */
+  .tile-check {
+    position: absolute;
+    bottom: 0.3rem;
+    right: 0.3rem;
+    color: var(--theme-text);
+    font-size: var(--font-size-compact);
+  }
+
   @container hand-pairs (min-width: 52rem) {
     .pairs-layout {
       /* The grids take their full size first; the results get what is left. */
       --room: calc(100cqi - 18rem - var(--pairs-gap));
       --tall: calc(
         max(
-          20rem,
-          min(
-            calc(100 * var(--lesson-vh, 1svh) - 25rem),
-            calc(74 * var(--lesson-vh, 1svh))
-          )
-        ) * var(--fit-shrink, 1)
+            20rem,
+            min(
+              calc(100 * var(--lesson-vh, 1svh) - 25rem),
+              calc(74 * var(--lesson-vh, 1svh))
+            )
+          ) *
+          var(--fit-shrink, 1)
       );
       grid-template-columns: auto minmax(18rem, 30rem);
       justify-content: center;

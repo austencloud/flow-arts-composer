@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { drillFillLayout } from "./drill-fill-layout";
 
@@ -41,5 +43,31 @@ describe("drillFillLayout", () => {
   it("waits for a measured box", () => {
     expect(drillFillLayout(3, 0, 600)).toBeNull();
     expect(drillFillLayout(0, 600, 600)).toBeNull();
+  });
+
+  it("gives a ten-tile family in a short wide sheet five columns, not four", () => {
+    // Five styles, each as a picture and a 3D model: the case the prop grid's
+    // own four-column loop drew at about three quarters of this art size.
+    expect(drillFillLayout(10, 700, 420)?.cols).toBe(5);
+  });
+
+  it("lays out with the grid's own gap", () => {
+    const tight = drillFillLayout(4, 400, 400, 4)!;
+    const roomy = drillFillLayout(4, 400, 400)!;
+    expect(tight.rowHeight).toBeGreaterThan(roomy.rowHeight);
+  });
+});
+
+describe("the prop grid", () => {
+  it("lays its drilled family out with this helper", () => {
+    // A merge on 2026-09-25 put back the grid's old inline loop and left this
+    // helper tested but unused for two and a half months.
+    const grid = readFileSync(
+      resolve(
+        "src/lib/shared/settings/components/tabs/prop-type/PropGrid.svelte"
+      ),
+      "utf8"
+    );
+    expect(grid).toContain("drillFillLayout(");
   });
 });

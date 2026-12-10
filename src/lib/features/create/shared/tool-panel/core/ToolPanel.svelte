@@ -244,6 +244,7 @@
             <GeneratePanel
               sequenceState={createModuleState.sequenceState}
               isDesktop={isSideBySideLayout()}
+              foldable
             />
           {/if}
         </div>

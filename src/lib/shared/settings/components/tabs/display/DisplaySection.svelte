@@ -43,6 +43,7 @@
   stay and the slot is empty.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import type { Snippet } from "svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
@@ -94,6 +95,7 @@
   class:screen={!!onBack}
   class:cell
   class:fill={cell && bleed}
+  class:bleed-screen={!!onBack && bleed}
   data-display-section={kind}
   aria-labelledby="{uid}-title"
 >
@@ -112,7 +114,7 @@
           onclick={onBack}
           aria-label={t("common_back")}
         >
-          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+          <i class={actionIconClass("back")} aria-hidden="true"></i>
         </button>
       {/if}
     {/snippet}
@@ -380,11 +382,45 @@
     .screen .stage {
       align-self: stretch;
     }
+
+    /* The card's switches are rows of word chips. At half the width each
+       row wrapped to two lines and the last row (Info) fell 28px below the
+       box on a small phone on its side; the square card picture gives up a
+       little width so every row stays one line. */
+    [data-display-section="card"].screen .section-body {
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    }
+
+    /* The Theme screen (the bleed one): the switches pane is as tall as the
+       stage beside it, a size container its tiles fill (BackgroundTab), so
+       a phone on its side shows pictures, not a small grid floating in
+       empty space (Austen's words for the Display cell, 2026-11-03). */
+    .bleed-screen .controls {
+      align-self: stretch;
+      container: display-controls / size;
+    }
+  }
+
+  /* A phone on its side (740 wide and smaller): even at that split the
+     German Steps row wrapped and Info fell below the box, out of reach.
+     The picture gives up a little more so every row is one line in
+     English and Arabic, and in German down to 740. */
+  @container display-screen (orientation: landscape) and (width < 37rem) {
+    [data-display-section="card"].screen .section-body {
+      grid-template-columns: minmax(0, 0.65fr) minmax(0, 1.35fr);
+    }
   }
 
   @container display-screen (height < 26rem) {
     .screen .section-body {
       padding-block: 0.5rem;
+    }
+
+    /* At 667 and 640 wide German's Steps row still takes two lines; a
+       slimmer header and body edge keep Info inside the box below it. */
+    [data-display-section="card"].screen :global(.section-header),
+    [data-display-section="card"].screen .section-body {
+      padding-block: 0.35rem;
     }
   }
 

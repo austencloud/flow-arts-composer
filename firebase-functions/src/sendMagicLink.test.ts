@@ -5,6 +5,7 @@ import {
   handleResolveMagicLinkEmail,
   handleSendMagicLink,
   resolveCallerAddress,
+  resolveContinueUrl,
   type MagicLinkRuntime,
   type RedeemMagicLinkCodeRuntime,
   type ResolveMagicLinkEmailRuntime,
@@ -562,5 +563,48 @@ describe("resolveCallerAddress", () => {
       resolveCallerAddress({ headers: {}, socket: { remoteAddress: "::1" } })
     ).toBe("::1");
     expect(resolveCallerAddress(undefined)).toBe("unknown");
+  });
+});
+
+describe("resolveContinueUrl", () => {
+  const DEFAULT = "https://tkaflowarts.com/create";
+
+  it("keeps an address on an allowed origin, path included", () => {
+    expect(resolveContinueUrl("https://tkaflowarts.com/create")).toBe(DEFAULT);
+    expect(resolveContinueUrl("https://www.tkaflowarts.com/learn?x=1")).toBe(
+      "https://www.tkaflowarts.com/learn?x=1"
+    );
+    expect(resolveContinueUrl("https://localhost:5173/create")).toBe(
+      "https://localhost:5173/create"
+    );
+    expect(resolveContinueUrl("http://localhost:5199/create")).toBe(
+      "http://localhost:5199/create"
+    );
+    expect(resolveContinueUrl("https://tka-platform.pages.dev/create")).toBe(
+      "https://tka-platform.pages.dev/create"
+    );
+  });
+
+  it("falls back for a subdomain, a preview host or a port outside the dev range", () => {
+    expect(resolveContinueUrl("https://assets.tkaflowarts.com/x")).toBe(DEFAULT);
+    expect(resolveContinueUrl("https://abc123.tka-platform.pages.dev/create")).toBe(DEFAULT);
+    expect(resolveContinueUrl("https://localhost:5200/create")).toBe(DEFAULT);
+    expect(resolveContinueUrl("https://localhost/create")).toBe(DEFAULT);
+    expect(resolveContinueUrl("capacitor://localhost/create")).toBe(DEFAULT);
+    expect(resolveContinueUrl("https://[::1]:5173/create")).toBe(DEFAULT);
+  });
+
+  it("falls back to the default for another origin, never throwing", () => {
+    expect(resolveContinueUrl("https://evil.example/create")).toBe(DEFAULT);
+    expect(resolveContinueUrl("https://tkaflowarts.com.evil.example/")).toBe(DEFAULT);
+    expect(resolveContinueUrl("http://tkaflowarts.com/create")).toBe(DEFAULT);
+    expect(resolveContinueUrl("javascript:alert(1)")).toBe(DEFAULT);
+  });
+
+  it("falls back for an unparsable or missing value", () => {
+    expect(resolveContinueUrl("not a url")).toBe(DEFAULT);
+    expect(resolveContinueUrl("")).toBe(DEFAULT);
+    expect(resolveContinueUrl(undefined)).toBe(DEFAULT);
+    expect(resolveContinueUrl(42)).toBe(DEFAULT);
   });
 });

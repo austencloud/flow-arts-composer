@@ -86,6 +86,10 @@ page the day he makes it.
   centred in the space they are given.
 - **Pairs share a row.** Two controls that work together sit on one row. A
   header holds only what it needs and keeps no room for things that are absent.
+- **Hands stay physical.** In a right-to-left language, words and ordinary
+  rows mirror, but anything tied to a hand does not: a left-hand control, label
+  or picture stays on the left and a right-hand one on the right, as on the body
+  and in the pictograph (blue left, red right). Austen's call, 2026-12-05.
 - **Width shows weight.** A wider tile is a more important tile. Do not stretch
   a leftover tile to fill its row.
 - **One decision at a time.** No dialog on top of a dialog and no chain of
@@ -136,19 +140,20 @@ page the day he makes it.
 
 This is the only list of sizes. Other files point here. Sizes are CSS pixels.
 
-| Screen               | Size      |
-| -------------------- | --------- |
-| Small Android        | 360×640   |
-| Small phone          | 375×667   |
-| Fold cover, upright  | 412×915   |
-| Fold cover, sideways | 915×412   |
-| Phone, sideways      | 960×412   |
-| Fold unfolded        | 707×772   |
-| Tablet, upright      | 820×1180  |
-| Laptop               | 1440×900  |
-| 4K at 200% scaling   | 1920×1080 |
-| 4K at 150% scaling   | 2560×1440 |
-| 4K at 100% scaling   | 3840×2160 |
+| Screen                | Size      |
+| --------------------- | --------- |
+| Small Android         | 360×640   |
+| Small phone           | 375×667   |
+| Fold cover, upright   | 412×915   |
+| Small phone, sideways | 740×360   |
+| Fold cover, sideways  | 915×412   |
+| Phone, sideways       | 960×412   |
+| Fold unfolded         | 707×772   |
+| Tablet, upright       | 820×1180  |
+| Laptop                | 1440×900  |
+| 4K at 200% scaling    | 1920×1080 |
+| 4K at 150% scaling    | 2560×1440 |
+| 4K at 100% scaling    | 3840×2160 |
 
 The smallest window seen on a real visitor's phone is 360×591 (a 360×640
 screen with the browser's bars showing); check a tight screen there by hand.

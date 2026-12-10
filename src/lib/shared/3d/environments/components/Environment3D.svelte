@@ -579,6 +579,8 @@
             {stageWidth}
             {stageDepth}
             {stageZOffset}
+            {stageRadius}
+            {stageRadiusGrowth}
             showDirectionCues={directionCuesShown}
           />
         {:catch}

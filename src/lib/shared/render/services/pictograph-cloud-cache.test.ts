@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
+// These tests exercise the real-build upload path. Vitest runs as a dev
+// server, where the live stores are never written (card sana-91).
+vi.mock("#lib/shared/environment/live-store-writes.js", () => ({
+  writesToLiveSharedStores: () => true,
+}));
+
 vi.mock("firebase/storage", () => ({
   ref: vi.fn(() => ({})),
   uploadBytes: vi.fn(() => Promise.resolve()),

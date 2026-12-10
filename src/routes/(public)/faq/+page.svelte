@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import FaqInterview from "#lib/shared/landing/components/FaqInterview.svelte";
   import { siteCopy } from "#lib/shared/landing/site-copy.js";
   import "#lib/shared/landing/styles/public-editorial.css";
@@ -77,7 +78,8 @@
     </p>
     <a class="cta-button" href="/create" data-sveltekit-reload>
       <span>{siteCopy("Open Flow Arts Composer")}</span>
-      <i class="fas fa-arrow-right" aria-hidden="true"></i>
+      <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}" aria-hidden="true"
+      ></i>
     </a>
   </div>
 </div>

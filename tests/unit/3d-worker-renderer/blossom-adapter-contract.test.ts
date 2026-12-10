@@ -34,4 +34,11 @@ describe("Blossom shared-world adapters", () => {
     expect(workerSource).not.toContain("GLTFLoader");
     expect(workerSource).not.toContain("Reflector");
   });
+
+  it("passes the cast's stage radius to the world in both renderers", () => {
+    expect(sceneSource).toContain("world?.setStageRadius(stageRadius, stageRadiusGrowth)");
+    expect(workerSource).toContain("getAddedPerformerStageGrowth(performers.length)");
+    expect(workerSource).toContain("world.setStageRadius(stage.radius, stage.growth)");
+    expect(workerSource).toContain("context.reducedMotion");
+  });
 });

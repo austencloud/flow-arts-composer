@@ -19,6 +19,7 @@ import { getErrorHandler } from "#lib/shared/application/get-error-handler.js";
 import type { ErrorHandler } from "#lib/shared/application/services/error-handler.js";
 import type { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
 import type { ThumbnailVariant } from "#lib/shared/browse/services/thumbnail-key-deriver.js";
+import { writesToLiveSharedStores } from "#lib/shared/environment/live-store-writes.js";
 
 export interface CloudThumbnailKey {
   sequenceName: string;
@@ -453,13 +454,19 @@ export async function exists(key: CloudThumbnailKey): Promise<boolean> {
 /**
  * Upload rendered thumbnail to Firebase Storage
  * Returns the public URL of the uploaded image, or null when the visitor is
- * signed out and therefore cannot write to the shared cache.
+ * signed out and therefore cannot write to the shared cache, or when this is
+ * a dev-server copy, which never writes to the live store.
  * Handles race conditions gracefully (first upload wins)
  */
 export async function upload(
   key: CloudThumbnailKey,
   blob: Blob
 ): Promise<string | null> {
+  // Before the guest below and before any request: a dev-server copy draws
+  // with unshipped code and must not sign anyone in only to store it.
+  if (!writesToLiveSharedStores()) {
+    return null;
+  }
   const cacheKey = getCacheKey(key);
 
   // Check if there's already a pending upload for this key
@@ -527,17 +534,28 @@ async function performUpload(
   const storageRef = ref(storage, storagePath);
 
   // Upload with metadata
-  await uploadBytes(storageRef, blob, {
-    contentType: "image/webp",
-    customMetadata: {
-      sequenceName: key.sequenceName,
-      propType: key.propType,
-      lightMode: String(key.lightMode),
-      variant: key.variant ?? "gallery",
-      uploadedAt: new Date().toISOString(),
-      source: "crowd-sourced",
-    },
-  });
+  try {
+    await uploadBytes(storageRef, blob, {
+      contentType: "image/webp",
+      customMetadata: {
+        sequenceName: key.sequenceName,
+        propType: key.propType,
+        lightMode: String(key.lightMode),
+        variant: key.variant ?? "gallery",
+        uploadedAt: new Date().toISOString(),
+        source: "crowd-sourced",
+      },
+    });
+  } catch (error) {
+    // The shared thumbnail paths are first-writer-wins (storage.rules): a
+    // refused upload almost always means another browser stored this exact
+    // file first. Treat it as "already there" and use that copy; without this
+    // every later browser re-rendered and re-tried the same key forever. If
+    // the object really is absent, getDownloadURL throws and so does this.
+    if ((error as { code?: string } | null)?.code !== "storage/unauthorized") {
+      throw error;
+    }
+  }
 
   const url = await getDownloadURL(storageRef);
   return url;

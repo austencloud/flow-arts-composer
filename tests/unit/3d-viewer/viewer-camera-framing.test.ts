@@ -143,8 +143,8 @@ describe("viewer camera framing", () => {
       fov: 48,
       document: null,
     });
-    expect(desktop.position.z).toBe(-24);
-    expect(desktop.target.z).toBe(7);
+    expect(desktop.position.z).toBe(-6.6);
+    expect(desktop.target.z).toBe(0.5);
     const withPerformer = computeViewerAlignedCamera({
       environmentId: "blossom",
       fov: 48,
@@ -163,7 +163,7 @@ describe("viewer camera framing", () => {
       document,
     });
     expect(phone.position.z).toBeLessThan(desktop.position.z);
-    expect(phone.target.x).toBe(-3);
+    expect(phone.target.x).toBeCloseTo(0);
     vi.unstubAllGlobals();
   });
 

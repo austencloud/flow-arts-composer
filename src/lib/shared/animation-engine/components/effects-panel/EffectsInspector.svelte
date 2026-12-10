@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { tick } from "svelte";
   import { effectUiLabel } from "./effect-ui-label";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
@@ -133,7 +134,7 @@
   {#if showHeader}<header class="inspector-header" class:without-back={!showBack}>
     {#if showBack}<button class="back-action" type="button" onclick={onBack}>
         <span class="back-arrow" aria-hidden="true">
-          <i class="fas fa-arrow-left"></i>
+          <i class={actionIconClass("back")} aria-hidden="true"></i>
         </span>
         <span>{t("effect_deep_all_effects")}</span>
       </button>{/if}

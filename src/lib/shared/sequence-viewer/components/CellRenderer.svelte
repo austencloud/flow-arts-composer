@@ -80,6 +80,13 @@
     poseOnly={posePicker && cell.index !== -1}
     {exportPresentation}
   />
+  {#if !cell.isLoaded && !cell.renderFailed}
+    <!-- A live cell counts as in from its first frame, before it has drawn.
+         Post Studio waits for this to go before it photographs the card
+         (waitForChoreoCardReady): a photograph taken earlier kept the step
+         blank, or drew only its props, for the whole card. -->
+    <span hidden data-card-cell-drawing="true"></span>
+  {/if}
 {:else if cell.renderFailed}
   <div
     class="cell-render-error"

@@ -413,6 +413,17 @@
     white-space: nowrap;
   }
 
+  /* Level names in German, Russian, French and Spanish are longer than the
+     English ones the buttons were sized for. Once the turn pickers show, the
+     buttons narrow and a one-line name ran into the next button. A name may
+     now wrap between words inside its own button (two lines fit its height),
+     and never inside a word. */
+  .oph:not(.compact) :global(.level-selector .lvl .name) {
+    white-space: normal;
+    text-wrap: balance;
+    line-height: 1.15;
+  }
+
   /* The full level rail fits between equal counterweights at this width. Keep
      compressing the same controls below it; the option grid's breakpoint must
      never switch the header into a different visual system. */
@@ -462,10 +473,21 @@
       width: 100%;
     }
 
+    /* The three buttons share the rail equally, which leaves room for the
+       longest single word (German "Grundbewegungen" beside the turn pickers
+       on a small laptop). Names wrap between words inside their button; only
+       when even that cannot fit does a word break, never pushing the last
+       button off the screen. */
     .oph:not(.compact) :global(.level-selector .lvl) {
       flex: 1 1 0;
       width: auto;
       min-width: 0;
+    }
+
+    .oph:not(.compact) :global(.level-selector .lvl .name) {
+      min-width: 0;
+      hyphens: auto;
+      overflow-wrap: break-word;
     }
   }
 

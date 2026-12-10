@@ -29,7 +29,10 @@
 </span>
 
 <style>
+  /* A letter is written left to right in every language: in Arabic the row
+     reversed and W- came out as -W, a different-looking letter. */
   .letter-glyph {
+    direction: ltr;
     display: inline-flex;
     align-items: center;
     height: var(--letter-glyph-h, 3rem);

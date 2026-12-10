@@ -12,6 +12,15 @@ import type { DeviceDetector } from '#lib/shared/device/services/device-detector
 import { BREAKPOINTS } from "#lib/shared/device/domain/constants/device-constants.js";
 import type { LayoutConfiguration } from "#lib/shared/create/services/layout-types.js";
 
+/**
+ * A phone held sideways: under 480 tall, at least 560 wide and at least 1.5
+ * times wider than tall (640x360, 667x375, 740x360). Upright phones and the
+ * unfolded Fold (707x772) do not match, so they keep the stacked layout.
+ */
+export function isShortWideViewport(width: number, height: number): boolean {
+  return height > 0 && height < 480 && width >= 560 && width / height >= 1.5;
+}
+
 export class ResponsiveLayoutManager {
   private layoutChangeCallbacks: Set<(config: LayoutConfiguration) => void> =
     new Set();
@@ -61,7 +70,10 @@ export class ResponsiveLayoutManager {
     // is the only reliable signal. Device detection APIs lie (emulators,
     // hybrid devices, future form factors).
     if (viewportWidth < BREAKPOINTS.MOBILE) {
-      return false;
+      // ...except a phone held sideways. Stacked, a 740x360 window leaves
+      // about 80px under the sequence, too little for one row of choices, so
+      // the LOOP tab drew none at all. Still viewport-only, no device APIs.
+      return isShortWideViewport(viewportWidth, this.getViewportHeight());
     }
 
     const isDesktop = this.isDesktop();

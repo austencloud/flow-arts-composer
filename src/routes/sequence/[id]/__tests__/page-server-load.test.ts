@@ -355,6 +355,25 @@ describe("/sequence/[id] server load", () => {
       });
     }
 
+    // A dead link waited 18 to 28 s on a phone before saying so (2026-12-05).
+    it("tells the page when the store answers that no such code exists", async () => {
+      serve({});
+      const result = (await load(event(CODE, "service-account-json"))) as {
+        sequenceMissing: boolean;
+      };
+      expect(result.sequenceMissing).toBe(true);
+    });
+
+    it("does not call a code missing when the read itself failed", async () => {
+      publicFetch.mockImplementation(
+        async () => new Response("boom", { status: 500 })
+      );
+      const result = (await load(event(CODE, "service-account-json"))) as {
+        sequenceMissing: boolean;
+      };
+      expect(result.sequenceMissing).toBe(false);
+    });
+
     it("names the sequence and borrows the author and image from the sequence it was minted from", async () => {
       mocks.prepareScanViewerPayload.mockResolvedValue({ sequence: PREPARED });
       serve({

@@ -251,6 +251,14 @@ export interface GenerationHooks {
   onConstraintReport?: (report: ConstraintReport) => void;
 }
 
+/** Where a replacement step must start and end, and how the props start. */
+export interface StepGap {
+  startPlacement: string;
+  endPlacement: string;
+  leftStartOrientation?: string;
+  rightStartOrientation?: string;
+}
+
 export class GenerationOrchestrator {
   constructor(
     private readonly variationProvider: BrowserVariationProvider,
@@ -291,6 +299,44 @@ export class GenerationOrchestrator {
       loopAxis: loopReflectionAxis(options),
       startLocations: startLocations(options),
     });
+  }
+
+  /**
+   * One new step that fits a fixed gap in a sequence: it starts where the
+   * step before it ended, ends where the step after it starts, and is chosen
+   * under the same settings as the whole sequence (level, turns, motion and
+   * hand and prop rules). Reroll uses it to change one step and keep the
+   * rest. Null when no step fits the gap under these settings.
+   *
+   * The settings stay as they are, LOOP included, so a mirrored or flipped
+   * LOOP's hand rule still reads its axis; only the length, the start, the
+   * end and the start orientations are pinned to the gap. Per-step turn
+   * lanes describe the whole sequence, so a single step rolls its own turns.
+   */
+  async generateStepForGap(
+    options: GenerationOptions,
+    gap: StepGap
+  ): Promise<SequenceData | null> {
+    const gapOptions: GenerationOptions = {
+      ...options,
+      length: 1,
+      word: undefined,
+      startPlacementId: gap.startPlacement as GenerationOptions["startPlacementId"],
+      startPlacement: undefined,
+      endPlacement: undefined,
+      endPlacements: [gap.endPlacement] as GenerationOptions["endPlacements"],
+      blockedStartPlacements: undefined,
+      mustContainLetters: undefined,
+      turnPattern: undefined,
+      leftStartOrientation: gap.leftStartOrientation,
+      rightStartOrientation: gap.rightStartOrientation,
+    };
+    try {
+      return await this.generateFreeformSequence(gapOptions);
+    } catch (error) {
+      if (error instanceof GenerationRequestError) return null;
+      throw error;
+    }
   }
 
   /**

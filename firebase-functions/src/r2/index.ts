@@ -23,6 +23,8 @@ import {
   MAX_VIDEO_FILE_SIZE,
   MAX_THUMBNAIL_FILE_SIZE,
 } from "./r2-client";
+import { fileNameForType } from "./fileTypes";
+import { buildR2Key, isOwnedKey } from "./ownership";
 
 // Secrets
 
@@ -65,22 +67,31 @@ const ALLOWED_TYPES = [...ALLOWED_VIDEO_TYPES, ...ALLOWED_IMAGE_TYPES];
 
 // Helpers
 
-/** Build the R2 object key from structured inputs. The client never controls the key directly. */
+/**
+ * Build the R2 object key from structured inputs. The client never controls
+ * the key directly; a key that would carry a `.`, `..` or empty segment is
+ * refused here, before anything is signed (see buildR2Key in ownership.ts).
+ */
 function buildKey(
   userId: string,
   category: string,
   sequenceId: string,
   fileName: string
 ): string {
-  // Sanitize inputs to prevent path traversal
-  const safe = (s: string) => s.replace(/[^a-zA-Z0-9_\-\.]/g, "");
-  return `users/${safe(userId)}/${safe(category)}/${safe(sequenceId)}/${safe(fileName)}`;
+  const key = buildR2Key(userId, category, sequenceId, fileName);
+  if (!key) {
+    throw new HttpsError(
+      "invalid-argument",
+      "category, sequenceId and fileName must each be a plain name"
+    );
+  }
+  return key;
 }
 
 /** Validate that the caller owns the path they're trying to access. */
 function assertOwnership(callerUid: string, key: string): void {
-  const expectedPrefix = `users/${callerUid}/`;
-  if (!key.startsWith(expectedPrefix)) {
+  // Prefix plus no `.`/`..`/empty segment, backslash or leading `/` (ownership.ts).
+  if (!isOwnedKey(callerUid, key)) {
     throw new HttpsError(
       "permission-denied",
       "Cannot access objects outside your own path"
@@ -168,7 +179,15 @@ export const r2PresignUrl = onCall(
     assertContentType(contentType);
     assertFileSize(contentLength, category);
 
-    const key = buildKey(userId, category, sequenceId, fileName);
+    // The stored name's extension must agree with the declared type, which the
+    // presigned URL now pins (r2-client.ts). Mismatched names are corrected,
+    // not refused (see fileTypes.ts for the caller that sends one).
+    const typedFileName = fileNameForType(fileName, contentType);
+    if (!typedFileName) {
+      throw new HttpsError("invalid-argument", "Unsupported content type");
+    }
+
+    const key = buildKey(userId, category, sequenceId, typedFileName);
     const client = getR2Client(
       secret.accountId(),
       secret.accessKeyId(),
@@ -214,7 +233,13 @@ export const r2MultipartStart = onCall(
 
     assertContentType(contentType);
 
-    const key = buildKey(userId, category, sequenceId, fileName);
+    // Same extension rule as r2PresignUrl: the stored name follows the type.
+    const typedFileName = fileNameForType(fileName, contentType);
+    if (!typedFileName) {
+      throw new HttpsError("invalid-argument", "Unsupported content type");
+    }
+
+    const key = buildKey(userId, category, sequenceId, typedFileName);
     const client = getR2Client(
       secret.accountId(),
       secret.accessKeyId(),

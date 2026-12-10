@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   /**
    * GroupSettingsSheet
@@ -219,7 +220,7 @@
       onclick={onClose}
       aria-label={t("inbox_ui_close_settings")}
     >
-      <i class="fas fa-arrow-left" aria-hidden="true"></i>
+      <i class={actionIconClass("back")} aria-hidden="true"></i>
     </button>
     <h2>{t("inbox_ui_group_settings")}</h2>
   </div>

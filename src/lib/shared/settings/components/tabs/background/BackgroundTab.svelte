@@ -639,6 +639,49 @@
     background: rgba(0, 0, 0, 0.4);
   }
 
+  /* The screen on a phone held sideways: the pane beside the preview is a
+     size container as tall as the preview (DisplaySection `.bleed-screen`),
+     and the ten tiles fill it, three across and four down, the lone tenth
+     centred under the middle, so the pane holds pictures, not a small grid
+     floating in empty space (Austen's words for the Display cell,
+     2026-11-03). Six tracks with every tile spanning two let the last one
+     sit in the middle. A pane at least twice as wide as tall runs 5×2. */
+  @container display-screen (orientation: landscape) {
+    .theme-screen:not(.cell) .theme-choices {
+      box-sizing: border-box;
+      height: 100%;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-auto-rows: minmax(0, 1fr);
+    }
+
+    .theme-screen:not(.cell) .theme-choices button {
+      grid-column: span 2;
+      height: auto;
+      min-height: 0;
+      aspect-ratio: auto;
+    }
+
+    .theme-screen:not(.cell) .theme-choices button:last-child:nth-child(3n + 1) {
+      grid-column: 3 / span 2;
+    }
+
+    .theme-screen.compact:not(.cell) .choice-scrim {
+      inset: 35% 0 0;
+      background: linear-gradient(transparent, rgba(0, 0, 0, 0.9));
+    }
+  }
+
+  @container display-controls (min-aspect-ratio: 2 / 1) {
+    .theme-screen:not(.cell) .theme-choices {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .theme-screen:not(.cell) .theme-choices button,
+    .theme-screen:not(.cell) .theme-choices button:last-child:nth-child(3n + 1) {
+      grid-column: auto;
+    }
+  }
+
   /* The first cell of Settings → Display (revised 2026-11-03, "taller in
      order to fill it, so you see more of the background"): the ten tiles
      fill the switches pane top to bottom, so the pane holds pictures, not

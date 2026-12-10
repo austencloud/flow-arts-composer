@@ -5,6 +5,7 @@
   product list the page already loaded, so it costs no extra read.
 -->
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import type { CatalogEntry } from "../../domain/catalog-listings";
   import { formatUsd } from "../../domain/preorder-pricing";
   import ShopEntryArt from "../ShopEntryArt.svelte";
@@ -52,7 +53,10 @@
               )}
             </span>
             <span class="go"
-              >View <i class="fas fa-arrow-right" aria-hidden="true"></i></span
+              >View <i
+                class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
+                aria-hidden="true"
+              ></i></span
             >
           </span>
         </a>

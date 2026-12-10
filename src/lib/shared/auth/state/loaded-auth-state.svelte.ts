@@ -1,6 +1,6 @@
 /**
- * auth-state's admin, signed-in and user id answers, readable without loading
- * Firebase.
+ * auth-state's admin, signed-in, full-account and user id answers, readable
+ * without loading Firebase.
  *
  * The premium prop check and the sequence thumbnails run on public pages, and
  * importing auth-state to answer them put Firebase Auth and Firestore on
@@ -15,6 +15,12 @@
 interface AuthStateReader {
   isAdmin(): boolean;
   isAuthenticated(): boolean;
+  /**
+   * Signed in with a real account, not the anonymous guest Browse and the
+   * thumbnail uploader sign every visitor in as. Only a full account may save
+   * a short link (firestore.rules), so only it may prepare a card's QR.
+   */
+  isFullAccount(): boolean;
   userId(): string | null;
 }
 
@@ -30,6 +36,9 @@ export const loadedAuthState = {
   },
   get isAuthenticated(): boolean {
     return registered?.isAuthenticated() ?? false;
+  },
+  get isFullAccount(): boolean {
+    return registered?.isFullAccount() ?? false;
   },
   /** The signed-in user's uid, not a previewed user's. */
   get userId(): string | null {

@@ -127,9 +127,8 @@ describe("UndoButton with nothing to act on", () => {
   }
 
   function look(screen: ReturnType<typeof renderWithTheme>) {
-    const button = screen.container.querySelector<HTMLButtonElement>(
-      ".undo-button"
-    )!;
+    const button =
+      screen.container.querySelector<HTMLButtonElement>(".undo-button")!;
     const glyph = screen.container.querySelector<SVGElement>(".undo-glyph")!;
     const buttonStyle = getComputedStyle(button);
     const box = button.getBoundingClientRect();
@@ -209,5 +208,116 @@ describe("UndoButton with nothing to act on", () => {
     expect(inertLook.button.disabled).toBe(false);
     expect(inertLook.backgroundImage).toBe("none");
     expect(inertLook.glyphColor).toBe(DIM);
+  });
+});
+
+// Keyboard users pressed Undo until nothing was left: the focused button went
+// disabled and focus fell to the page, so the next Tab started over at the
+// skip link. Nothing on screen shows that, so it is pinned here.
+describe("UndoButton focus when its history runs out", () => {
+  it("hands focus to the other button of the pair", async () => {
+    const history = $state({
+      ...createModuleState,
+      canUndo: true,
+      canRedo: false,
+    });
+    const undo = render(UndoButton, {
+      props: { CreateModuleState: history as never },
+    });
+    const redo = render(UndoButton, {
+      props: { CreateModuleState: history as never, direction: "redo" },
+    });
+    const undoButton = undo.container.querySelector("button")!;
+    const redoButton = redo.container.querySelector("button")!;
+    // The workspace renders the pair side by side in one row.
+    undoButton.parentElement!.append(redoButton);
+    undoButton.focus();
+
+    history.canUndo = false;
+    history.canRedo = true;
+    await waitForLayout();
+
+    expect(undoButton.disabled).toBe(true);
+    expect(document.activeElement).toBe(redoButton);
+    undo.unmount();
+    redo.unmount();
+  });
+
+  it("falls back to the last step when neither button can act", async () => {
+    const history = $state({
+      ...createModuleState,
+      canUndo: true,
+      canRedo: false,
+    });
+    const screen = render(UndoButton, {
+      props: { CreateModuleState: history as never },
+    });
+    const workspace = document.createElement("div");
+    workspace.className = "workspace-container";
+    workspace.innerHTML =
+      '<div class="step-cell" tabindex="0"></div><div class="step-cell" tabindex="0"></div>';
+    document.body.append(workspace);
+    const button = screen.container.querySelector("button")!;
+    button.focus();
+
+    history.canUndo = false;
+    await waitForLayout();
+
+    expect(document.activeElement).toBe(workspace.lastElementChild);
+    workspace.remove();
+    screen.unmount();
+  });
+});
+
+// The second look on 12-05 found two side effects of handing focus on after a
+// press. Both are invisible on screen, so they are pinned here.
+describe("UndoButton focus after a press", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+  it("leaves focus on the page when Ctrl+Z, not the button, runs it", async () => {
+    const history = $state({ ...createModuleState, canUndo: true, canRedo: true });
+    const undo = render(UndoButton, {
+      props: { CreateModuleState: history as never },
+    });
+    const redo = render(UndoButton, {
+      props: { CreateModuleState: history as never, direction: "redo" },
+    });
+    (document.activeElement as HTMLElement | null)?.blur();
+    // The keyboard shortcut clicks the button without focusing it.
+    undo.container.querySelector("button")!.click();
+    await settle();
+
+    expect(document.activeElement).toBe(document.body);
+    undo.unmount();
+    redo.unmount();
+  });
+
+  it("follows the same button to its new place, so Enter on Redo keeps redoing", async () => {
+    const history = $state({
+      ...createModuleState,
+      canUndo: true,
+      canRedo: true,
+      redo: vi.fn(() => true),
+    });
+    // The start screen's Redo, pressed by keyboard.
+    const before = render(UndoButton, {
+      props: { CreateModuleState: history as never, direction: "redo" },
+    });
+    const pressed = before.container.querySelector("button")!;
+    pressed.focus();
+    pressed.click();
+    // The workspace comes back with its own pair; the pressed one is gone.
+    before.unmount();
+    const undo = render(UndoButton, {
+      props: { CreateModuleState: history as never },
+    });
+    const redo = render(UndoButton, {
+      props: { CreateModuleState: history as never, direction: "redo" },
+    });
+    await settle();
+
+    expect(document.activeElement).toBe(redo.container.querySelector("button"));
+    undo.unmount();
+    redo.unmount();
   });
 });

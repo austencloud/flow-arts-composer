@@ -202,10 +202,6 @@ export function deriveKey(input: ThumbnailRenderInput): ThumbnailCacheKey {
   };
 }
 
-export function keysEqual(a: ThumbnailCacheKey, b: ThumbnailCacheKey): boolean {
-  return a.hash === b.hash;
-}
-
 export function getVariantDefaults(
   variant: ThumbnailVariant
 ): CompositionDefaults {

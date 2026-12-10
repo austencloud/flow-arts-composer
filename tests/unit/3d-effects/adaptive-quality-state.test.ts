@@ -407,4 +407,24 @@ describe("adaptive 3D quality", () => {
     expect(state.resolutionLevel).toBe(4);
     expect(state.tier).toBe(QualityTier.HIGH);
   });
+
+  it("hands every observed frame, settling ones included, to the frame observer", () => {
+    // The viewer's speed record measures through this seam; both renderer
+    // paths reach it, so it must see each frame and its active flag as given.
+    const seen: [number, boolean][] = [];
+    const state = createAdaptiveQualityState(detectorAt(QualityTier.HIGH), {
+      devicePixelRatio: 2,
+      frameObserver: (deltaSeconds, active) => seen.push([deltaSeconds, active]),
+    });
+
+    state.observeFrame(1 / 60, true);
+    state.observeFrame(1 / 30, false);
+    state.observeFrame(1 / 60, true);
+
+    expect(seen).toEqual([
+      [1 / 60, true],
+      [1 / 30, false],
+      [1 / 60, true],
+    ]);
+  });
 });

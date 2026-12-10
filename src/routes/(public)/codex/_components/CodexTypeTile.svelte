@@ -172,6 +172,11 @@
     font-size: var(--font-size-min, 0.75rem);
   }
 
+  /* The "open" chevron points the way the page reads. */
+  .foot:dir(rtl) i {
+    transform: scaleX(-1);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .type-tile {
       transition: none;

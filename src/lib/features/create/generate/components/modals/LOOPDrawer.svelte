@@ -145,6 +145,11 @@
      overlay stays its own scroller (it is height-constrained, so the sticky
      Apply dock binds to it and works). */
   .loop-drawer-content > :global(.loop-expanded-overlay) {
+    /* The drawer keeps the stacked panel: without the width container the
+       panel's short, wide two-column layout never applies here, where a
+       sideways phone's full-width sheet would give its settings no height
+       limit to scroll in. */
+    container-type: normal;
     position: static;
     flex: 1;
     min-height: 0;

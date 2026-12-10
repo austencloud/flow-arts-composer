@@ -1,109 +1,109 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  BoxGeometry,
   Box3,
+  BoxGeometry,
   Group,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
+  PointLight,
   Scene,
+  ShaderMaterial,
+  SpotLight,
   Texture,
   Vector3,
+  type DirectionalLight,
+  type Object3D,
   type WebGLRenderer,
 } from "three";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 
 import { createDefaultBlossomConfig } from "#lib/shared/3d/environments/domain/models/scene-configs.js";
 import { CANONICAL_PERFORMER_ANCHOR_Y } from "#lib/shared/3d/environments/domain/stage-coordinate-frame.js";
-import { createBlossomRuntimeConfig } from "#lib/shared/3d/environments/scenes/cherry-blossom/blossom-runtime.js";
-import { createBlossomAtmosphere } from "#lib/shared/3d/environments/worlds/blossom/blossom-atmosphere.js";
 import {
   BLOSSOM_AUTHORED_RESOURCE_URLS,
   attachBlossomEnvironmentWorld,
   createBlossomEnvironmentWorld,
   type BlossomEnvironmentAssets,
 } from "#lib/shared/3d/environments/worlds/blossom/blossom-environment-world.js";
+import {
+  BLOSSOM_BENCHES,
+  BLOSSOM_MOON_DIRECTION,
+  BLOSSOM_STONE_LANTERNS,
+  getBlossomTerraceRadius,
+} from "#lib/shared/3d/environments/worlds/blossom/blossom-garden-layout.js";
+import { BLOSSOM_KEY_ILLUMINANCE } from "#lib/shared/3d/environments/worlds/blossom/blossom-lighting-rig.js";
 
-function mesh(name: string, materialName = "", role = ""): Mesh {
+function mesh(name: string, materialName = ""): Mesh {
   const material = new MeshStandardMaterial({ color: "#ffffff" });
   material.name = materialName;
-  const value = new Mesh(new BoxGeometry(1, 1, 1), material);
+  const value = new Mesh(new BoxGeometry(0.4, 0.4, 0.4), material);
   value.name = name;
-  value.userData.blossomRole = role;
   return value;
 }
 
 function assets(): BlossomEnvironmentAssets {
-  const environmentRoot = new Group();
-  environmentRoot.add(
-    mesh("Amphitheatre_Terrain", "Amphitheatre moss", "terrain"),
-    mesh("Stage_Base"),
-    mesh("River_Water"),
-    mesh("Ancient_Cherry_Wood", "", "bark"),
-    mesh("Ancient_Cherry_Blossoms", "", "petals"),
-    mesh("Distant_Grove", "", "grove-petals")
+  const treesRoot = new Group();
+  const wood = mesh("Ancient_Cherry_Wood", "Ancient cherry bark");
+  wood.position.set(13.5, 0, -13.5);
+  treesRoot.add(wood, mesh("Ancient_Cherry_Flowers", "Sakura flower clusters"));
+  const gardenRoot = new Group();
+  gardenRoot.add(
+    mesh("BG_Ground", "BG_GardenGround"),
+    mesh("BG_Shore", "BG_Stone"),
+    mesh("BG_Bridge", "BG_Timber"),
+    mesh("BT_StoneLantern", "BG_LanternStone"),
+    mesh("BT_StoneLanternGlow", "BG_Washi"),
+    mesh("BT_Bench", "BG_Stone"),
+    mesh("BT_Rock0", "BG_Stone"),
+    mesh("BT_Rock1", "BG_MossStone"),
+    mesh("BT_Rock2", "BG_Stone"),
+    mesh("BT_SteppingStone", "BG_Stone"),
+    mesh("BT_HungLantern", "BG_Timber"),
+    mesh("BT_HungLanternGlow", "BG_Washi")
   );
-  return {
-    environmentRoot,
-    moonTexture: new Texture(),
-  };
+  return { treesRoot, gardenRoot, moonTexture: new Texture() };
 }
 
 const renderer = {} as WebGLRenderer;
 
-describe("Blossom renderer-neutral world", () => {
-  it("borrows packed court maps through glTF wrapper groups and disposes them once", () => {
-    const bundle = assets();
-    const proxy = new Group();
-    proxy.name = "Stage_Planks";
-    const slab = mesh("slate primitive", "Blossom court slate");
-    const source = slab.material as MeshStandardMaterial;
-    source.map = new Texture();
-    const dispose = vi.spyOn(source.map, "dispose");
-    proxy.add(slab);
-    bundle.environmentRoot.add(proxy);
-    const world = createBlossomEnvironmentWorld(
-      { renderer, groundY: 0, qualityTier: "medium" },
-      bundle
-    );
-    const court = world.root.getObjectByName("blossom-stage-slate") as Mesh;
-    const material = court.material as MeshStandardMaterial;
-    expect(material).not.toBe(source);
-    expect(material.map).toBe(source.map);
-    expect(material.vertexColors).toBe(false);
-    const inlay = world.root.getObjectByName(
-      "blossom-stage-bronze-inlay"
-    ) as Mesh;
-    const positions = inlay.geometry.getAttribute("position");
-    let horizontalArea = 0;
-    for (let i = 0; i < positions.count; i += 3) {
-      const a = new Vector3().fromBufferAttribute(positions, i);
-      const b = new Vector3().fromBufferAttribute(positions, i + 1);
-      const c = new Vector3().fromBufferAttribute(positions, i + 2);
-      horizontalArea += Math.abs(b.sub(a).cross(c.sub(a)).z) / 4;
-    }
-    expect(horizontalArea).toBeLessThan(2);
-    expect(horizontalArea).toBeGreaterThan(0.3);
-    expect(proxy.visible).toBe(false);
-    world.dispose();
-    world.dispose();
-    expect(dispose).toHaveBeenCalledTimes(1);
-  });
+function worldPosition(object: Object3D): Vector3 {
+  object.updateWorldMatrix(true, false);
+  return object.getWorldPosition(new Vector3());
+}
 
-  it("loads the packed venue and moon without obsolete habitat textures", () => {
+function instancePositions(mesh: InstancedMesh): Vector3[] {
+  mesh.updateWorldMatrix(true, false);
+  const matrix = new Matrix4();
+  return Array.from({ length: mesh.count }, (_, index) => {
+    mesh.getMatrixAt(index, matrix);
+    return new Vector3()
+      .setFromMatrixPosition(matrix)
+      .applyMatrix4(mesh.matrixWorld);
+  });
+}
+
+function instanced(world: { root: Object3D }, name: string): InstancedMesh {
+  return world.root.getObjectByName(name) as InstancedMesh;
+}
+
+describe("Blossom renderer-neutral world", () => {
+  it("loads the kept trees, the new garden and the moon, nothing else", () => {
     expect(BLOSSOM_AUTHORED_RESOURCE_URLS).toEqual([
-      "/models/blossom/blossom_environment.glb",
+      "/models/blossom/blossom_trees_r2.glb",
+      "/models/blossom/blossom_garden_r2.glb",
       "/textures/moon.png",
     ]);
   });
 
-  it("builds the complete authored world, exact stage, river, lighting, and globals", () => {
+  it("builds the terrace, its edge, the pond, the lanterns and the globals", () => {
     const bundle = assets();
     const world = createBlossomEnvironmentWorld(
       {
         renderer,
         groundY: -1.5,
-        stageWidth: 6,
-        stageDepth: 6,
         stageZOffset: 1.25,
         showDirectionCues: true,
         qualityTier: "high",
@@ -112,225 +112,252 @@ describe("Blossom renderer-neutral world", () => {
     );
     const names: string[] = [];
     world.root.traverse((object) => names.push(object.name));
-
-    expect(names).toContain("BlossomEnvironment");
-    expect(names).toContain("blossom-sky-gradient");
-    expect(names).toContain("blossom-starfield");
-    expect(names).toContain("blossom-performance-stage");
-    expect(names).toContain("blossom-stage-downstage-marker");
-    expect(names).toContain("blossom-stage-bronze-inlay");
-    expect(names).toContain("blossom-lighting");
-    expect(names).toContain("blossom-moon-key");
-    expect(names).toContain("blossom-lantern-light-2");
-    expect(world.reflector?.name).toBe("blossom-reflective-river");
+    for (const name of [
+      "blossom-sky-gradient",
+      "blossom-starfield",
+      "blossom-trees",
+      "blossom-performance-stage",
+      "blossom-stage-slate",
+      "blossom-stage-kerb",
+      "blossom-stage-moss-gravel",
+      "blossom-stage-downstage-marker",
+      "blossom-stone-lanterns",
+      "blossom-benches",
+      "blossom-settled-petals",
+      "blossom-stepping-stones",
+      "blossom-pond",
+      "blossom-hung-lanterns",
+      "blossom-falling-petals",
+      "blossom-fireflies",
+      "blossom-lantern-key",
+      "blossom-moon-key",
+    ]) {
+      expect(names).toContain(name);
+    }
+    // Templates leave the garden; only their instances are drawn.
+    expect(bundle.gardenRoot.getObjectByName("BT_StoneLantern")).toBeUndefined();
+    expect(world.reflector).toBeInstanceOf(Reflector);
+    expect(names).toContain(world.reflector!.name);
     const config = createDefaultBlossomConfig();
     expect(world.fog.color.getHexString()).toBe(config.fog.color.slice(1));
-    expect(world.fog.density).toBe(config.fog.density);
     expect(world.background.getHexString()).toBe(config.sky.topColor.slice(1));
-    const stageBounds = new Box3().setFromObject(
-      world.root.getObjectByName("blossom-performance-stage")!
-    );
-    expect(stageBounds.max.x - stageBounds.min.x).toBeGreaterThanOrEqual(12);
-    expect(stageBounds.max.z - stageBounds.min.z).toBeGreaterThanOrEqual(8);
-    const deckBounds = new Box3().setFromObject(
-      world.root.getObjectByName("blossom-stage-slate")!
-    );
-    expect(deckBounds.max.y).toBeCloseTo(
-      -1.5 + CANONICAL_PERFORMER_ANCHOR_Y,
-      5
-    );
-    expect(deckBounds.min.x).toBeCloseTo(-6, 5);
-    expect(deckBounds.max.x).toBeCloseTo(6, 5);
-    expect(
-      (bundle.environmentRoot.getObjectByName("Ancient_Cherry_Wood") as Mesh)
-        .castShadow
-    ).toBe(true);
-    expect(
-      (
-        bundle.environmentRoot.getObjectByName(
-          "Ancient_Cherry_Blossoms"
-        ) as Mesh
-      ).castShadow
-    ).toBe(true);
-    expect(
-      (bundle.environmentRoot.getObjectByName("Amphitheatre_Terrain") as Mesh)
-        .receiveShadow
-    ).toBe(true);
-    expect(world.maxPixelRatio).toBe(2);
 
-    const authored = world.root.getObjectByName("BlossomEnvironment")!;
-    expect(authored.position.toArray()).toEqual([0, -1.5, 1.25]);
-    expect(authored.rotation.y).toBeCloseTo(Math.PI, 6);
-    expect(bundle.environmentRoot.getObjectByName("Stage_Base")!.visible).toBe(
-      false
+    const slate = world.root.getObjectByName("blossom-stage-slate")!;
+    world.root.updateMatrixWorld(true);
+    const deck = new Box3().setFromObject(slate);
+    expect(deck.max.y).toBeCloseTo(-1.5 + CANONICAL_PERFORMER_ANCHOR_Y, 5);
+    expect((deck.max.x - deck.min.x) / 2).toBeCloseTo(
+      getBlossomTerraceRadius(3, 0),
+      2
     );
-    expect(bundle.environmentRoot.getObjectByName("River_Water")!.visible).toBe(
-      false
-    );
-    expect(
-      (bundle.environmentRoot.getObjectByName("Distant_Grove") as Mesh)
-        .castShadow
-    ).toBe(false);
+    expect((deck.min.z + deck.max.z) / 2).toBeCloseTo(1.25, 4);
+
+    // One shadow-casting light, the lantern key, on the high tier.
+    const casters: string[] = [];
+    world.root.traverse((object) => {
+      const light = object as SpotLight;
+      if (light.isLight && light.castShadow) casters.push(light.name);
+    });
+    expect(casters).toEqual(["blossom-lantern-key"]);
     world.dispose();
   });
 
-  it("tracks the camera and performer ground while animating the water", () => {
-    const bundle = assets();
+  it("drives the sky, the moonlight and the shaders from one moon vector", () => {
+    const world = createBlossomEnvironmentWorld(
+      { renderer, groundY: 0, qualityTier: "high" },
+      assets()
+    );
+    const sky = world.root.getObjectByName("blossom-sky-gradient") as Mesh;
+    const skyMoon = (sky.material as ShaderMaterial).uniforms.uMoonDirection!
+      .value as Vector3;
+    expect(skyMoon.distanceTo(BLOSSOM_MOON_DIRECTION)).toBeLessThan(1e-6);
+    const moon = world.root.getObjectByName("blossom-moon-key") as DirectionalLight;
+    const lightDirection = moon.position
+      .clone()
+      .sub(moon.target.position)
+      .normalize();
+    expect(lightDirection.distanceTo(BLOSSOM_MOON_DIRECTION)).toBeLessThan(1e-6);
+    const pond = world.reflector!.material as ShaderMaterial;
+    expect(pond.uniforms.uMoonDirection!.value).toBe(skyMoon);
+    world.dispose();
+  });
+
+  it("moves every grounded part with setGroundY and the stage's z offset", () => {
     const world = createBlossomEnvironmentWorld(
       { renderer, groundY: -1.5, qualityTier: "high" },
-      bundle
+      assets()
+    );
+    const parts = [
+      "blossom-stage-slate",
+      "blossom-pond",
+      "Ancient_Cherry_Wood",
+      "BG_Ground",
+      "blossom-lantern-key",
+      "blossom-hung-lanterns",
+    ].map((name) => world.root.getObjectByName(name)!);
+    const lanterns = instanced(world, "blossom-stone-lanterns");
+    const before = parts.map(worldPosition);
+    const lanternsBefore = instancePositions(lanterns);
+
+    world.setGroundY(-2);
+    world.setLayout(6, 6, 0.75, true);
+    parts.map(worldPosition).forEach((after, index) => {
+      expect(after.y - before[index]!.y).toBeCloseTo(-0.5, 6);
+      expect(after.z - before[index]!.z).toBeCloseTo(0.75, 6);
+    });
+    instancePositions(lanterns).forEach((after, index) => {
+      expect(after.y - lanternsBefore[index]!.y).toBeCloseTo(-0.5, 6);
+    });
+    const pond = world.reflector!.material as ShaderMaterial;
+    expect((pond.uniforms.uOrigin!.value as Vector3).toArray()).toEqual([
+      0, -2, 0.75,
+    ]);
+    world.dispose();
+  });
+
+  it("grows the terrace with the cast and keeps the edge at its rim distances", () => {
+    const world = createBlossomEnvironmentWorld(
+      { renderer, groundY: 0, qualityTier: "high" },
+      assets()
+    );
+    const key = world.root.getObjectByName("blossom-lantern-key") as SpotLight;
+    const keyTarget = worldPosition(key.target);
+    // No distance falloff: the key gives the same light at every stage size,
+    // so the ground by its lantern is never a hot spot.
+    expect(key.decay).toBe(0);
+    const illuminance = () => key.intensity;
+    const soloLight = illuminance();
+    expect(soloLight).toBeCloseTo(BLOSSOM_KEY_ILLUMINANCE, 5);
+    expect(worldPosition(key).distanceTo(keyTarget)).toBeGreaterThan(1);
+
+    for (const [stageRadius, growth] of [
+      [3, 0],
+      [5.5, 1.5],
+      [12, 4.5],
+    ] as const) {
+      world.setStageRadius(stageRadius, growth);
+      const rim = getBlossomTerraceRadius(stageRadius, growth);
+      expect(world.terraceRadius()).toBeCloseTo(rim, 6);
+      expect(rim).toBeGreaterThanOrEqual(stageRadius);
+      const lanterns = instancePositions(instanced(world, "blossom-stone-lanterns"));
+      expect(lanterns).toHaveLength(BLOSSOM_STONE_LANTERNS.length);
+      lanterns.forEach((position, index) => {
+        expect(Math.hypot(position.x, position.z) - rim).toBeCloseTo(
+          BLOSSOM_STONE_LANTERNS[index]!.rimOffset,
+          5
+        );
+      });
+      instancePositions(instanced(world, "blossom-benches")).forEach(
+        (position, index) => {
+          expect(Math.hypot(position.x, position.z) - rim).toBeCloseTo(
+            BLOSSOM_BENCHES[index]!.rimOffset,
+            5
+          );
+        }
+      );
+      // The centre of a large stage gets the solo's key light.
+      expect(illuminance()).toBeCloseTo(soloLight, 5);
+    }
+    world.dispose();
+  });
+
+  it("drops shadows and real lantern lights on the low tier and paints the pools", () => {
+    const world = createBlossomEnvironmentWorld(
+      { renderer, groundY: 0, qualityTier: "low" },
+      assets()
+    );
+    const points: PointLight[] = [];
+    let shadowCasters = 0;
+    world.root.traverse((object) => {
+      if ((object as PointLight).isPointLight) points.push(object as PointLight);
+      if ((object as SpotLight).isLight && (object as SpotLight).castShadow)
+        shadowCasters += 1;
+    });
+    expect(points).toHaveLength(0);
+    expect(shadowCasters).toBe(0);
+    expect(world.reflector).toBeNull();
+    const pond = world.root.getObjectByName("blossom-pond") as Mesh;
+    const lanterns = (pond.material as ShaderMaterial).uniforms.uLanterns!
+      .value as { w: number; y: number }[];
+    const used = lanterns.filter((slot) => slot.y > -50);
+    expect(used.length).toBeGreaterThan(BLOSSOM_STONE_LANTERNS.length);
+    expect(used.every((slot) => slot.w > 0)).toBe(true);
+    world.dispose();
+  });
+
+  it("holds still with reduced motion", () => {
+    const world = createBlossomEnvironmentWorld(
+      { renderer, groundY: 0, qualityTier: "high", reducedMotion: true },
+      assets()
+    );
+    expect(world.root.getObjectByName("blossom-falling-petals")).toBeUndefined();
+    const hung = instanced(world, "blossom-hung-lanterns");
+    const before = instancePositions(hung);
+    const camera = new PerspectiveCamera();
+    world.update(1, camera);
+    expect(instancePositions(hung)).toEqual(before);
+    world.dispose();
+  });
+
+  it("animates the falling petals and tracks the camera with the sky", () => {
+    const world = createBlossomEnvironmentWorld(
+      { renderer, groundY: -1.5, qualityTier: "medium", random: () => 0.37 },
+      assets()
     );
     const camera = new PerspectiveCamera();
     camera.position.set(3, 7, 11);
-    const sky = world.root.getObjectByName("blossom-sky-gradient")!;
-    const riverMaterial = world.reflector!.material as unknown as {
-      uniforms: { uTime: { value: number } };
-    };
-    const before = riverMaterial.uniforms.uTime.value;
-
+    const petals = instanced(world, "blossom-falling-petals");
+    const before = instancePositions(petals)[0]!;
     world.update(0.25, camera);
-    expect(sky.position.toArray()).toEqual([3, 7, 11]);
-    expect(riverMaterial.uniforms.uTime.value).toBeCloseTo(
-      before + 0.25 * 0.28,
-      6
-    );
-    world.setGroundY(-2);
-    expect(world.root.getObjectByName("BlossomEnvironment")!.position.y).toBe(
-      -2
-    );
+    expect(instancePositions(petals)[0]!.y).toBeLessThan(before.y);
     expect(
-      world.root.getObjectByName("blossom-performance-stage")!.position.y
-    ).toBe(-2);
-    expect(world.reflector!.position.y).toBeCloseTo(-2.148, 6);
+      world.root.getObjectByName("blossom-sky-gradient")!.position.toArray()
+    ).toEqual([3, 7, 11]);
     world.setActive(false);
     expect(world.root.visible).toBe(false);
-    expect(world.reflector!.visible).toBe(false);
     world.dispose();
   });
 
-  it("updates stage layout in place while keeping the mounted background and assets", () => {
+  it("frees what it made, once, and joins the scene through root alone", () => {
     const bundle = assets();
+    const moonDispose = vi.spyOn(bundle.moonTexture, "dispose");
+    const ground = bundle.gardenRoot.getObjectByName("BG_Ground") as Mesh;
+    const groundDispose = vi.spyOn(ground.geometry, "dispose");
     const world = createBlossomEnvironmentWorld(
-      {
-        renderer,
-        groundY: 0,
-        stageWidth: 8,
-        stageDepth: 7,
-        qualityTier: "high",
-      },
+      { renderer, groundY: 0, qualityTier: "high" },
       bundle
+    );
+    const slate = world.root.getObjectByName("blossom-stage-slate") as Mesh;
+    const slateDispose = vi.spyOn(slate.geometry, "dispose");
+    const slateMaterialDispose = vi.spyOn(
+      slate.material as MeshStandardMaterial,
+      "dispose"
+    );
+    const pondMaterialDispose = vi.spyOn(
+      world.reflector!.material as ShaderMaterial,
+      "dispose"
+    );
+    const renderTargetDispose = vi.spyOn(
+      world.reflector!.getRenderTarget(),
+      "dispose"
     );
     const scene = new Scene();
     const detach = attachBlossomEnvironmentWorld(scene, world);
-    scene.background = world.background;
-    scene.fog = world.fog;
-    const court = world.root.getObjectByName("blossom-stage-slate") as Mesh;
-    const originalGeometry = court.geometry;
-    const disposeOriginal = vi.spyOn(originalGeometry, "dispose");
-    const authored = world.root.getObjectByName("BlossomEnvironment")!;
-    const marker = world.root.getObjectByName("blossom-stage-right-marker")!;
-    const particleRoot = world.root.getObjectByName(
-      "blossom-decorative-atmosphere"
-    )!;
-    const moon = world.root.getObjectByName("blossom-moon-key")!;
-    const initialMoonZ = moon.position.z;
-
-    world.setLayout(8.04, 7, 0, true);
-    expect(court.geometry).toBe(originalGeometry);
-    expect(disposeOriginal).not.toHaveBeenCalled();
-    expect(scene.children).toContain(world.root);
-    expect(scene.background).toBe(world.background);
-    expect(scene.fog).toBe(world.fog);
-
-    world.setLayout(16, 10, 2, false);
-    const bounds = new Box3().setFromObject(court);
-    expect(bounds.min.x).toBeCloseTo(-8);
-    expect(bounds.max.x).toBeCloseTo(8);
-    expect(bounds.min.z).toBeCloseTo(-5);
-    expect(bounds.max.z).toBeCloseTo(5);
-    expect(disposeOriginal).toHaveBeenCalledTimes(1);
-    expect(marker.visible).toBe(false);
-    expect(marker.position.x).toBeCloseTo(7.55);
-    expect(authored.position.z).toBe(2);
-    expect(particleRoot.position.z).toBe(2);
-    expect(particleRoot.scale.x).toBeGreaterThan(1);
-    expect(world.reflector?.position.z).toBeGreaterThan(2);
-    expect(moon.position.z).toBeCloseTo(initialMoonZ + 2);
-    expect(scene.children).toContain(world.root);
-    expect(scene.background).toBe(world.background);
-    expect(scene.fog).toBe(world.fog);
-
-    world.setLayout(8, 7, 0, true);
-    expect(new Box3().setFromObject(court).max.x).toBeCloseTo(6);
-    expect(marker.visible).toBe(true);
-    expect(authored.position.z).toBe(0);
+    expect(scene.children).toEqual([world.root]);
     detach();
-    world.dispose();
-  });
-
-  it("uses the baked pond and disables tree shadows at low quality", () => {
-    const bundle = assets();
-    const world = createBlossomEnvironmentWorld(
-      { renderer, groundY: -1.5, qualityTier: "low" },
-      bundle
-    );
-    expect(bundle.environmentRoot.getObjectByName("River_Water")!.visible).toBe(
-      true
-    );
-    expect(
-      (bundle.environmentRoot.getObjectByName("Ancient_Cherry_Wood") as Mesh)
-        .castShadow
-    ).toBe(false);
-    world.dispose();
-  });
-
-  it("keeps the dormant production atmosphere exact when its phase is enabled", () => {
-    const config = createDefaultBlossomConfig();
-    const runtime = createBlossomRuntimeConfig({
-      tier: "high",
-      prefersReducedMotion: false,
-      stageWidth: 6,
-      stageDepth: 6,
-      stageZOffset: 0,
-      groundY: -1.5,
-      particleCounts: {
-        petals: config.petals.count,
-        distantPetals: config.distantPetals!.count,
-        fireflies: config.fireflies!.count,
-      },
-      lightIntensities: { hemisphere: 0.68, key: 2.25 },
-    });
-    const atmosphere = createBlossomAtmosphere({
-      config,
-      runtime,
-      moonTexture: new Texture(),
-      decorativeAtmosphereEnabled: true,
-      motionScale: 1,
-      random: () => 0.5,
-    });
-    expect(atmosphere.object.getObjectByName("blossom-petals")).toBeDefined();
-    expect(
-      atmosphere.object.getObjectByName("blossom-distant-petals")
-    ).toBeDefined();
-    expect(
-      atmosphere.object.getObjectByName("blossom-fireflies")
-    ).toBeDefined();
-    atmosphere.dispose();
-  });
-
-  it("disposes owned textures once even when disposal is repeated", () => {
-    const bundle = assets();
-    const textureDisposals = [bundle.moonTexture].map((texture) =>
-      vi.spyOn(texture, "dispose")
-    );
-    const world = createBlossomEnvironmentWorld(
-      { renderer, groundY: -1.5, qualityTier: "medium" },
-      bundle
-    );
+    expect(scene.children).toEqual([]);
     world.dispose();
     world.dispose();
-    for (const dispose of textureDisposals) {
-      expect(dispose).toHaveBeenCalledTimes(1);
+    for (const spy of [
+      moonDispose,
+      groundDispose,
+      slateDispose,
+      slateMaterialDispose,
+      pondMaterialDispose,
+      renderTargetDispose,
+    ]) {
+      expect(spy).toHaveBeenCalledTimes(1);
     }
+    expect(world.root.children).toHaveLength(0);
   });
 });

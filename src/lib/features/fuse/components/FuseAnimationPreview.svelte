@@ -384,12 +384,29 @@
     --frame-w: calc(100cqw - 2px);
     --frame-h: calc(100cqh - 2px);
     --hero: min(var(--frame-w), var(--frame-h));
-    /* The hands' own previews: about a fifth of the hero, never under 72px. */
-    --inset: max(72px, calc(var(--hero) * 0.2));
     --inset-gap: var(--settings-spacing-sm, 8px);
+    /* A frame taller than it is wide (an upright phone with height to spare)
+       has a band over the hero that the hero cannot use. */
+    --band: max(0px, calc(var(--frame-h) - var(--hero)));
+    /* The hands' own previews: about a fifth of the hero, never under 72px.
+       Where the frame has that band, they grow to fill it, side by side,
+       instead of leaving it empty. */
+    --inset: max(
+      72px,
+      calc(var(--hero) * 0.2),
+      min(
+        calc(var(--band) - 2 * var(--inset-gap)),
+        calc((var(--frame-w) - 3 * var(--inset-gap)) / 2)
+      )
+    );
   }
 
+  /* The stage's own layers (the hero over the frame, the hands' corner
+     pictures over the hero) stay inside the stage. Without this their raised
+     layers outrank a path card's More menu that opens over the stage, and on
+     an upright tablet the stage drew over the menu's first item. */
   .preview-unit {
+    isolation: isolate;
     flex: 0 0 auto;
     width: 100%;
     height: 100%;
@@ -400,6 +417,12 @@
     flex: 0 0 auto;
     width: var(--hero);
     height: var(--hero);
+  }
+
+  /* With the hands' previews up, the hero sits at the frame's foot, under
+     them. In a square or wide frame that is where it already was. */
+  .decomposed .canvas-wrap {
+    align-self: flex-end;
   }
 
   /* Left sits in the top-left corner of the stage and Right in the top-right,
@@ -419,7 +442,9 @@
 
   .decomposed .preview-unit :global(.split-canvas) {
     position: absolute;
-    top: var(--inset-gap);
+    /* Centred in the band over the hero when they have reached their width
+       and the band is taller still; otherwise one gap down from the top. */
+    top: max(var(--inset-gap), calc((var(--band) - var(--inset)) / 2));
     width: var(--inset);
     height: var(--inset);
     overflow: hidden;

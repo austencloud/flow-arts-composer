@@ -7,6 +7,19 @@
  *   npm run layout:sweep
  *   npm run layout:sweep -- --base https://localhost:5173 --only home,guide
  *   npm run layout:sweep -- --only construct --sizes 360x640,360x591
+ *   npm run layout:sweep -- --only settings --langs en,de,ar
+ *
+ * A route may list `states`: screens one tap or more in (an open menu, a
+ * Settings box), each reached by its `taps`, CSS selectors pressed in turn.
+ * Every state is measured like a first screen. A tap whose target is not on
+ * screen at a size marks that screen "not reachable" instead of failing the
+ * run (a picker that only exists on upright phones, say). --no-states
+ * measures first screens only.
+ *
+ * --langs picks the languages (default en). German has the longest words and
+ * Arabic reads right to left, so `--langs en,de,ar` covers most fit faults.
+ * Each screen opens in a fresh private browser context with the language
+ * cookie set, so no saved state from an earlier screen carries over.
  *
  * --only takes route names from sweep-routes.json. --sizes takes widths x
  * heights and replaces the device list for that run, so a check at a real
@@ -85,6 +98,28 @@ const ALL_ROUTES = JSON.parse(
 const ROUTES = ONLY.length
   ? ALL_ROUTES.filter((r) => ONLY.includes(r.name))
   : ALL_ROUTES;
+const LANGS = arg("--langs", "en")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+const WITH_STATES = !argv.includes("--no-states");
+const TAP_WAIT_MS = 10000;
+
+/**
+ * Every screen to measure: each route's first screen, then each of its
+ * states, in each language. `key` names its files and its sheet.
+ */
+const SCREENS = ROUTES.flatMap((route) =>
+  [null, ...(WITH_STATES ? (route.states ?? []) : [])].flatMap((state) =>
+    LANGS.map((lang) => ({
+      route,
+      state,
+      lang,
+      key: [route.name, state && state.name, lang].filter(Boolean).join("--"),
+      label: `${route.path}${state ? ` > ${state.name}` : ""}${lang === "en" ? "" : ` [${lang}]`}`,
+    }))
+  )
+);
 
 // Rule names as written on docs/architecture/layout-law.md.
 const RULE = {
@@ -425,16 +460,25 @@ function measure({ phone, hero }) {
   };
 }
 
-async function sweepOne(browser, route, device, outDir) {
-  const page = await browser.newPage();
+async function sweepOne(browser, screen, device, outDir) {
+  const { route, state, lang } = screen;
+  // A fresh private context per screen: no saved state, cookie or opened
+  // panel from the screen before, and its own language cookie.
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
   const started = Date.now();
   const result = {
+    screen: screen.key,
+    label: screen.label,
     route: route.name,
     path: route.path,
+    state: state ? state.name : null,
+    lang,
     device: device.name,
     size: `${device.width}x${device.height}`,
   };
   try {
+    await page.setCookie({ name: "PARAGLIDE_LOCALE", value: lang, url: BASE });
     await page.setViewport({
       width: device.width,
       height: device.height,
@@ -462,20 +506,45 @@ async function sweepOne(browser, route, device, outDir) {
     }
     result.bootScreenLeft = await waitForBootScreen(page);
     await settle(page);
-    // measure() is sent to the page as source, so the spill finder goes in
-    // the same way, as a global it can call.
-    await page.evaluate(`window.__layoutFindSpills = ${findSpills.toString()}`);
-    Object.assign(
-      result,
-      await page.evaluate(measure, {
-        phone: isPhone(device),
-        hero: route.hero ?? null,
-      })
-    );
+    // A tap is a selector, or { "tap": selector, "optional": true } for
+    // something only some visits show (a first-visit explainer to close).
+    for (const [i, step] of (state?.taps ?? []).entries()) {
+      const selector = typeof step === "string" ? step : step.tap;
+      const optional = typeof step === "object" && step.optional;
+      const target = await page
+        .waitForSelector(selector, {
+          visible: true,
+          timeout: optional ? 1500 : TAP_WAIT_MS,
+        })
+        .catch(() => null);
+      if (!target && optional) continue;
+      if (!target) {
+        result.unreachable = `tap ${i + 1} not on screen: ${selector}`;
+        break;
+      }
+      await target.click();
+      await settle(page);
+    }
+    // Not reachable: the picture shows why, but the numbers would describe
+    // the screen before the missing tap, so none are taken.
+    if (!result.unreachable) {
+      // measure() is sent to the page as source, so the spill finder goes in
+      // the same way, as a global it can call.
+      await page.evaluate(
+        `window.__layoutFindSpills = ${findSpills.toString()}`
+      );
+      Object.assign(
+        result,
+        await page.evaluate(measure, {
+          phone: isPhone(device),
+          hero: route.hero ?? null,
+        })
+      );
+    }
     const shot = path.join(
       outDir,
       "shots",
-      `${slug(route.name)}--${device.width}x${device.height}.webp`
+      `${slug(screen.key)}--${device.width}x${device.height}.webp`
     );
     await page.screenshot({ path: shot, type: "webp", quality: 70 });
     result.screenshot = path.relative(outDir, shot).replaceAll("\\", "/");
@@ -483,13 +552,13 @@ async function sweepOne(browser, route, device, outDir) {
     result.error = String(error?.message ?? error).split("\n")[0];
   } finally {
     result.seconds = Math.round((Date.now() - started) / 100) / 10;
-    await page.close().catch(() => {});
+    await context.close().catch(() => {});
   }
   return result;
 }
 
-/** One picture per route: every size side by side, labelled, common height. */
-async function sheet(browser, route, results, outDir) {
+/** One picture per screen: every size side by side, labelled, common height. */
+async function sheet(browser, screen, results, outDir) {
   const cells = results
     .filter((r) => r.screenshot)
     .map((r) => {
@@ -502,14 +571,14 @@ async function sheet(browser, route, results, outDir) {
     })
     .join("");
   const html = `<!doctype html><html><body style="margin:0;padding:16px;background:#1b1b1f;color:#eee;font:16px system-ui;width:max-content">
-<h1 style="font-size:20px;margin:0 0 12px">${route.path} · every size on the device list</h1>
+<h1 style="font-size:20px;margin:0 0 12px">${screen.label} · every size on the device list</h1>
 <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;max-width:4600px">${cells}</div>
 <style>figure{margin:0}figcaption{font-size:16px;margin-bottom:6px}img{display:block;outline:1px solid #555}</style></body></html>`;
   const page = await browser.newPage();
   try {
     await page.setViewport({ width: 4700, height: 200, deviceScaleFactor: 1 });
     await page.setContent(html, { waitUntil: "load" });
-    const file = path.join(outDir, `${slug(route.name)}--all-sizes.webp`);
+    const file = path.join(outDir, `${slug(screen.key)}--all-sizes.webp`);
     await page.screenshot({
       path: file,
       type: "webp",
@@ -526,7 +595,7 @@ function summaryMarkdown(results, sheets, totals, meta) {
   const lines = [];
   lines.push(`# Layout sweep`, ``);
   lines.push(
-    `Base ${meta.base}, ${meta.routes} routes at ${meta.sizes} sizes, ${meta.minutes} minutes, ${meta.when}.`,
+    `Base ${meta.base}, ${meta.routes} routes, ${meta.screens} screens (first screens and states, in ${meta.langs}) at ${meta.sizes} sizes, ${meta.minutes} minutes, ${meta.when}.`,
     ``
   );
   lines.push(`## Totals by rule`, ``);
@@ -536,21 +605,22 @@ function summaryMarkdown(results, sheets, totals, meta) {
   );
   for (const t of totals)
     lines.push(`| ${t.rule} | ${t.screens} | ${t.items} |`);
-  lines.push(``, `## Route by size`, ``);
+  lines.push(``, `## Screen by size`, ``);
   lines.push(
-    `Each cell lists what failed: scrolls (page scrolls), wide (sideways overflow), cut (text cut off), spill (text runs past its box), tiny (text under 12px), small (text 12 to 14px), tap (controls under the tap size), tight (phone controls 32 to 36px). "ok" means none.`,
+    `Each cell lists what failed: scrolls (page scrolls), wide (sideways overflow), cut (text cut off), spill (text runs past its box), tiny (text under 12px), small (text 12 to 14px), tap (controls under the tap size), tight (phone controls 32 to 36px), "not reachable" (a tap's target was not on screen at that size). "ok" means none.`,
     ``
   );
   const sizes = DEVICES.map((d) => `${d.width}x${d.height}`);
   lines.push(
-    `| Route | ${sizes.join(" | ")} |`,
+    `| Screen | ${sizes.join(" | ")} |`,
     `| --- | ${sizes.map(() => "---").join(" | ")} |`
   );
-  for (const route of ROUTES) {
+  for (const screen of SCREENS) {
     const cells = sizes.map((size) => {
-      const r = results.find((x) => x.route === route.name && x.size === size);
+      const r = results.find((x) => x.screen === screen.key && x.size === size);
       if (!r) return "";
       if (r.error) return "error";
+      if (r.unreachable) return "not reachable";
       const bits = [];
       if (r.bootScreenLeft === false) bits.push("still booting");
       if (r.looksEmpty) bits.push("looks empty");
@@ -566,7 +636,7 @@ function summaryMarkdown(results, sheets, totals, meta) {
         bits.push(`hero ${r.heroShare}%`);
       return bits.length ? bits.join(", ") : "ok";
     });
-    lines.push(`| ${route.path} | ${cells.join(" | ")} |`);
+    lines.push(`| ${screen.label} | ${cells.join(" | ")} |`);
   }
   lines.push(``, `## Sheets`, ``);
   for (const [name, file] of Object.entries(sheets))
@@ -574,7 +644,7 @@ function summaryMarkdown(results, sheets, totals, meta) {
   const errors = results.filter((r) => r.error);
   if (errors.length) {
     lines.push(``, `## Errors`, ``);
-    for (const r of errors) lines.push(`- ${r.path} at ${r.size}: ${r.error}`);
+    for (const r of errors) lines.push(`- ${r.label} at ${r.size}: ${r.error}`);
   }
   lines.push(
     ``,
@@ -585,7 +655,7 @@ function summaryMarkdown(results, sheets, totals, meta) {
 }
 
 function totalsByRule(results) {
-  const ok = results.filter((r) => !r.error);
+  const ok = results.filter((r) => !r.error && !r.unreachable);
   const row = (rule, pick) => {
     const counts = ok.map(pick);
     return {
@@ -659,15 +729,15 @@ async function main() {
   const results = [];
   const sheets = {};
   try {
-    const jobs = ROUTES.flatMap((route) =>
-      DEVICES.map((device) => ({ route, device }))
+    const jobs = SCREENS.flatMap((screen) =>
+      DEVICES.map((device) => ({ screen, device }))
     );
     let next = 0;
     let serverGone = false;
     const worker = async () => {
       while (next < jobs.length && !serverGone) {
-        const { route, device } = jobs[next++];
-        const r = await sweepOne(browser, route, device, outDir);
+        const { screen, device } = jobs[next++];
+        const r = await sweepOne(browser, screen, device, outDir);
         results.push(r);
         // A refused connection means the server went away mid-run. Stop
         // rather than fill the report with errors; never restart it here.
@@ -683,8 +753,10 @@ async function main() {
         }
         const brief = r.error
           ? `error: ${r.error}`
-          : `${r.bootScreenLeft === false ? "still booting, " : ""}${r.looksEmpty ? "looks empty, " : ""}${r.pageScroll.scrolls ? "scrolls" : "fits"}, wide ${r.sidewaysCount}, cut ${r.cutCount}, spill ${r.spillCount}, tap ${r.smallControlsCount}`;
-        console.log(`  ${route.path} ${r.size} (${r.seconds} s): ${brief}`);
+          : r.unreachable
+            ? `not reachable (${r.unreachable})`
+            : `${r.bootScreenLeft === false ? "still booting, " : ""}${r.looksEmpty ? "looks empty, " : ""}${r.pageScroll.scrolls ? "scrolls" : "fits"}, wide ${r.sidewaysCount}, cut ${r.cutCount}, spill ${r.spillCount}, tap ${r.smallControlsCount}`;
+        console.log(`  ${screen.label} ${r.size} (${r.seconds} s): ${brief}`);
         // Spills are few and each one is a visible defect: print them.
         for (const x of r.spill ?? []) {
           const worst = Object.entries(x.over).sort((p, q) => q[1] - p[1])[0];
@@ -697,16 +769,16 @@ async function main() {
     await Promise.all(Array.from({ length: JOBS }, worker));
     results.sort(
       (a, b) =>
-        ROUTES.findIndex((r) => r.name === a.route) -
-          ROUTES.findIndex((r) => r.name === b.route) ||
+        SCREENS.findIndex((s) => s.key === a.screen) -
+          SCREENS.findIndex((s) => s.key === b.screen) ||
         DEVICES.findIndex((d) => d.name === a.device) -
           DEVICES.findIndex((d) => d.name === b.device)
     );
-    for (const route of ROUTES) {
-      sheets[route.path] = await sheet(
+    for (const screen of SCREENS) {
+      sheets[screen.label] = await sheet(
         browser,
-        route,
-        results.filter((r) => r.route === route.name),
+        screen,
+        results.filter((r) => r.screen === screen.key),
         outDir
       );
     }
@@ -720,6 +792,8 @@ async function main() {
   const meta = {
     base: BASE,
     routes: ROUTES.length,
+    screens: SCREENS.length,
+    langs: LANGS.join(", "),
     sizes: DEVICES.length,
     minutes,
     when: when.toISOString(),

@@ -906,6 +906,11 @@ export function fitTimelineRows(params: {
   /** The smallest cell that still counts as a fit; TIMELINE_FIT_MIN_UNIT
    *  unless the host has a reason to show every step smaller. */
   minUnit?: number;
+  /** Rows may also hold half as many beats. For a LOOP whose repeat is one
+   *  step, the same drawing over and over, so no row break cuts a repeat:
+   *  a four-count sits two by two when that draws it bigger than one row of
+   *  four (Austen, 2026-12-05). */
+  fewerPerRow?: boolean;
 }): { beatsPerRow: number; rows: TimelineRow[]; unitSize: number } | null {
   const {
     steps,
@@ -918,6 +923,7 @@ export function fitTimelineRows(params: {
     shrinkToFit = false,
     partLength = null,
     minUnit: fitFloor = TIMELINE_FIT_MIN_UNIT,
+    fewerPerRow = false,
   } = params;
   if (containerHeight <= 0 || sizingWidth <= 0 || beatsPerRow <= 0) {
     return null;
@@ -931,6 +937,11 @@ export function fitTimelineRows(params: {
     }
   } else if (!isNarrow && steps.length > beatsPerRow) {
     candidates.push(beatsPerRow * 2);
+  }
+  if (fewerPerRow) {
+    for (let beats = beatsPerRow / 2; Number.isInteger(beats) && beats >= 2; beats /= 2) {
+      candidates.push(beats);
+    }
   }
   const minUnit = shrinkToFit ? 1 : fitFloor;
 

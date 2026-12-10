@@ -28,6 +28,17 @@
     handPoints?: Readonly<Record<HandSide, PlacementGridPoint[]>> | null;
     /** Size of the drawn grid against one grid's: the joined fit scale. */
     pointScale?: number;
+    /**
+     * A teaching surface can ask every point a press does something at to
+     * wear a ring at rest, in the colour of the hand that press moves, so the
+     * choices read as things to tap. Off keeps the overlay as it was.
+     */
+    restingRings?: boolean;
+    /**
+     * Counts missed taps. Each new count pings a ring out from every point a
+     * press does something at, once. Zero draws nothing.
+     */
+    nudge?: number;
   }
 
   /** A target; `hand` is set when it is one hand's point on joined grids. */
@@ -47,6 +58,8 @@
     gammaArc,
     handPoints = null,
     pointScale = 1,
+    restingRings = false,
+    nudge = 0,
   }: Props = $props();
 
   const targets = $derived.by((): PlacementTarget[] => {
@@ -68,6 +81,34 @@
         ? "var(--dm-motion-red, var(--prop-red, #ed1c24))"
         : "var(--dm-motion-blue, var(--prop-blue, #2e8bf0))"
   );
+  const HAND_BLUE = "var(--dm-motion-blue, var(--prop-blue, #2e8bf0))";
+  const HAND_RED = "var(--dm-motion-red, var(--prop-red, #ed1c24))";
+  /**
+   * The ring a pressable point wears at rest, in the colour of the hand a
+   * press there moves: the hand being placed, or the hand already on it.
+   * Null for a point with no ring, which leaves its own style alone.
+   */
+  function restingRing(target: PlacementTarget): string | null {
+    if (!restingRings || ringColor !== null) return null;
+    if (aim.grabbedLocationColor !== null) return null;
+    if (!aim.isPressable(target.location, target.hand)) return null;
+    // While a hand is still to be placed, a press anywhere (even on the hand
+    // already down) puts that hand there, so every ring is its colour.
+    if (placement.activeHand !== null)
+      return placement.activeHand === HandSide.RIGHT ? HAND_RED : HAND_BLUE;
+    const left = isLeftAt(target);
+    const right = isRightAt(target);
+    if (left && right) return "var(--theme-text)";
+    if (left) return HAND_BLUE;
+    if (right) return HAND_RED;
+    return placement.activeHand === HandSide.RIGHT ? HAND_RED : HAND_BLUE;
+  }
+  // The rings mount only while a ping plays, so a ring that comes and goes
+  // with its point never replays one. Only a higher `nudge` starts a ping.
+  let pinging = $state(false);
+  $effect(() => {
+    if (nudge > 0) pinging = true;
+  });
   const dropPoints = $derived(
     handPoints && aim.grabbedLocationColor !== null
       ? handPoints[aim.grabbedLocationColor]
@@ -280,7 +321,8 @@
         r={hitTargetRadius * pointScale}
         fill="transparent"
         class="click-target"
-        class:ring={ringColor !== null}
+        class:ring={ringColor !== null || restingRing(point) !== null}
+        style:--ring={restingRing(point)}
         class:tappable={aim.isPressable(point.location, point.hand)}
         class:occupied={isLeftAt(point) || isRightAt(point)}
         onpointerdown={(event) =>
@@ -298,6 +340,29 @@
       />
     {/each}
   </g>
+
+  {#if pinging}
+    <g
+      class="nudge-rings"
+      aria-hidden="true"
+      onanimationend={() => (pinging = false)}
+    >
+      {#each targets as point (`${point.hand ?? ""}${point.location}`)}
+        {@const ring = restingRing(point)}
+        {#if ring}
+          {#key nudge}
+            <circle
+              cx={point.x}
+              cy={point.y}
+              r={hitTargetRadius * pointScale}
+              class="nudge-ring"
+              style:--ring={ring}
+            />
+          {/key}
+        {/if}
+      {/each}
+    </g>
+  {/if}
 
   {#if showGuideLines && guideLineType && guideCoordinates}
     <g class="guide-lines">
@@ -529,6 +594,49 @@
     stroke-dasharray: none;
   }
 
+  /* A missed tap answers here: each pressable point's ring pings out once and
+     settles. Drawn in screen pixels like the resting ring. */
+  .nudge-ring {
+    fill: none;
+    stroke: var(--ring);
+    stroke-width: 3;
+    vector-effect: non-scaling-stroke;
+    transform-box: fill-box;
+    transform-origin: center;
+    pointer-events: none;
+    /* Even pace, bright for the first half: an ease-out ping was at full
+       strength for one frame, too brief to answer a tap made elsewhere. */
+    animation: nudge-ping calc(var(--duration-normal) * 2) linear both;
+  }
+
+  @keyframes nudge-ping {
+    from {
+      opacity: 0.95;
+      scale: 1;
+    }
+    45% {
+      opacity: 0.95;
+      scale: 1.18;
+    }
+    to {
+      opacity: 0;
+      scale: 1.4;
+    }
+  }
+
+  /* Reduced motion: the ring brightens and fades where it stands. */
+  @keyframes nudge-glow {
+    from {
+      opacity: 0;
+    }
+    35% {
+      opacity: 0.95;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
   .beta-ripple {
     animation: ripple-expand 1.5s ease-out infinite;
   }
@@ -578,6 +686,10 @@
 
     .beta-ripple {
       animation: none;
+    }
+
+    .nudge-ring {
+      animation-name: nudge-glow;
     }
 
     .point-solid,

@@ -5,6 +5,7 @@
   to keep the header clean while maintaining access to all features.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
   import type { HapticFeedback } from "#lib/shared/application/services/haptic-feedback.js";
   import { onMount } from "svelte";
@@ -62,7 +63,7 @@
     aria-expanded={isOpen}
     aria-haspopup="menu"
   >
-    <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+    <i class={actionIconClass("more")} aria-hidden="true"></i>
   </button>
 
   {#if isOpen}

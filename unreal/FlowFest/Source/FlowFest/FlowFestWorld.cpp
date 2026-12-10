@@ -20,6 +20,7 @@
 #include "DynamicWindData.h"
 #include "DynamicWindParameters.h"
 #include "DynamicWindSubsystem.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Engine/SkeletalMesh.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Components/PointLightComponent.h"
@@ -866,8 +867,11 @@ void AFlowFestWorld::UpdateBreeze()
     // Calm at night, gusty through the afternoon: the same sun altitude the sky uses.
     const float Daylight = FMath::Clamp(FMath::Sin((TimeOfDay - 6.f) * PI / 12.f), 0.f, 1.f);
     FDynamicWindParameters Params;
+#if UE_VERSION_OLDER_THAN(5, 9, 0)
+    // UE 5.9 dropped the simulation centre and extents; its wind field is no longer placed around a point.
     Params.SimulationCenter = BreezeCenter;
     Params.SimulationExtents = 60000.f;
+#endif
     // Prevailing south-westerly, in UE axes (site east is +X, site south is +Y).
     Params.WindDirection = FVector(0.77f, -0.64f, 0.f);
     Params.WindSpeed = FMath::Lerp(4.f, 14.f, Daylight);
@@ -1308,7 +1312,12 @@ void AFlowFestWorld::SetTimeOfDay(float Hour)
     Moon->SetIntensity(1.2f * Night);
     SkyLight->SetIntensity(FMath::Lerp(0.8f, 1.8f, Daylight));
     Fog->SetFogDensity(FMath::Lerp(0.013f, 0.02f, Daylight));
-    Fog->SetDirectionalInscatteringColor(FLinearColor(0.55f, 0.4f, 0.25f) * Daylight * (1.f - 0.6f * SunHeight));
+    FLinearColor FogSunGlow = FLinearColor(0.55f, 0.4f, 0.25f) * Daylight * (1.f - 0.6f * SunHeight);
+#if !UE_VERSION_OLDER_THAN(5, 9, 0)
+    // UE 5.9's height fog no longer divides this colour by 4 pi (HeightFogCommon.ush); keep the 5.8 glow.
+    FogSunGlow *= 1.f / (4.f * PI);
+#endif
+    Fog->SetDirectionalInscatteringColor(FogSunGlow);
     // Allow canopy shade while bounding dark adaptation against the incident sunlight.
     // A histogram dominated by shaded ground otherwise overexposes the sunlit canopy.
     // The zero EV100 floor still limits dark adaptation around the nighttime fire.

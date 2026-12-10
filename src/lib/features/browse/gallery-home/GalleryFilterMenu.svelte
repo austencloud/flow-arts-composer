@@ -16,7 +16,7 @@
 -->
 <script lang="ts">
   import { Popover } from "bits-ui";
-  import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { getLocaleDirection, t } from "#lib/shared/i18n/i18n.svelte.js";
   import FilterChipBase from "#lib/shared/browse/components/filter-chips/FilterChipBase.svelte";
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
   import { localizeFilterChip } from "#lib/shared/browse/components/localize-filter-chip.js";
@@ -191,7 +191,10 @@
 
 <Popover.Root bind:open>
   <Popover.Portal>
+    <!-- The popover's own layer defaults to left to right; Arabic needs the
+         page's direction so its tiles and words mirror like the rest. -->
     <Popover.Content
+      dir={getLocaleDirection()}
       customAnchor={anchor}
       preventScroll={false}
       side="bottom"

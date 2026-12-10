@@ -1,5 +1,6 @@
 <!-- VersionCard - Clickable card showing a single version's summary -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import type { AppVersion } from "#lib/shared/versioning/domain/models/version-models.js";
   import { PRE_RELEASE_VERSION } from "#lib/shared/versioning/domain/models/version-models.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
@@ -71,7 +72,7 @@
   </div>
 
   <div class="arrow-icon">
-    <i class="fas fa-chevron-right" aria-hidden="true"></i>
+    <i class={actionIconClass("forward")} aria-hidden="true"></i>
   </div>
 </button>
 

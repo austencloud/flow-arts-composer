@@ -5,8 +5,7 @@
  * as a URL. Browse is a keep-alive module panel: its gallery sub-screen lives
  * in component state and sessionStorage, and nothing in that path reads query
  * params — so a caller cannot say "open Browse showing X" by navigating to a
- * link. This is the seam that lets it, matching the existing
- * `pending-sequence.svelte.ts` pattern.
+ * link. This is the seam that lets it.
  *
  * The profile's Archive doorway is the first caller. It promises a count above
  * a button, so where that button lands is not cosmetic: the destination has to

@@ -278,8 +278,19 @@
       gridCard,
       cardMode,
       compositionManager,
-      isAuthenticated: loadedAuthState.isAuthenticated,
+      isAuthenticated: mayMintQr(),
     });
+  }
+
+  // Asking for a QR this view does not already have saves a short link, and
+  // only a full account may save one: the rules refuse a guest, and a guest's
+  // downloaded card carries no QR (card-render-options). Browse signs every
+  // visitor in as an anonymous guest, so "signed in?" is the wrong question.
+  // The render input and the QR policy below both read this one answer, so a
+  // guest's card or word-card preview no longer asks for a QR it cannot get.
+  // A guest's gallery card still draws a QR prepared earlier (prepared-only).
+  function mayMintQr(): boolean {
+    return loadedAuthState.isFullAccount;
   }
 
   const renderInput = $derived<ThumbnailRenderInput>(
@@ -429,11 +440,13 @@
     }
 
     const key = deriveKey(renderInput);
+    // Same answer as the render input (see mayMintQr): a guest's gallery card
+    // only reuses a QR prepared earlier, never queues a new one.
     const qrPolicy = galleryQrPolicy({
       variant,
       cardMode,
       gridCard,
-      isAuthenticated: loadedAuthState.isAuthenticated,
+      isAuthenticated: mayMintQr(),
     });
     const sameImageKey = key.hash === currentKeyHash;
 
@@ -508,9 +521,10 @@
         skipCache: shouldSkipCache,
         priority,
         signal: requestController.signal,
-        // A signed-in reader sees the preview first, then the separate
-        // background queue prepares the exact scan-ready QR. Guests only reuse
-        // public prepared artwork, so scrolling can never allocate a code.
+        // A reader with an account sees the preview first, then the separate
+        // background queue prepares the exact scan-ready QR. Guests, the
+        // anonymous one Browse signs in included, only reuse public prepared
+        // artwork, so scrolling can never allocate a code.
         qrPolicy,
         shareRender,
         onPreview: (preview) => {

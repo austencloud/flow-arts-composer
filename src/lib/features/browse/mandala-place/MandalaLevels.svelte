@@ -18,6 +18,7 @@
   The pictures change with a crossfade.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { formatNumber } from "#lib/shared/i18n/i18n-formatters.js";
   import { t, type TranslationKey } from "#lib/shared/i18n/i18n.svelte.js";
   import { Crossfade } from "#lib/shared/transitions/motion.js";
@@ -258,7 +259,7 @@
       aria-label={t("common_back")}
       onclick={onBack}
     >
-      <i class="fas fa-arrow-left" aria-hidden="true"></i>
+      <i class={actionIconClass("back")} aria-hidden="true"></i>
     </button>
     <div class="levels-words">
       <h2 tabindex="-1">{t("browse_mandala_wall_title")}</h2>
@@ -754,10 +755,6 @@
     outline: 2px solid var(--theme-accent, #6366f1);
     outline-offset: 2px;
   }
-  .place-box i:dir(rtl) {
-    transform: scaleX(-1);
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .place-box,
     .picture-open,

@@ -202,7 +202,13 @@
     color: var(--theme-accent, #3b82f6);
     font-size: var(--font-size-compact, 12px);
     font-weight: 650;
-    text-align: right;
+    text-align: end;
+  }
+
+  /* Only the active row shows a label here. An empty slot keeping its
+     4.5rem cut every other row's summary short on a phone. */
+  .status-slot:empty {
+    min-width: 0;
   }
 
   .rename-input {

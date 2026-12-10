@@ -8,17 +8,21 @@
  *   side, or in a drill-down that wants its usual height.
  * - The LOOP tab while a made LOOP's panel shows on a phone, so the LOOP in
  *   the grid gets the screen (see loopMadeFit).
+ * - Generate while its settings are folded to one row under a sequence on a
+ *   narrow phone, so the sequence gets the room the cards held (see
+ *   generateFoldFit).
  *
  * Each asker writes its own height; StandardWorkspaceLayout reads the smallest
  * positive one and moves the split. It never grows the panel.
  */
 import { smallestToolPanelAsk } from "./sequence-actions-panel-height";
 
-type Asker = "sequence-actions" | "loop-made";
+type Asker = "sequence-actions" | "loop-made" | "generate-folded";
 
 const asks = $state<Record<Asker, number>>({
   "sequence-actions": 0,
   "loop-made": 0,
+  "generate-folded": 0,
 });
 
 function ask(asker: Asker, height: number): void {
@@ -44,5 +48,16 @@ export const sequenceActionsFit = {
 export const loopMadeFit = {
   set(height: number): void {
     ask("loop-made", height);
+  },
+};
+
+export const generateFoldFit = {
+  /** True while the folded row asks for its height. The step grid then fits
+   *  every step into the band the cards gave back (StepGrid). */
+  get active(): boolean {
+    return asks["generate-folded"] > 0;
+  },
+  set(height: number): void {
+    ask("generate-folded", height);
   },
 };

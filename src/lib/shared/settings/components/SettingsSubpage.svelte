@@ -8,6 +8,7 @@
   body. Rows inside can use --settings-row-inline to line up with the band.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import type { Snippet } from "svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import SettingsSectionHeader from "./SettingsSectionHeader.svelte";
@@ -48,7 +49,7 @@
       onclick={onBack}
       aria-label={t("action_go_back")}
     >
-      <i class="fas fa-chevron-left" aria-hidden="true"></i>
+      <i class={actionIconClass("back")} aria-hidden="true"></i>
       {backLabel}
     </button>
   {/if}

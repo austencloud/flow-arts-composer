@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import Drawer from "#lib/shared/foundation/ui/Drawer.svelte";
   import { getMessagePreviewText } from "../../utils/message-preview";
@@ -118,7 +119,7 @@
           aria-label={t("inbox_ui_back_to_message_actions")}
           onclick={returnToActions}
         >
-          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+          <i class={actionIconClass("back")} aria-hidden="true"></i>
         </button>
       {:else}
         <span class="header-button-spacer" aria-hidden="true"></span>

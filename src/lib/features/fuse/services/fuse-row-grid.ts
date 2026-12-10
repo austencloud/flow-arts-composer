@@ -2,10 +2,33 @@
  * Layout B's path row: a path's steps as square cells in as few lines as it
  * takes to keep them readable. A longer path wraps to a second line rather than
  * shrinking its cells below the floor.
+ *
+ * The floor comes down for a path longer than a usual one. At 72px a 24- or
+ * 32-step path wrapped into so many lines that the two rows took the whole
+ * window: the result shrank to a thumbnail, and at 1366x768 it vanished with
+ * its buttons cut in half. Its cells now keep about the same total area as a
+ * usual path's, never under 44px (the layout law's tap size on a computer),
+ * so the rows still fit beside the result.
  */
 
 export const FUSE_ROW_MIN_CELL = 72;
+export const FUSE_ROW_LONG_MIN_CELL = 44;
 export const FUSE_ROW_MAX_CELL = 110;
+/** In the column beside the result a step may grow further. A row under the
+ * result takes its height from the result, so its cells stop at 110; a column
+ * row's height is the column's own, and on a big screen (2560x1440) cells
+ * stopped at 110 left an empty band between the two paths. */
+export const FUSE_ROW_COLUMN_MAX_CELL = 160;
+
+/** The smallest a cell may be in a path of this many steps, Start included. */
+export function fuseRowMinCell(steps: number): number {
+  const cells = Math.max(1, Math.floor(steps));
+  if (cells <= FUSE_ROW_SIDE_CELLS) return FUSE_ROW_MIN_CELL;
+  return Math.max(
+    FUSE_ROW_LONG_MIN_CELL,
+    Math.floor(FUSE_ROW_MIN_CELL * Math.sqrt(FUSE_ROW_SIDE_CELLS / cells))
+  );
+}
 
 export interface FuseRowGrid {
   columns: number;
@@ -20,7 +43,7 @@ export function resolveFuseRowGrid({
   steps,
   gap,
   maxHeight,
-  minCell = FUSE_ROW_MIN_CELL,
+  minCell = fuseRowMinCell(steps),
   maxCell = FUSE_ROW_MAX_CELL,
 }: {
   width: number;

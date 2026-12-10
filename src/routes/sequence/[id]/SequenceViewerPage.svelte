@@ -77,13 +77,13 @@
     initialViewerModeForUrl,
   } from "#lib/shared/sequence-viewer/services/viewer-modes.js";
 
-  import {
-    getIabBannerVisible,
-    getIabBannerHeight,
-    IAB_BANNER_HEIGHT,
-  } from "#lib/shared/auth/state/iab-banner-state.svelte.js";
   import { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
   import SequencePageLoading from "./SequencePageLoading.svelte";
+  import SequenceFirstFrame from "./SequenceFirstFrame.svelte";
+  import {
+    lookupGiveUpDelay,
+    recordSequenceShown,
+  } from "./sequence-arrival.js";
   import { useSequencePageLoading } from "./sequence-page-loading.svelte.js";
   import { markScan } from "#lib/shared/analytics/scan-perf.js";
   import { settingsService } from "#lib/shared/settings/state/settings-state.svelte.js";
@@ -126,6 +126,10 @@
       meta: SequenceRouteMeta;
       /** The short code's sequence, resolved and hydrated by the server load. */
       preparedSequence?: SequenceData | null;
+      /** Show the record's word and stored picture while the sequence loads. */
+      firstFrame?: boolean;
+      /** The server found no record for this short code. */
+      sequenceMissing?: boolean;
     };
   }
 
@@ -246,6 +250,18 @@
   });
   let isLoading = $state(true);
   let loadError = $state<string | null>(null);
+  // The route drew the record's word and picture; this page keeps them on
+  // screen, in the same markup, until the sequence itself is ready.
+  const showFirstFrame =
+    data.firstFrame === true &&
+    Boolean(data.meta.word || data.meta.thumbnailUrl);
+  // How the sequence arrived, for the "sequence_shown" timing.
+  let arrivedBy = $state<"server" | "handoff" | "link" | "lookup">("lookup");
+  $effect(() => {
+    if (!browser || isLoading || loadError || !sequence) return;
+    if (!page.url.pathname.startsWith("/sequence/")) return; // not the embed
+    recordSequenceShown({ arrivedBy, firstFrame: showFirstFrame });
+  });
   // The route's bar (or this page's own, in the embed), carried on until the
   // sequence resolves. A failed load is given up so its timing isn't kept.
   const loading = useSequencePageLoading();
@@ -316,12 +332,6 @@
       })
   );
   let viewerOpenedAt = 0;
-
-  // IAB banner padding. The measured height is what the banner actually
-  // occupies — its second copy line wraps to two or three lines on a phone, so
-  // the 56px constant undershoots. It stays as the pre-measurement fallback.
-  const iabBannerShowing = $derived(getIabBannerVisible());
-  const iabBannerHeight = $derived(getIabBannerHeight());
 
   let scanInitialBpm = $state(60);
   let scanResolutionReported = false;
@@ -712,6 +722,7 @@
     handoffData = consumeSequenceRouteHandoff();
 
     if (handoffData?.sequence) {
+      arrivedBy = "handoff";
       sequence = handoffData.sequence;
       // Apply URL prop preferences even when using handoff (QR might have props)
       applyUrlPropPreferences();
@@ -727,6 +738,7 @@
           );
           if (routeLoad.isStale(run)) return;
 
+          arrivedBy = "link";
           sequence = applyUrlMetadata(decoded);
 
           // Apply URL dark mode preference before the orchestrator mounts
@@ -759,16 +771,33 @@
         // The server already resolved and hydrated this short code, so the
         // stage can draw without booting Firestore or the dataframes.
         resolvedShortCode = parsed.legacyId;
+        arrivedBy = "server";
         sequence = data.preparedSequence;
         applyUrlPropPreferences();
         isLoading = false;
       } else if (parsed.legacyId) {
-        const loadedFromCatalog = await loadReleasedCatalogSequence(
-          parsed.legacyId,
-          run
+        // The lookups below boot the database and try every store in turn,
+        // with no time limit of their own. Past the give-up time the page says
+        // the sequence is not available; a lookup that still finds it after
+        // that replaces the message with the sequence.
+        const giveUp = setTimeout(
+          () => {
+            if (routeLoad.isStale(run) || !isLoading) return;
+            loadError = NOT_AVAILABLE_MESSAGE;
+            isLoading = false;
+          },
+          lookupGiveUpDelay(data.sequenceMissing === true, performance.now())
         );
-        if (!loadedFromCatalog) {
-          await loadSequenceFromId(parsed.legacyId, run);
+        try {
+          const loadedFromCatalog = await loadReleasedCatalogSequence(
+            parsed.legacyId,
+            run
+          );
+          if (!loadedFromCatalog) {
+            await loadSequenceFromId(parsed.legacyId, run);
+          }
+        } finally {
+          clearTimeout(giveUp);
         }
       } else {
         loadError = "No sequence data in URL";
@@ -780,9 +809,11 @@
     }
   }
 
+  const NOT_AVAILABLE_MESSAGE =
+    "It may have been deleted by the owner while you were browsing the feed.";
+
   async function loadSequenceFromId(id: string, run: number) {
-    isLoading = true;
-    loadError = null;
+    if (!loadError) isLoading = true;
     resolvedShortCode = null;
 
     try {
@@ -833,8 +864,7 @@
       }
 
       if (!resolvedSequence) {
-        loadError =
-          "It may have been deleted by the owner while you were browsing the feed.";
+        loadError = NOT_AVAILABLE_MESSAGE;
         isLoading = false;
         return;
       }
@@ -845,6 +875,8 @@
       if (routeLoad.isStale(run)) return;
 
       sequence = hydrated;
+      // Found after the give-up time: the sequence replaces the message.
+      loadError = null;
       // Apply URL prop preferences (from QR codes with embedded prop info)
       applyUrlPropPreferences();
       isLoading = false;
@@ -942,7 +974,9 @@
     style:--composer-door-room="{COMPOSER_DOOR_LINE_HEIGHT}px"
   >
     <div class="loading-container">
-      {#if loadingSession}
+      {#if showFirstFrame}
+        <SequenceFirstFrame meta={data.meta} session={loadingSession} />
+      {:else if loadingSession}
         <SequencePageLoading session={loadingSession} />
       {/if}
     </div>
@@ -1006,9 +1040,6 @@
       <main
         class="sequence-route-page"
         data-fullscreen={ctx.isFullscreen}
-        style:padding-bottom={iabBannerShowing
-          ? `${iabBannerHeight || IAB_BANNER_HEIGHT}px`
-          : undefined}
       >
         {#snippet composerLine()}
           {#if !ctx.practiceActive}

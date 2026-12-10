@@ -2,6 +2,7 @@
   import type { AuthNudgeTrigger } from "../domain/auth-nudge-trigger";
   import { authNudgeCopy } from "../domain/auth-prompt-copy";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
 
   interface Props {
     trigger: AuthNudgeTrigger;
@@ -33,18 +34,19 @@
 
   <p id={textId} class="auth-nudge-text">{text}</p>
 
+  <!-- The same panel buttons and the same "Sign in" word as the Settings
+       guest card and the side bar, so a guest meets one account prompt. -->
   <div class="auth-nudge-actions">
-    <button type="button" class="auth-nudge-primary" onclick={onCreateAccount}>
+    <PanelButton variant="primary" onclick={onCreateAccount}>
       {t("auth_nudge_create_account")}
-    </button>
-    <button type="button" class="auth-nudge-login-btn" onclick={onLogin}>
-      {t("auth_nudge_log_in")}
-    </button>
+    </PanelButton>
+    <PanelButton variant="secondary" onclick={onLogin}>
+      {t("nav_ui_sign_in")}
+    </PanelButton>
   </div>
-
-  <button type="button" class="auth-nudge-dismiss" onclick={onDismiss}>
+  <PanelButton variant="quiet" size="compact" onclick={onDismiss}>
     {t("auth_nudge_not_now")}
-  </button>
+  </PanelButton>
 </div>
 
 <style>
@@ -69,8 +71,6 @@
     background: var(--theme-panel-bg, rgba(22, 24, 32, 0.82));
     border: 1px solid var(--theme-stroke, rgba(255, 255, 255, 0.12));
     border-radius: var(--radius-xl, 20px);
-    backdrop-filter: blur(20px) saturate(1.2);
-    -webkit-backdrop-filter: blur(20px) saturate(1.2);
   }
 
   /* Leading accent glyph — "unlock more". Fixed box, no layout shift. */
@@ -111,115 +111,8 @@
   }
 
   /* Equal-width pair so the row reads as two peer choices. */
-  .auth-nudge-primary,
-  .auth-nudge-login-btn {
+  .auth-nudge-actions > :global(*) {
     flex: 1 1 0;
     min-width: 0;
-    min-height: var(--min-touch-target, 44px);
-    border-radius: var(--radius-md, 10px);
-    padding: 10px 16px;
-    font-size: var(--font-size-min, 14px);
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      background var(--duration-fast) var(--ease-standard),
-      border-color var(--duration-fast) var(--ease-standard),
-      box-shadow var(--duration-fast) var(--ease-standard),
-      transform var(--duration-fast) var(--ease-standard);
-  }
-
-  .auth-nudge-primary {
-    background: linear-gradient(
-      135deg,
-      var(--theme-accent, #6366f1) 0%,
-      var(--theme-accent-strong, #4f46e5) 100%
-    );
-    color: #ffffff;
-    border: 1px solid
-      color-mix(in srgb, var(--theme-accent-strong, #4f46e5) 70%, transparent);
-    box-shadow: 0 4px 14px
-      color-mix(in srgb, var(--theme-accent, #6366f1) 35%, transparent);
-  }
-
-  .auth-nudge-primary:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 6px 18px
-      color-mix(in srgb, var(--theme-accent, #6366f1) 45%, transparent);
-  }
-
-  .auth-nudge-primary:active {
-    transform: translateY(0);
-  }
-
-  .auth-nudge-login-btn {
-    background: color-mix(
-      in srgb,
-      var(--theme-accent, #6366f1) 10%,
-      transparent
-    );
-    color: var(--theme-text, #ffffff);
-    border: 1px solid
-      color-mix(in srgb, var(--theme-accent, #6366f1) 40%, transparent);
-  }
-
-  .auth-nudge-login-btn:hover {
-    background: color-mix(
-      in srgb,
-      var(--theme-accent, #6366f1) 20%,
-      transparent
-    );
-    border-color: color-mix(
-      in srgb,
-      var(--theme-accent, #6366f1) 65%,
-      transparent
-    );
-  }
-
-  .auth-nudge-primary:focus-visible,
-  .auth-nudge-login-btn:focus-visible,
-  .auth-nudge-dismiss:focus-visible {
-    outline: 2px solid var(--theme-accent, #6366f1);
-    outline-offset: 2px;
-  }
-
-  /* Quiet tertiary dismiss. */
-  .auth-nudge-dismiss {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    min-height: var(--min-touch-target, 44px);
-    background: transparent;
-    color: var(--theme-text-dim, rgba(255, 255, 255, 0.55));
-    border: none;
-    padding: 6px 12px;
-    font-size: var(--font-size-compact, 12px);
-    font-weight: 500;
-    cursor: pointer;
-    transition: color var(--duration-fast) var(--ease-standard);
-  }
-
-  .auth-nudge-dismiss:hover {
-    color: var(--theme-text, #ffffff);
-  }
-
-  @media (prefers-contrast: more) {
-    .auth-nudge {
-      border-color: var(--theme-text, #ffffff);
-    }
-    .auth-nudge-login-btn {
-      border-color: var(--theme-text, #ffffff);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .auth-nudge-primary,
-    .auth-nudge-login-btn,
-    .auth-nudge-dismiss {
-      transition: none;
-    }
-    .auth-nudge-primary:hover {
-      transform: none;
-    }
   }
 </style>

@@ -4,6 +4,7 @@
   state; GalleryWorkspaceFrame owns the responsive rules shared by all editors.
 -->
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import type { Snippet } from "svelte";
   import GalleryWorkspaceFrame from "./GalleryWorkspaceFrame.svelte";
@@ -71,7 +72,7 @@
         ? t("browse_audit_back_to_filters")
         : t("browse_back_to_browse_options")}
     >
-      <i class="fas fa-arrow-left" aria-hidden="true"></i>
+      <i class={actionIconClass("back")} aria-hidden="true"></i>
       <!-- Icon-only reads as an anonymous circle when the wide stage strands
            it far from the title — the label makes it unmistakably a button. -->
       <span class="head-back-label">{t("learn_back")}</span>

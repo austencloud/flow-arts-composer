@@ -11,6 +11,7 @@ Card-based architecture with integrated Generate button:
 - Tour: Guided tour offered first-run via GenerateEmptyState; also via voice
 -->
 <script lang="ts">
+  import { stepRerollBridge } from "#lib/features/create/shared/state/step-reroll-bridge.svelte.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { getDeviceDetector } from "#lib/shared/device/get-device-detector.js";
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
@@ -67,6 +68,13 @@ Card-based architecture with integrated Generate button:
   import { showToast } from "#lib/shared/toast/state/toast-state.svelte.js";
   import { resolveLoopPick, type LoopPick } from "../state/loop-pick-fit";
   import { isPremiumOrAbove } from "#lib/shared/auth/domain/models/user-role.js";
+  import GenerateFoldedSettings from "./GenerateFoldedSettings.svelte";
+  import GenerateButtonCard from "./cards/GenerateButtonCard.svelte";
+  import { summarizeSetup } from "../domain/setup-summary";
+  import { generateFoldFit } from "#lib/features/create/shared/components/sequence-actions/sequence-actions-fit.svelte";
+  import { Crossfade } from "#lib/shared/transitions/motion.js";
+  import { DURATION } from "#lib/shared/transitions/transitions.js";
+  import { onDestroy } from "svelte";
   // Get context for panel coordination (optional - may not be available in all contexts)
   const context = tryGetCreateModuleContext();
   const panelState = context?.panelState;
@@ -79,9 +87,17 @@ Card-based architecture with integrated Generate button:
     captureCurrentSetup = $bindable(null),
     applySetup = $bindable(null),
     generationAnimationTarget = null,
+    foldable = false,
+    hidden = false,
   }: {
     sequenceState: SequenceState;
     isDesktop?: boolean;
+    /** Create's own tool panel: on a narrow phone the cards may fold to one
+     *  row under a sequence. Other hosts (the Tunnel drawer) keep the cards. */
+    foldable?: boolean;
+    /** Kept mounted under the save view or the step editor. A folded row
+     *  stays folded there but stops asking the layout for less room. */
+    hidden?: boolean;
     /** Programmatic access to the exact recipe used by the Generate card. */
     generateCurrent?: (() => Promise<void>) | null;
     /** Read/apply hooks for embedded workbenches that persist performer-scoped
@@ -273,6 +289,18 @@ Card-based architecture with integrated Generate button:
     );
   }
 
+  // Reroll one step from the step editor, under the options that made the
+  // sequence (step-reroll-bridge says why it goes through a bridge).
+  $effect(() =>
+    stepRerollBridge.attach({
+      canReroll: (sequence) => actionsState.canRerollStep(sequence),
+      reroll: (stepNumber) => actionsState.rerollStep(stepNumber),
+      get busy() {
+        return actionsState.isRerolling;
+      },
+    })
+  );
+
   $effect(() => {
     generateCurrent = generateCurrentRecipe;
     return () => {
@@ -324,6 +352,61 @@ Card-based architecture with integrated Generate button:
       cur.matchHandTurns !== last.matchHandTurns
     );
   });
+
+  // On a narrow phone a made sequence drew about 66px a step while the cards
+  // kept more than half the screen. Once a sequence exists the cards fold to
+  // one row (the recipe and Regenerate) and the tool panel asks the layout for
+  // only that row, so the sequence takes the rest. Tapping the row opens the
+  // cards until the next Generate folds them again (Austen, 2026-12-05).
+  // The width matches GENERATE_COMPACT_MIN_WIDTH in StandardWorkspaceLayout:
+  // wider panels lay the cards out in one line and need no fold.
+  const FOLD_MAX_WIDTH = 630;
+  let panelWidth = $state(0);
+  let panelHeight = $state(0);
+  let bodyHeight = $state(0);
+  let foldedRowHeight = $state(0);
+  let settingsReopened = $state(false);
+  const hasSequence = $derived(
+    (sequenceState.currentSequence?.steps?.length ?? 0) > 0
+  );
+  const folded = $derived(
+    foldable &&
+      !!context &&
+      !context.layout.shouldUseSideBySideLayout &&
+      panelWidth > 0 &&
+      panelWidth < FOLD_MAX_WIDTH &&
+      hasSequence &&
+      !settingsReopened &&
+      !generateTourState.isActive &&
+      !panelState?.openGenerateCard
+  );
+  // Each Generate folds the cards again, so the new sequence lands with room.
+  $effect(() => {
+    if (actionsState.isGenerating) settingsReopened = false;
+  });
+  // The panel's own chrome plus the row. The row's height comes from its
+  // content, not the panel, so shrinking the panel cannot change the ask.
+  // Sequence Actions makes its own ask while open; this one stands down.
+  const foldAsk = $derived(
+    folded &&
+      !hidden &&
+      !panelState?.isSequenceActionsPanelOpen &&
+      foldedRowHeight > 0 &&
+      panelHeight > 0 &&
+      bodyHeight > 0
+      ? panelHeight - bodyHeight + foldedRowHeight
+      : 0
+  );
+  $effect(() => {
+    generateFoldFit.set(foldAsk);
+  });
+  onDestroy(() => generateFoldFit.set(0));
+  const foldedSummary = $derived(
+    summarizeSetup(
+      configState.config,
+      hasWord ? spellModeState.inputWord : null
+    )
+  );
 
   let hapticService = $state<HapticFeedback | null>(null);
 
@@ -380,109 +463,146 @@ Card-based architecture with integrated Generate button:
   style="--min-touch-target: {deviceState.minTouchTarget}px; --element-spacing: {deviceState.elementSpacing}px;"
   role="region"
   aria-label={t("create_ui_generator_settings_panel")}
+  bind:clientWidth={panelWidth}
+  bind:clientHeight={panelHeight}
 >
   <div class="generate-panel-inner">
-    <CardBasedSettingsContainer
-      config={configState.config}
-      isFreeformMode={!hasWord}
-      updateConfig={configState.updateConfig}
-      resetConfig={configState.resetConfig}
-      isGenerating={actionsState.isGenerating}
-      onGenerateClicked={handleGenerate}
-      {startEndState}
-      {hasSettingsChanged}
-      {startFeasibility}
-      wordInputValue={spellModeState.inputWord}
-      onWordInput={(v) => spellModeState.setInputWord(v)}
-      onWordSubmit={() => handleGenerate(null)}
-      {isMobile}
-      isDesktopLayout={isDesktop}
-      onOpenWordInput={() => spellModeState.openWordInput()}
-      {favoriteState}
-    >
-      {#snippet expandedCard(footprintHeight: number)}
-        {#if panelState}
-          <ExpandedCardStage
-            {panelState}
-            isDesktopLayout={isDesktop}
-            {footprintHeight}
-            loop={{
-              rhythm: {
-                rotationInterval:
-                  configState.config.period === Period.QUARTERED ? 4 : 2,
-                inversionInterval: configState.config.inversionInterval ?? 2,
-                inversionMode: configState.config.inversionMode ?? "expand",
-                reflectionAxis:
-                  configState.config.reflectionAxis ??
-                  (configState.config.loopType === LOOPType.FLIPPED
-                    ? "east-west"
-                    : "north-south"),
-              },
-              sequenceLength: configState.config.length,
-              handRelationship: configState.config.handRelationship,
-              closedByExtend:
-                !!spellModeState.inputWord.trim() &&
-                !spellSettingsConstrain(configState.config),
-              onLoopDisable: () => {
-                morphGenerateCard("loop", () => panelState.closeLOOPPanel());
-                configState.updateConfig({ loopEnabled: false });
-              },
-              onPickNeedsFit: fitLoopPick,
-              onRhythmChange: (u) =>
-                configState.updateConfig({
-                  ...(u.rotationInterval
-                    ? {
-                        period:
-                          u.rotationInterval === 4
-                            ? Period.QUARTERED
-                            : Period.HALVED,
-                      }
-                    : {}),
-                  ...(u.inversionInterval
-                    ? { inversionInterval: u.inversionInterval }
-                    : {}),
-                  ...(u.inversionMode
-                    ? { inversionMode: u.inversionMode }
-                    : {}),
-                  ...(u.reflectionAxis
-                    ? { reflectionAxis: u.reflectionAxis }
-                    : {}),
-                }),
-            }}
-            tnd={{
-              handRelationship: configState.config.handRelationship ?? "free",
-              propRelationship: configState.config.propRelationship ?? "free",
-              matchHandTurns: configState.config.matchHandTurns ?? false,
-              level: configState.config.level,
-              blockedHandModes: handModesBlockedByLoop(
-                configState.config.loopEnabled
-                  ? configState.config.loopType
-                  : null
-              ),
-              startFeasibility,
-              onHandRelationshipChange: (value) =>
-                configState.updateConfig({ handRelationship: value }),
-              onPropRelationshipChange: (value) =>
-                configState.updateConfig({ propRelationship: value }),
-              onMatchHandTurnsChange: (value) =>
-                configState.updateConfig({ matchHandTurns: value }),
-            }}
-            setups={{
-              favoriteState,
-              isSignedOut,
-              isPreview,
-              isAnonymous: isAnonymousViewer,
-              authKnown: authState.initialized,
-              onApply: handleApplySource,
-              onRequestSaveAccount: () =>
-                authDrawerState.show("signup", "save-setup"),
-              onRequestSignIn: () =>
-                authDrawerState.showOnRequest("signin", "saved-setups"),
-            }}
-          />
+    <div class="generate-panel-body" bind:clientHeight={bodyHeight}>
+      <Crossfade key={folded} fill duration={DURATION.emphasis}>
+        {#if folded}
+          <GenerateFoldedSettings
+            summary={foldedSummary}
+            onOpen={() => (settingsReopened = true)}
+            bind:height={foldedRowHeight}
+          >
+            {#snippet regenerate()}
+              <GenerateButtonCard
+                isGenerating={actionsState.isGenerating}
+                {hasSettingsChanged}
+                onGenerateClicked={handleGenerate}
+                config={configState.config}
+                startEndOptions={startEndState.options}
+                {startFeasibility}
+                regenerate
+              />
+            {/snippet}
+          </GenerateFoldedSettings>
+        {:else}
+          <div class="generate-cards-layer">
+            <CardBasedSettingsContainer
+              config={configState.config}
+              isFreeformMode={!hasWord}
+              updateConfig={configState.updateConfig}
+              resetConfig={configState.resetConfig}
+              isGenerating={actionsState.isGenerating}
+              onGenerateClicked={handleGenerate}
+              {startEndState}
+              {hasSettingsChanged}
+              {startFeasibility}
+              wordInputValue={spellModeState.inputWord}
+              onWordInput={(v) => spellModeState.setInputWord(v)}
+              onWordSubmit={() => handleGenerate(null)}
+              {isMobile}
+              isDesktopLayout={isDesktop}
+              onOpenWordInput={() => spellModeState.openWordInput()}
+              {favoriteState}
+            >
+              {#snippet expandedCard(footprintHeight: number)}
+                {#if panelState}
+                  <ExpandedCardStage
+                    {panelState}
+                    isDesktopLayout={isDesktop}
+                    {footprintHeight}
+                    loop={{
+                      rhythm: {
+                        rotationInterval:
+                          configState.config.period === Period.QUARTERED
+                            ? 4
+                            : 2,
+                        inversionInterval:
+                          configState.config.inversionInterval ?? 2,
+                        inversionMode:
+                          configState.config.inversionMode ?? "expand",
+                        reflectionAxis:
+                          configState.config.reflectionAxis ??
+                          (configState.config.loopType === LOOPType.FLIPPED
+                            ? "east-west"
+                            : "north-south"),
+                      },
+                      sequenceLength: configState.config.length,
+                      handRelationship: configState.config.handRelationship,
+                      closedByExtend:
+                        !!spellModeState.inputWord.trim() &&
+                        !spellSettingsConstrain(configState.config),
+                      onLoopDisable: () => {
+                        morphGenerateCard("loop", () =>
+                          panelState.closeLOOPPanel()
+                        );
+                        configState.updateConfig({ loopEnabled: false });
+                      },
+                      onPickNeedsFit: fitLoopPick,
+                      onRhythmChange: (u) =>
+                        configState.updateConfig({
+                          ...(u.rotationInterval
+                            ? {
+                                period:
+                                  u.rotationInterval === 4
+                                    ? Period.QUARTERED
+                                    : Period.HALVED,
+                              }
+                            : {}),
+                          ...(u.inversionInterval
+                            ? { inversionInterval: u.inversionInterval }
+                            : {}),
+                          ...(u.inversionMode
+                            ? { inversionMode: u.inversionMode }
+                            : {}),
+                          ...(u.reflectionAxis
+                            ? { reflectionAxis: u.reflectionAxis }
+                            : {}),
+                        }),
+                    }}
+                    tnd={{
+                      handRelationship:
+                        configState.config.handRelationship ?? "free",
+                      propRelationship:
+                        configState.config.propRelationship ?? "free",
+                      matchHandTurns:
+                        configState.config.matchHandTurns ?? false,
+                      level: configState.config.level,
+                      blockedHandModes: handModesBlockedByLoop(
+                        configState.config.loopEnabled
+                          ? configState.config.loopType
+                          : null
+                      ),
+                      startFeasibility,
+                      onHandRelationshipChange: (value) =>
+                        configState.updateConfig({ handRelationship: value }),
+                      onPropRelationshipChange: (value) =>
+                        configState.updateConfig({ propRelationship: value }),
+                      onMatchHandTurnsChange: (value) =>
+                        configState.updateConfig({ matchHandTurns: value }),
+                    }}
+                    setups={{
+                      favoriteState,
+                      isSignedOut,
+                      isPreview,
+                      isAnonymous: isAnonymousViewer,
+                      authKnown: authState.initialized,
+                      onApply: handleApplySource,
+                      onRequestSaveAccount: () =>
+                        authDrawerState.show("signup", "save-setup"),
+                      onRequestSignIn: () =>
+                        authDrawerState.showOnRequest("signin", "saved-setups"),
+                    }}
+                  />
+                {/if}
+              {/snippet}
+            </CardBasedSettingsContainer>
+          </div>
         {/if}
-      {/snippet}
-    </CardBasedSettingsContainer>
+      </Crossfade>
+    </div>
   </div>
 </div>
 
@@ -522,6 +642,39 @@ Card-based architecture with integrated Generate button:
     padding-block: 0.25rem;
     /* Smooth transition for padding changes (syncs with var(--duration-dramatic) workspace animation) */
     transition: padding var(--duration-dramatic) var(--ease-standard);
+  }
+
+  /* The cards or their folded row. The crossfade's layers fill this box, so
+     it holds the room the cards stretched into before. */
+  .generate-panel-body {
+    flex: 1 1 auto;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .generate-panel-body > :global(.crossfade) {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  /* Lays the cards out exactly as .generate-panel-inner did before the
+     crossfade came between them. */
+  .generate-cards-layer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: stretch;
+    height: 100%;
+    min-height: 0;
+  }
+
+  @media (min-width: 1024px) {
+    .generate-cards-layer {
+      justify-content: center;
+    }
   }
 
   /* Desktop: center cards vertically since we constrain their height, remove vertical padding */

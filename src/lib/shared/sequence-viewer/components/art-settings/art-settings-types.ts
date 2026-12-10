@@ -1,7 +1,4 @@
-import type {
-  PlaybackMode,
-  StepPlaybackStepSize,
-} from "#lib/shared/animation-engine/state/animation-panel-state.svelte.js";
+import type { PlaybackMode } from "#lib/shared/animation-engine/state/animation-panel-state.svelte.js";
 import type { EffectCatalogLook } from "#lib/shared/animation-engine/components/effects-panel/effect-catalog-looks.js";
 import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
 import type { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
@@ -75,11 +72,9 @@ export interface ArtSettingsPanelProps {
   saveTunnelLabel?: string;
   bpm?: number;
   playbackMode?: PlaybackMode;
-  stepSize?: StepPlaybackStepSize;
   isPlaying?: boolean;
   onBpmChange?: (bpm: number) => void;
   onPlaybackModeChange?: (mode: PlaybackMode) => void;
-  onStepSizeChange?: (size: StepPlaybackStepSize) => void;
   onPlaybackToggle?: () => void;
   leftPropType?: string | null;
   rightPropType?: string | null;

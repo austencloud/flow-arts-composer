@@ -59,6 +59,82 @@ const VISIT_DIGEST_WINDOW_MS = VISIT_DIGEST_WINDOW_MINUTES * 60 * 1000;
 /** Minimum gap between "user is back" pings for the same user. */
 const RETURN_THROTTLE_MS = 6 * 60 * 60 * 1000;
 
+/**
+ * Per-owner field for "new content" pings in pulseState/{userId}. Its own
+ * field: sharing lastReturnNotifiedAt would let a save silence the next
+ * "is back" ping.
+ */
+const CONTENT_STATE_FIELD = "lastContentNotifiedAt";
+
+/**
+ * Per-owner window for "new content" pings. Shorter than the 6-hour "is back"
+ * window so a member who saves several things in an evening still pages the
+ * admins a few times (a product default, flagged for Austen).
+ */
+const CONTENT_THROTTLE_MS = 30 * 60 * 1000;
+
+/**
+ * One shared window for every guest's content pings together. A script can
+ * mint a fresh guest per save, so the per-owner throttle alone stops nothing;
+ * this caps guest content pings at one per window. A flood can delay a real
+ * guest's ping (its document still lands).
+ */
+const GUEST_CONTENT_WINDOW_MS = 5 * 60 * 1000;
+const GUEST_CONTENT_STATE_DOC = "_guestContent";
+
+/**
+ * Software-list submissions carry no user id, so one global window of their
+ * own. The submissions themselves still land in the admin list.
+ */
+const SOFTWARE_SUBMISSION_WINDOW_MS = 30 * 60 * 1000;
+const SOFTWARE_SUBMISSION_STATE_DOC = "_softwareSubmissions";
+
+/** Longest name or title a push quotes; caller-chosen text beyond it is cut. */
+const MAX_PUSH_TEXT = 80;
+
+/** Trim caller-chosen text for a push line. */
+function capPushText(value: string): string {
+  const flat = value.replace(/\s+/g, " ").trim();
+  return flat.length > MAX_PUSH_TEXT ? `${flat.slice(0, MAX_PUSH_TEXT - 1)}…` : flat;
+}
+
+/**
+ * The throttle every repeatable ping uses: true means notify now (and the slot
+ * is taken), false means a ping of this kind went out for this key inside the
+ * window. A transaction, so runs started together (a batch of saves, a burst
+ * of form posts) cannot all read the old stamp and all pass: Firestore retries
+ * the losers, which then see the winner's stamp.
+ */
+async function claimPulseSlot(
+  stateDocId: string,
+  field: string,
+  windowMs: number
+): Promise<boolean> {
+  const stateRef = db.collection("pulseState").doc(stateDocId);
+  return db.runTransaction(async (tx) => {
+    const state = await tx.get(stateRef);
+    const lastNotified = toMillis(state.data()?.[field]);
+    if (lastNotified && Date.now() - lastNotified < windowMs) return false;
+    tx.set(stateRef, { [field]: admin.firestore.Timestamp.now() }, { merge: true });
+    return true;
+  });
+}
+
+/**
+ * May this owner's new content page an admin now? A guest first has to win
+ * the shared guest window, and only then takes their own slot, so a guest who
+ * loses the shared window keeps their own slot for a later save.
+ */
+async function claimContentSlot(userId: string, isGuest: boolean): Promise<boolean> {
+  if (
+    isGuest &&
+    !(await claimPulseSlot(GUEST_CONTENT_STATE_DOC, "lastNotifiedAt", GUEST_CONTENT_WINDOW_MS))
+  ) {
+    return false;
+  }
+  return claimPulseSlot(userId, CONTENT_STATE_FIELD, CONTENT_THROTTLE_MS);
+}
+
 /** Firestore Timestamp | ISO string | undefined → epoch millis. */
 function toMillis(v: unknown): number | null {
   if (!v) return null;
@@ -143,7 +219,7 @@ export const pulseUserActivity = onDocumentWritten(
       // "New user signed up: Someone".
       const identity = await lookupIdentity(userId);
       if (isGuestSession(identity, after)) return;
-      const name = resolveDisplayName(after, identity);
+      const name = capPushText(resolveDisplayName(after, identity));
       const email = identity?.email ?? null;
       const signupTs =
         toMillis(after.lastActivityDate) ??
@@ -170,7 +246,7 @@ export const pulseUserActivity = onDocumentWritten(
     // (b) Guest → full account upgrade.
     if (isGuestUpgrade(before, after)) {
       const identity = await lookupIdentity(userId);
-      const name = resolveDisplayName(after, identity);
+      const name = capPushText(resolveDisplayName(after, identity));
       const email = identity?.email ?? null;
       const upgradeTs =
         toMillis(after.lastActivityDate) ??
@@ -216,18 +292,10 @@ export const pulseUserActivity = onDocumentWritten(
       null;
     if (createdTs && afterTs - createdTs < RETURN_THROTTLE_MS) return;
 
-    const name = resolveDisplayName(after, identity);
+    const name = capPushText(resolveDisplayName(after, identity));
 
-    // Per-user throttle. State is set BEFORE notifying so a racing second
-    // write sees the fresh timestamp; a rare duplicate ping is harmless.
-    const stateRef = db.collection("pulseState").doc(userId);
-    const state = await stateRef.get();
-    const lastNotified = toMillis(state.data()?.lastReturnNotifiedAt);
-    if (lastNotified && Date.now() - lastNotified < RETURN_THROTTLE_MS) return;
-    await stateRef.set(
-      { lastReturnNotifiedAt: admin.firestore.Timestamp.now() },
-      { merge: true }
-    );
+    // Per-user throttle.
+    if (!(await claimPulseSlot(userId, "lastReturnNotifiedAt", RETURN_THROTTLE_MS))) return;
 
     const postHogSessionId = await lookupReturnSessionId(userId, afterTs);
 
@@ -276,13 +344,14 @@ export const pulseScanActivity = onDocumentCreated(
         (sd?.username as string) ||
         identity?.displayName ||
         (isGuestSession(identity, sd) ? "A guest" : null);
+      if (scannerName) scannerName = capPushText(scannerName);
     }
 
     const parent = await db.collection("shortcodes").doc(code).get();
     const p = parent.data() ?? {};
     const rawLabel = (p.sequenceName as string) || (p.word as string) || code;
     // LOOP words repeat by construction — always show the smallest form.
-    const label = simplifyRepeatedWord(rawLabel);
+    const label = capPushText(simplifyRepeatedWord(rawLabel));
 
     await notifyAdminsScanDigest({
       code,
@@ -315,13 +384,18 @@ export const pulseSequenceCreated = onDocumentCreated(
 
     // A guest saving a sequence is real news — just name them honestly. The
     // owner doc may carry no identity at all (see pulseIdentity.ts), which is
-    // how this ping used to read "Someone saved ...".
-    const name = resolveDisplayName(o, await lookupIdentity(userId));
-    const word =
+    // how this ping used to read "Someone saved ...". Throttled per owner, and
+    // guests also share one window (claimContentSlot).
+    const identity = await lookupIdentity(userId);
+    if (!(await claimContentSlot(userId, isGuestSession(identity, o)))) return;
+
+    const name = capPushText(resolveDisplayName(o, identity));
+    const word = capPushText(
       (seq.word as string) ||
-      (seq.name as string) ||
-      (seq.title as string) ||
-      "a sequence";
+        (seq.name as string) ||
+        (seq.title as string) ||
+        "a sequence"
+    );
 
     await notifyAdmins({
       type: "admin-content-created",
@@ -347,9 +421,14 @@ export const pulseCollectionCreated = onDocumentCreated(
     const o = owner.data();
     if (isAdminData(o)) return;
 
-    const name = resolveDisplayName(o, await lookupIdentity(userId));
-    const colName =
-      (col.name as string) || (col.title as string) || "a collection";
+    // Same throttles as pulseSequenceCreated.
+    const identity = await lookupIdentity(userId);
+    if (!(await claimContentSlot(userId, isGuestSession(identity, o)))) return;
+
+    const name = capPushText(resolveDisplayName(o, identity));
+    const colName = capPushText(
+      (col.name as string) || (col.title as string) || "a collection"
+    );
     const kind = col.kind === "smart" ? "smart collection" : "collection";
 
     await notifyAdmins({
@@ -373,16 +452,27 @@ export const pulseSoftwareSubmission = onDocumentCreated(
     const snap = event.data;
     if (!snap) return;
     const sub = snap.data();
-    const name = (sub.name as string) || "an unnamed tool";
-    const url = (sub.url as string) || "";
+    const name = capPushText((sub.name as string) || "an unnamed tool");
+
+    // The submitted link stays out of the push (a stranger chose it, and a tap
+    // on a notification should never open it); it is read in the admin list.
+    // One push per window for all submissions together.
+    if (
+      !(await claimPulseSlot(
+        SOFTWARE_SUBMISSION_STATE_DOC,
+        "lastNotifiedAt",
+        SOFTWARE_SUBMISSION_WINDOW_MS
+      ))
+    ) {
+      return;
+    }
 
     await notifyAdmins({
       type: "admin-software-submission",
-      message: `Software list submission: "${name}"${url ? ` (${url})` : ""}`,
+      message: `Software list submission: "${name}"`,
       data: {
         submissionId: event.params.submissionId,
         toolName: name,
-        toolUrl: url,
       },
     });
   }

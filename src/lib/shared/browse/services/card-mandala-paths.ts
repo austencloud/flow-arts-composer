@@ -78,14 +78,6 @@ async function make(
 }
 
 /** The drawing already made for this card, if any. */
-export function peekCardMandalaPaths(
-  sequence: SequenceData,
-  leftPropType?: PropType,
-  rightPropType?: PropType
-): MandalaPaths | null {
-  const key = keyFor(sequence, leftPropType, rightPropType);
-  return key ? (kept.get(key) ?? null) : null;
-}
 
 /**
  * The card's mandala drawing. Null when the sequence has no steps to draw

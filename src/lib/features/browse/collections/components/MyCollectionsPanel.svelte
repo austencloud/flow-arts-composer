@@ -946,7 +946,7 @@ instead of showing an empty shell.
       </div>
     {:else if sharedCollections.length === 0 && !sharedCollectionsState.loading && !followedCollectionsState.loading && !sharedCollectionsState.error}
       <div class="shared-shelf-state" role="status">
-        Collections you follow or that people share with you will appear here.
+        {t("browse_collections_following_empty")}
       </div>
     {/if}
   {/if}
@@ -1083,7 +1083,7 @@ instead of showing an empty shell.
       </div>
     {:else if sharedCollections.length === 0 && !sharedCollectionsState.loading && !followedCollectionsState.loading && !sharedCollectionsState.error}
       <div class="shared-shelf-state" role="status">
-        Collections you follow or that people share with you will appear here.
+        {t("browse_collections_following_empty")}
       </div>
     {/if}
   </div>

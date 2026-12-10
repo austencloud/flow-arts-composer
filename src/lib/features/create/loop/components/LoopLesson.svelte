@@ -86,7 +86,6 @@
         steps,
         changes: loop.changes,
         backwards: loop.backwards,
-        arriving: null,
       });
       if (!lesson.alive()) return;
       line = 3;

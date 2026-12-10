@@ -240,11 +240,13 @@
 
   /* SiteHeader is a fixed 64px bar (56px once scrolled) that doesn't push
      document flow - the drawer and pill below clear it explicitly instead of
-     relying on layout push. */
+     relying on layout push. The button's top is the line a page's screen
+     pills and box share (GuideScreens: the head's 0.5rem plus the pill
+     row's own top), so all three start level. */
   .mobile-menu-btn {
     display: none;
     position: fixed;
-    top: calc(64px + var(--safe-top) + 1rem);
+    top: calc(64px + var(--safe-top) + 0.625rem);
     left: 1rem;
     z-index: 60;
     background: oklch(0.18 0.02 270 / 0.8);
@@ -345,9 +347,10 @@
     overflow: hidden;
     padding: calc(44px + 0.5rem + 2px) 0 max(4px, env(safe-area-inset-bottom));
   }
-  /* Its close button rises half a step to give the screens that room. */
+  /* Its close button rises to 0.5rem under the header to give the screens
+     that room (from its 0.625rem top, above). */
   :global(.guide-layout:has(.guide-toc.drill)) .mobile-menu-btn.open {
-    transform: translateY(-0.5rem);
+    transform: translateY(-0.125rem);
   }
   /* A list, not a banner: rows keep a reading width on wide windows. */
   .guide-drawer.open :global(.guide-toc) {

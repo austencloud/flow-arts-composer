@@ -6,6 +6,7 @@ Receives pre-calculated data, just renders it.
 -->
 <script lang="ts">
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { describePictograph } from "#lib/shared/pictograph/shared/domain/utils/pictograph-description.js";
   import type { PreparedPictographData } from "#lib/shared/pictograph/option/prepared-pictograph-data.js";
   import { getLetterBorderColors } from "#lib/shared/pictograph/shared/utils/letter-border-utils.js";
   import OptionCardContent from "./OptionCardContent.svelte";
@@ -35,6 +36,12 @@ Receives pre-calculated data, just renders it.
     isContinuation = false,
     onSelect,
   }: Props = $props();
+
+  // Four C choices all read "Add C" to a screen reader. The name stays short;
+  // the moves themselves (each hand's motion, from and to) are read after it
+  // as the description, in the visitor's language.
+  const descriptionId = $props.id();
+  const description = $derived(describePictograph(pictograph));
 
   const borderColors = $derived(getLetterBorderColors(pictograph.letter));
   const auditionContext = tryGetOptionAuditionContext();
@@ -90,10 +97,12 @@ Receives pre-calculated data, just renders it.
   aria-label={`${t("create_option_add_preview", {
     letter: pictograph.letter ?? "",
   })}${mark ? ` ${mark.label}.` : ""}`}
+  aria-describedby={descriptionId}
   aria-keyshortcuts="Shift+Space"
   title={t("create_ui_tap_to_add_hold_to_preview")}
   {@attach holdToAudition}
 >
+  <span id={descriptionId} class="sr-only">{description}</span>
   <OptionCardContent {pictograph} {leftReversal} {rightReversal} />
   <OptionMark {mark} />
 </button>

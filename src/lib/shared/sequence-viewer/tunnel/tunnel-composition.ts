@@ -392,16 +392,6 @@ export function primaryTunnelSourceSequenceId(
   );
 }
 
-export function cloneTunnelComposition(
-  composition: TunnelComposition
-): TunnelComposition {
-  return {
-    ...composition,
-    performers: composition.performers.map(clonePerformer),
-    stage: cloneTunnelStage(composition.stage),
-    formation: cloneConfig(composition.formation),
-  };
-}
 
 function clonePerformer(performer: TunnelPerformer): TunnelPerformer {
   return {

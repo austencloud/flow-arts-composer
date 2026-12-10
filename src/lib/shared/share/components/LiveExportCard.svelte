@@ -246,6 +246,11 @@
 
 <style>
   .live-export-card {
+    /* The preview stands for the downloaded card, which is drawn left to
+       right in every language: Start, then the steps in order. Under Arabic
+       the page's right-to-left flow mirrored the preview's grid, so it no
+       longer matched the file. */
+    direction: ltr;
     width: min(
       100%,
       calc(

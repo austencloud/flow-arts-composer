@@ -31,6 +31,7 @@ Landscape: Left half decrements, right half increments (horizontal layout)
     cardIndex = 0,
     headerFontSize = "9px",
     appearance = "vivid",
+    orientation = "auto",
   } = $props<{
     title: string;
     currentValue: number;
@@ -49,6 +50,9 @@ Landscape: Left half decrements, right half increments (horizontal layout)
     cardIndex?: number;
     headerFontSize?: string;
     appearance?: "vivid" | "quiet";
+    /** "landscape" keeps minus and plus side by side at any card shape, so a
+     * stepper matches a side-by-side neighbour on the same screen. */
+    orientation?: "auto" | "landscape";
   }>();
 
   let hapticService: HapticFeedback;
@@ -142,6 +146,7 @@ Landscape: Left half decrements, right half increments (horizontal layout)
   class="stepper-card"
   class:transitioning={isTransitioning}
   class:quiet={appearance === "quiet"}
+  class:fixed-landscape={orientation === "landscape"}
   style="--card-color: {color}; --prev-color: {previousColor}; --shadow-color: {shadowColor}; --text-color: {textColor}; --card-index: {cardIndex}; grid-column: span {gridColumnSpan};"
   role="group"
   aria-label={title}
@@ -347,6 +352,14 @@ Landscape: Left half decrements, right half increments (horizontal layout)
     .landscape-only {
       display: flex !important;
     }
+  }
+
+  .stepper-card.fixed-landscape .portrait-only {
+    display: none !important;
+  }
+
+  .stepper-card.fixed-landscape .landscape-only {
+    display: flex !important;
   }
 
   /* Desktop optimization: Trigger landscape layout earlier for better space usage */

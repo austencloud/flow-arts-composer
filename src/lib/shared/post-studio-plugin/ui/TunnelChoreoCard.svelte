@@ -157,6 +157,7 @@
   {rightPropType}
   primaryPropColors={FRONT_PROP_COLORS}
   cellOverlay={tunnelOverlay}
+  redrawWave={false}
   showMandala
   {mandalaFills}
   showQRCode={!!(qrUrl || tunnelQrUrl)}

@@ -22,6 +22,7 @@
   import { LOOPComponent } from "#lib/shared/foundation/domain/models/generation/generate-models.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { getFuseContext } from "../context/fuse-context";
+  import { fuseRecipePanel } from "../state/fuse-recipe-panel.svelte";
   import {
     buildFusePairingSummary,
     listFusePairingLines,
@@ -40,24 +41,34 @@
       fuseState.pendingSide !== null ||
       fuseState.isFusing
   );
+  // The rule being tried, not only the applied one: while the Rule panel
+  // previews another leader or rule, the rows and the result already show
+  // it, and this line has to say the same thing.
+  const rule = $derived(fuseState.previewRule);
+  // Tells a screen reader whether the Rule panel is showing.
+  const ruleOpen = $derived(
+    fuseRecipePanel.open &&
+      fuseRecipePanel.content === "recipe" &&
+      fuseRecipePanel.destination === "pairing"
+  );
   const pairing = $derived(
     buildFusePairingSummary({
       mode: fuseState.mode,
-      driverSide: fuseState.driverSide,
-      rule: fuseState.rule,
+      driverSide: fuseState.previewDriverSide,
+      rule,
     })
   );
   const operations = $derived(
     new Set([
-      ...(fuseState.rule.invert ? [LOOPComponent.INVERTED] : []),
-      ...(fuseState.rule.rewind ? [LOOPComponent.REWOUND] : []),
+      ...(rule.invert ? [LOOPComponent.INVERTED] : []),
+      ...(rule.rewind ? [LOOPComponent.REWOUND] : []),
     ])
   );
   const spokenSummary = $derived(
     [
       pairing,
-      fuseState.rule.invert ? t("fuse_rule_invert") : null,
-      fuseState.rule.rewind ? t("fuse_rule_rewind") : null,
+      rule.invert ? t("fuse_rule_invert") : null,
+      rule.rewind ? t("fuse_rule_rewind") : null,
     ]
       .filter(Boolean)
       .join(" · ")
@@ -90,6 +101,7 @@
     fullWidth={true}
     {disabled}
     ariaLabel={t("fuse_rule_change_aria", { summary: spokenSummary })}
+    ariaExpanded={ruleOpen}
     onclick={onOpen}
   >
     <span class="rule-summary" bind:clientWidth={roomWidth}>
@@ -174,5 +186,18 @@
     flex: 0 0 auto;
     color: var(--theme-text-dim);
     font-size: var(--font-size-compact, 12px);
+  }
+
+  /* The drill-in chevron points the way the language reads. */
+  .rule-chevron:dir(rtl) {
+    transform: scaleX(-1);
+  }
+
+  /* A tablet (short side 600 or more) gets the law's 44px target. */
+  @media (min-width: 600px) and (min-height: 600px) {
+    .linked-rule-row:not(.two-lines) :global(.panel-btn) {
+      height: 44px;
+      min-height: 44px;
+    }
   }
 </style>

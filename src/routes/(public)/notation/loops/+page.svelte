@@ -12,6 +12,7 @@
   tests/unit/withdrawn-public-pages-contract.test.ts.
 -->
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import Seo from "#lib/shared/components/Seo.svelte";
   import LazyMount from "#lib/shared/components/LazyMount.svelte";
   import SequenceHeroDemo from "#lib/shared/landing/components/SequenceHeroDemo.svelte";
@@ -349,7 +350,7 @@
     </div>
     <a href="/shop/loop-deck" class="cta-button deck-cta">
       <span>See the LOOP deck</span>
-      <i class="fas fa-arrow-right" aria-hidden="true"></i>
+      <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}" aria-hidden="true"></i>
     </a>
   </section>
 
@@ -359,7 +360,7 @@
     <p>Flow Arts Composer is free to use. No download required.</p>
     <a href="/create" class="cta-button" data-sveltekit-reload>
       <span>Open Flow Arts Composer</span>
-      <i class="fas fa-arrow-right" aria-hidden="true"></i>
+      <i class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}" aria-hidden="true"></i>
     </a>
   </div>
 </div>

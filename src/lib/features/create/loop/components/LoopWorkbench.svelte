@@ -110,12 +110,23 @@
     trigger?.focus({ preventScroll: true });
   }
 
-  // Make and Undo are outside this panel, so a press there closes the menu too.
+  // The menu stays open while changes are picked in it, whatever a pick does
+  // to the steps. Make stands in the step grid, outside this panel, so a
+  // press of Make closes the menu.
   $effect(() => {
     void loop.presses;
-    void loop.stage;
-    void loop.closing;
     untrack(closeMenu);
+  });
+  // So does any other press outside this panel: Undo, or a step in the grid.
+  let bench = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (!menuOpen) return;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Node && !bench?.contains(event.target))
+        closeMenu();
+    };
+    document.addEventListener("pointerdown", close, true);
+    return () => document.removeEventListener("pointerdown", close, true);
   });
 
   onDestroy(() => (menuOpen = false));
@@ -123,6 +134,7 @@
 
 <div
   class="workbench"
+  bind:this={bench}
   bind:clientHeight={workbenchHeight}
   bind:clientWidth={workbenchWidth}
 >

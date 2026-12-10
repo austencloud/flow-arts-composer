@@ -21,7 +21,8 @@
   stacked layout the fine pair stands over the coarse pair (about 150 wide).
 -->
 <script lang="ts">
-  import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { tick } from "svelte";
+  import { getLocale, t } from "#lib/shared/i18n/i18n.svelte.js";
   import { holdRepeat } from "#lib/shared/ui/hold-repeat.js";
   import { formatDurationDisplay } from "../../utils/duration-display";
   import {
@@ -56,9 +57,46 @@
 
   const labelId = $props.id();
 
+  // In the one-line compact card the label sits beside the buttons. A label
+  // wider than the room they leave (Russian "ПРОДОЛЖИТЕЛЬНОСТЬ" on a 360-wide
+  // phone) ran the row off both edges, so it leaves the line and still names
+  // the group, as in fill. Its own width is read the same either way.
+  let controlEl = $state<HTMLElement>();
+  let labelEl = $state<HTMLElement>();
+  let rowEl = $state<HTMLElement>();
+  let labelNoRoom = $state(false);
+  $effect(() => {
+    const control = controlEl;
+    const label = labelEl;
+    const row = rowEl;
+    if (!control || !label || !row || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    void getLocale();
+    const measure = () => {
+      const style = getComputedStyle(control);
+      if (style.flexDirection !== "row") {
+        labelNoRoom = false;
+        return;
+      }
+      const inner =
+        control.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight);
+      const gap = parseFloat(style.columnGap) || 0;
+      labelNoRoom = label.offsetWidth + gap + row.offsetWidth > inner + 0.5;
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(control);
+    measure();
+    document.fonts?.ready.then(measure);
+    return () => observer.disconnect();
+  });
+
   let editing = $state(false);
   let editValue = $state("");
   let inputEl: HTMLInputElement | undefined = $state();
+  let valueButton: HTMLButtonElement | undefined = $state();
 
   function handleChange(delta: number) {
     const newDuration = Math.max(
@@ -79,6 +117,9 @@
   }
 
   function commitEdit() {
+    // Removing the box can blur it after Enter or Escape already ended the
+    // edit; that second call must not commit again (or commit a cancel).
+    if (!editing) return;
     editing = false;
     const parsed = parseFloat(editValue);
     if (isNaN(parsed)) return;
@@ -89,11 +130,25 @@
     }
   }
 
+  // Enter and Escape swap the box back to the value button, which removed
+  // the focused element and dropped keyboard focus to the page. Focus goes
+  // back to the value, so the next Tab carries on from the duration row.
+  async function endEditFromKeyboard(commit: boolean) {
+    if (commit) commitEdit();
+    else editing = false;
+    await tick();
+    valueButton?.focus();
+  }
+
   function handleEditKeydown(e: KeyboardEvent) {
     if (e.key === "Enter") {
-      commitEdit();
+      e.preventDefault();
+      void endEditFromKeyboard(true);
     } else if (e.key === "Escape") {
-      editing = false;
+      // Escape here only cancels the typed value; the step editor stays open.
+      e.preventDefault();
+      e.stopPropagation();
+      void endEditFromKeyboard(false);
     }
   }
 </script>
@@ -105,10 +160,16 @@
   class:fill
   role="group"
   aria-labelledby="{labelId}-label"
+  bind:this={controlEl}
 >
-  <span class="duration-label" id="{labelId}-label">{t("clip_duration")}</span>
+  <span
+    class="duration-label"
+    class:no-room={labelNoRoom}
+    id="{labelId}-label"
+    bind:this={labelEl}>{t("clip_duration")}</span
+  >
 
-  <div class="duration-row">
+  <div class="duration-row" bind:this={rowEl}>
     <!-- Coarse decrease (−0.5) -->
     <button
       class="ctrl-btn coarse-down"
@@ -150,14 +211,19 @@
           bind:value={editValue}
           onblur={commitEdit}
           onkeydown={handleEditKeydown}
+          aria-labelledby="{labelId}-label"
         />
       {:else}
+        <!-- The name says what the button does; the value it shows is read
+             after it, so a screen reader hears the duration too. -->
         <button
+          bind:this={valueButton}
           class="duration-value"
           onclick={startEditing}
           aria-label={t("create_ui_edit_duration_value")}
+          aria-describedby="{labelId}-value"
         >
-          {displayDuration}
+          <span id="{labelId}-value">{displayDuration}</span>
         </button>
       {/if}
     </div>
@@ -242,6 +308,14 @@
     letter-spacing: 0.75px;
   }
 
+  /* No room beside the buttons (labelNoRoom): out of the line but still its
+     own width for the next check, and still the name of the group. */
+  .duration-label.no-room {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
   .duration-control.compact .duration-label {
     font-size: var(--font-size-compact, 12px);
     letter-spacing: 0.5px;
@@ -321,6 +395,19 @@
 
   .duration-value:hover {
     border-color: var(--theme-stroke-strong, rgba(255, 255, 255, 0.25));
+  }
+
+  /* Arabic mirrors the row: the double arrows turn to point outward, and the
+     value keeps its own order ("1×", not "×1"). */
+  .coarse-down:dir(rtl) i,
+  .coarse-up:dir(rtl) i {
+    transform: scaleX(-1);
+  }
+
+  .duration-value,
+  .duration-input {
+    direction: ltr;
+    unicode-bidi: isolate;
   }
 
   .duration-value:focus-visible {

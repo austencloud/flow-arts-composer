@@ -20,6 +20,12 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+// These tests exercise the real-build upload path. Vitest runs as a dev
+// server, where the live stores are never written (card sana-91).
+vi.mock("#lib/shared/environment/live-store-writes.js", () => ({
+  writesToLiveSharedStores: () => true,
+}));
+
 vi.mock("#lib/shared/auth/firebase.js", () => ({
   getAuthInstance: mocks.getAuthInstance,
   getStorageInstance: mocks.getStorageInstance,
@@ -134,6 +140,57 @@ describe("cloud-thumbnail-cache upload authorization", () => {
     expect(mocks.auth.authStateReady.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.uploadBytes.mock.invocationCallOrder[0]!
     );
+  });
+});
+
+describe("cloud-thumbnail-cache first-writer-wins", () => {
+  const blob = () => new Blob(["webp"], { type: "image/webp" });
+  const refused = () =>
+    Object.assign(new Error("refused"), { code: "storage/unauthorized" });
+
+  beforeEach(() => {
+    mocks.auth.currentUser = { uid: "user-2" };
+  });
+
+  it("treats a refused upload as 'already there' and remembers the key", async () => {
+    mocks.uploadBytes.mockRejectedValueOnce(refused());
+    mocks.getDownloadURL.mockResolvedValueOnce("https://storage.test/first-copy.webp");
+    const taken = { ...key, sequenceId: "already-uploaded" };
+
+    expect(await upload(taken, blob())).toBe("https://storage.test/first-copy.webp");
+
+    // Known to exist now: the next lookup answers without probing or uploading.
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await getUrl(taken)).toBe("https://storage.test/first-copy.webp");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("clears a remembered 404 for a key another browser has since stored", async () => {
+    const taken = { ...key, sequenceId: "missing-then-stored" };
+    markMissing(taken);
+    mocks.uploadBytes.mockRejectedValueOnce(refused());
+
+    expect(await upload(taken, blob())).toBe("https://storage.test/thumbnail.webp");
+    expect(await getUrl(taken)).toBe("https://storage.test/thumbnail.webp");
+  });
+
+  it("still throws any other upload error", async () => {
+    mocks.uploadBytes.mockRejectedValueOnce(
+      Object.assign(new Error("quota"), { code: "storage/quota-exceeded" })
+    );
+
+    await expect(upload({ ...key, sequenceId: "quota" }, blob())).rejects.toThrow("quota");
+    expect(mocks.getDownloadURL).not.toHaveBeenCalled();
+  });
+
+  it("throws when the refusal was not because the file exists", async () => {
+    mocks.uploadBytes.mockRejectedValueOnce(refused());
+    mocks.getDownloadURL.mockRejectedValueOnce(
+      Object.assign(new Error("absent"), { code: "storage/object-not-found" })
+    );
+
+    await expect(upload({ ...key, sequenceId: "absent" }, blob())).rejects.toThrow("absent");
   });
 });
 

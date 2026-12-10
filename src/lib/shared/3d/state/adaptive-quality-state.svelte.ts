@@ -10,6 +10,12 @@ interface AdaptiveResolutionLevel {
 
 interface AdaptiveQualityOptions {
   devicePixelRatio?: number;
+  /**
+   * Sees every frame the governor is handed, with its active flag, before the
+   * governor acts on it. Both renderer paths report frames only through
+   * `observeFrame`, so a reader here needs no frame clock of its own.
+   */
+  frameObserver?: (deltaSeconds: number, active: boolean) => void;
 }
 
 const RESOLUTION_LEVELS: readonly AdaptiveResolutionLevel[] = [
@@ -304,6 +310,7 @@ export function createAdaptiveQualityState(
   }
 
   function observeFrame(deltaSeconds: number, active: boolean): void {
+    options.frameObserver?.(deltaSeconds, active);
     if (!active) {
       resetSamples();
       tierRecoveryProgress = 0;

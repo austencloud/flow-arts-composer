@@ -1285,3 +1285,21 @@ KΘY-E with 16 steps. The card reopened the same way, but its file came from
 calling `Sharer.getCardImageBlob` directly, not from the sheet's Download card
 button, which stayed on "Preparing download…" in that browser on this branch
 and on main. That button is owed its own check.
+
+### December 7: one list behind both Share menus
+
+The viewer's Share panel and Create's share sheet listed their choices on their
+own and drifted: Show QR code only in Create, Embed and Other apps only in the
+viewer, and "Publish" against "Publish socially". Each decision about a choice
+reached one menu. Austen tapped Fix it on that finding on Dec 7.
+
+- `shared/share/domain/share-choices.ts` holds each choice's words and icon for
+  each menu, and the choices each menu offers in its order. Both menus render
+  their choices from it; each keeps its own layout, handlers and live states
+  (Link copied, the render's progress, the Download that names the view on
+  stage). A menu still drops a choice its host cannot run at the moment.
+- Moving the menus onto the list changed nothing on screen: every difference
+  that stood on Dec 7 is kept as one line there. Adding Show QR code to the
+  viewer, and giving each pair of names one name, are separate cards for
+  Austen to call.
+- Add or rename a share choice in the list, not in a menu.

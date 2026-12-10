@@ -87,6 +87,35 @@ describe("fitTimelineRows", () => {
     expect(4 * fit!.unitSize + 3 + 8 + 32).toBeLessThanOrEqual(260);
   });
 
+  describe("a four-count of one repeated step", () => {
+    const fourCount = {
+      ...FOLD,
+      steps: steps(4),
+      beatsPerRow: 4,
+      fewerPerRow: true,
+    };
+
+    it("sits two by two when that draws each step bigger", () => {
+      const host = { ...fourCount, sizingWidth: 520, containerHeight: 330 };
+      const fit = fitTimelineRows(host);
+      expect(fit?.beatsPerRow).toBe(2);
+      expect(fit?.rows).toHaveLength(2);
+      const oneRow = fitTimelineRows({ ...host, fewerPerRow: false });
+      expect(oneRow?.beatsPerRow).toBe(4);
+      expect(fit!.unitSize).toBeGreaterThan(oneRow!.unitSize);
+    });
+
+    it("keeps one row of four on a wide, short strip", () => {
+      const fit = fitTimelineRows({
+        ...fourCount,
+        sizingWidth: 900,
+        containerHeight: 200,
+      });
+      expect(fit?.beatsPerRow).toBe(4);
+      expect(fit?.rows).toHaveLength(1);
+    });
+  });
+
   describe("shrinkToFit, the save view's card on a 375px phone", () => {
     // The band left above the save form once the room under it has shrunk.
     const PHONE_SAVE_CARD = {

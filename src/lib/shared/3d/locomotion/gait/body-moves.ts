@@ -16,8 +16,8 @@ import { within, type GaitClip, type GaitSide, type MoveName, type TurnName } fr
 import { sampleTravel, sampleWay } from "./gait-pose";
 
 export const GRAVITY = 9.81;
-/** Upward speed at the push (m/s): about 0.45 m high, 0.6 s in the air, the same as the recorded jump. */
-export const JUMP_SPEED = 3;
+/** Upward speed at the push (m/s): 0.32 m of flight and half a second in the air, so with the clips' own rise off the toes the hips go about 45 cm up, as real people's do. */
+export const JUMP_SPEED = 2.5;
 const AIR_SECONDS = (2 * JUMP_SPEED) / GRAVITY;
 /** A jump pressed this long before the ground still counts (s), and this long after leaving it. */
 const JUMP_EARLY = 0.14;
@@ -42,8 +42,9 @@ const HARD_FREE = 0.42;
 export const SLIDE_SPEED = 2.2;
 /** Where in the clips the slide and the rolls start, can be left, and hand back. */
 const SLIDE = { from: 0.02, free: 0.5, done: 0.82, low: [0.06, 0.66], rate: 1.1, start: 0.5, end: 1 } as const;
-const ROLL = { from: 0.02, free: 0.72, done: 0.82, low: [0.06, 0.62], rate: 1.05, start: 0.62, end: 0.85 } as const;
-const ROLL_STAND = { from: 0.16, free: 0.66, done: 0.78, low: [0.2, 0.6], rate: 1.5, start: 0.8, end: 0.8 } as const;
+// The rolls go at their performer's own pace all through, so a foot on the floor stays where it is.
+const ROLL = { from: 0, free: 0.8, done: 0.95, low: [0.04, 0.77], rate: 1, start: 1, end: 1 } as const;
+const ROLL_STAND = { from: 0, free: 0.66, done: 0.8, low: [0.08, 0.62], rate: 1, start: 1, end: 1 } as const;
 /** A turn on the spot is for more than this (rad), the turn about for more than that, on the spot and on the move. */
 const TURN_STAND = 0.7;
 const TURN_ABOUT = 1.9;
@@ -67,7 +68,13 @@ const TURNS: Record<TurnName, Turn> = {
   turnWalk: { from: [0, 0.06], done: 0.86, rest: 0.8, rate: 1.35 },
   turnRun: { from: [0.06, 0.3], done: 0.9, rest: 0.9, rate: 1.05 },
   turnCrouch: { from: [0, 0.1], done: 0.9, rest: 1, rate: 1.5 },
+  // The keys back in a stop run on at once.
+  stopRun: { from: [0, 0.12], done: 0, rest: 1, rate: 1 },
 };
+/** Letting go faster than this is a stop on the recorded stop (m/s): a run, not a walk. */
+const STOP_RUN = 2.4;
+/** The recorded stop plants the front foot; at this pace the walk's own stop brings the back foot up beside it (m/s). */
+const STOP_GIVES_BACK = 1.5;
 /** A driven move that has been stopped by something solid for this long ends (s). */
 const BLOCKED = 0.15;
 
@@ -270,6 +277,7 @@ export class BodyMoves {
 
   /** A start in another direction, or a turn back on the move: a recorded turn, from the place in it that suits the feet. */
   private startTurn(input: MoveInput): void {
+    if (this.startStop(input)) return;
     const name = this.turnFor(input);
     if (!name) {
       this.waited = 0;
@@ -292,6 +300,36 @@ export class BodyMoves {
     this.entry = clamp(input.speed / Math.max(0.2, this.way(name, best.at).ahead), 0.2, 1.3);
     this.enter("turn");
     this.aimTurn(input);
+  }
+
+  /** The keys let go of a run: the recorded stop, on the foot that suits it, or a moment's wait for that. */
+  private startStop(input: MoveInput): boolean {
+    if (input.wantsMove || this.crouched || input.speed <= STOP_RUN || input.yaw == null || !input.feet || this.off > 0) return false;
+    const name = "stopRun";
+    const { from, rate } = TURNS[name];
+    let best = { at: from[0], mirrored: false, cost: Infinity };
+    for (const mirrored of [false, true]) {
+      for (let at = from[0]; at <= from[1] + 1e-6; at += 0.02) {
+        const pace = (this.way(name, at).ahead - input.speed) * 0.1;
+        const foot = this.takesOver(name, at, mirrored, input.feet) ? 0 : TURN_WRONG_FOOT;
+        const cost = input.feet.misfit(name, at, rate / this.clips[name].seconds, mirrored) + pace * pace + foot;
+        if (cost < best.cost) best = { at, mirrored, cost };
+      }
+    }
+    if (best.cost >= TURN_WRONG_FOOT && this.waited < TURN_WAIT) {
+      this.waited += Math.max(input.dt, 1e-6);
+      return true;
+    }
+    this.waited = 0;
+    this.size = input.feet.scale;
+    this.side = 1;
+    this.warp = 1;
+    this.turnFrom = best.at;
+    this.play(name, best.at, rate / this.clips[name].seconds, false, 0.08);
+    this.move!.mirrored = best.mirrored;
+    this.entry = clamp(input.speed / Math.max(0.2, this.way(name, best.at).ahead), 0.2, 1.3);
+    this.enter("turn");
+    return true;
   }
 
   private turnFor(input: MoveInput): TurnName | null {
@@ -390,9 +428,10 @@ export class BodyMoves {
       this.done();
       return this.onGround(input);
     }
-    this.aimTurn(input);
+    if (move.name !== "stopRun") this.aimTurn(input);
     const { done, rest } = TURNS[move.name as TurnName];
-    if (move.at < (input.wantsMove ? done : rest)) return;
+    const braked = move.name === "stopRun" && move.at > this.turnFrom + 0.05 && this.way("stopRun", move.at).ahead < STOP_GIVES_BACK;
+    if (move.at < (input.wantsMove ? done : rest) && !braked) return;
     this.done();
     this.turned = TURN_AFTER;
   }
@@ -478,7 +517,7 @@ export class BodyMoves {
 
   private startDriven(state: "slide" | "roll", name: "slide" | "roll" | "rollStand", speed: number): void {
     this.driven = name === "slide" ? SLIDE : name === "roll" ? ROLL : ROLL_STAND;
-    this.play(name, this.driven.from, this.driven.rate / this.clips[name].seconds, false, name === "rollStand" ? 0.09 : 0.07);
+    this.play(name, this.driven.from, this.driven.rate / this.clips[name].seconds, false, name === "rollStand" ? 0.09 : 0.12);
     const own = this.clipPace(this.driven.from + 0.04);
     // In at about the speed the body already has, so it neither brakes nor leaps.
     this.entry = name === "slide" ? clamp(speed / own, this.driven.start, 1) : this.driven.start;

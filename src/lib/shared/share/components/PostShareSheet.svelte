@@ -15,6 +15,10 @@
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
   import ShareSheetFrame from "./ShareSheetFrame.svelte";
   import {
+    shareChoicesFor,
+    type ShareChoiceId,
+  } from "#lib/shared/share/domain/share-choices.js";
+  import {
     getExportOptionsState,
     type VideoFps,
     type VideoResolution,
@@ -1540,6 +1544,34 @@
     }
   }
 
+  // Home's choices, words and icons come from the list both Share menus
+  // read; this sheet keeps its own layout and what each choice runs.
+  // A visitor without an account has no short link and cannot make one, and
+  // guests get no code of the inline link (too dense to scan), so Show QR
+  // code would only open an empty square that says to save. It stays off
+  // Home for them until the sequence has a link, as in the viewer.
+  const homeChoices = $derived(
+    shareChoicesFor("create", (id) => {
+      if (id === "send-friend") return !!onSendInTka;
+      if (id === "show-qr") return !!postUrl || canCreateLink;
+      return true;
+    })
+  );
+
+  /** The names Back uses to return focus to the choice that was opened. */
+  const HOME_INTENT_ATTR: Partial<Record<ShareChoiceId, string>> = {
+    "show-qr": "scan",
+    download: "download",
+    publish: "publish",
+  };
+
+  function runHomeChoice(id: ShareChoiceId): void {
+    if (id === "show-qr") void openScanCode();
+    else if (id === "send-friend") handOffAfterClose(() => onSendInTka?.());
+    else if (id === "download") beginDownload(artifact);
+    else if (id === "publish") openPublish();
+  }
+
   let sharingRail = $state<HTMLDivElement>();
 
   async function returnToChooser(): Promise<void> {
@@ -2735,106 +2767,63 @@
                     >
                       {#if shareRoute === "home"}
                         <div class="intent-list">
-                          <div class="intent-grid">
-                            <button
-                              type="button"
-                              class="intent"
-                              aria-busy={copyLinkPending}
-                              onclick={handleCopyLinkIntent}
-                            >
-                              <Crossfade
-                                key={copyLinkState}
-                                duration={DURATION.fast}
-                                mode="crossfade"
-                              >
-                                <span class="intent-body">
-                                  <i
-                                    class={copyLinkState === "pending"
-                                      ? "fa-solid fa-circle-notch fa-spin"
-                                      : copyLinkState === "copied"
-                                        ? "fa-solid fa-check"
-                                        : "fa-solid fa-link"}
-                                    aria-hidden="true"
-                                  ></i>
-                                  <span class="intent-label">
-                                    {copyLinkState === "pending"
-                                      ? t("share_copying_link")
-                                      : copyLinkState === "copied"
-                                        ? t("share_link_copied")
-                                        : t("share_copy_link")}
-                                  </span>
-                                  {#if copyLinkState === "copied" && copiedLinkUrl}
-                                    <small class="intent-hint link-value"
-                                      >{displayLink(copiedLinkUrl)}</small
-                                    >
-                                  {/if}
-                                </span>
-                              </Crossfade>
-                            </button>
-                            <button
-                              type="button"
-                              class="intent"
-                              data-share-intent="scan"
-                              onclick={() => void openScanCode()}
-                            >
-                              <span class="intent-body">
-                                <i class="fa-solid fa-qrcode" aria-hidden="true"
-                                ></i>
-                                <span class="intent-label"
-                                  >{t("share_show_qr")}</span
+                            <div class="intent-grid">
+                              {#each homeChoices as choice (choice.id)}
+                              {#if choice.id === "copy-link"}
+                                <button
+                                  type="button"
+                                  class="intent"
+                                  aria-busy={copyLinkPending}
+                                  onclick={handleCopyLinkIntent}
                                 >
-                              </span>
-                            </button>
-                            {#if onSendInTka}
-                              <button
-                                type="button"
-                                class="intent"
-                                onclick={() =>
-                                  handOffAfterClose(() => onSendInTka?.())}
-                              >
-                                <span class="intent-body">
-                                  <i
-                                    class="fa-solid fa-user-group"
-                                    aria-hidden="true"
-                                  ></i>
-                                  <span class="intent-label"
-                                    >{t("share_send_friend")}</span
+                                  <Crossfade
+                                    key={copyLinkState}
+                                    duration={DURATION.fast}
+                                    mode="crossfade"
                                   >
-                                </span>
-                              </button>
-                            {/if}
-                            <button
-                              type="button"
-                              class="intent"
-                              data-share-intent="download"
-                              onclick={() => beginDownload(artifact)}
-                            >
-                              <span class="intent-body">
-                                <i
-                                  class="fa-solid fa-download"
-                                  aria-hidden="true"
-                                ></i>
-                                <span class="intent-label"
-                                  >{t("share_download_file")}</span
+                                    <span class="intent-body">
+                                      <i
+                                        class={copyLinkState === "pending"
+                                          ? "fa-solid fa-circle-notch fa-spin"
+                                          : copyLinkState === "copied"
+                                            ? "fa-solid fa-check"
+                                            : `fa-solid ${choice.icon}`}
+                                        aria-hidden="true"
+                                      ></i>
+                                      <span class="intent-label">
+                                        {copyLinkState === "pending"
+                                          ? t("share_copying_link")
+                                          : copyLinkState === "copied"
+                                            ? t("share_link_copied")
+                                            : t(choice.label)}
+                                      </span>
+                                      {#if copyLinkState === "copied" && copiedLinkUrl}
+                                        <small class="intent-hint link-value"
+                                          >{displayLink(copiedLinkUrl)}</small
+                                        >
+                                      {/if}
+                                    </span>
+                                  </Crossfade>
+                                </button>
+                              {:else}
+                                <button
+                                  type="button"
+                                  class="intent"
+                                  data-share-intent={HOME_INTENT_ATTR[choice.id]}
+                                  onclick={() => runHomeChoice(choice.id)}
                                 >
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              class="intent"
-                              data-share-intent="publish"
-                              onclick={openPublish}
-                            >
-                              <span class="intent-body">
-                                <i
-                                  class="fa-solid fa-paper-plane"
-                                  aria-hidden="true"
-                                ></i>
-                                <span class="intent-label"
-                                  >{t("share_publish_socially")}</span
-                                >
-                              </span>
-                            </button>
+                                  <span class="intent-body">
+                                    <i
+                                      class="fa-solid {choice.icon}"
+                                      aria-hidden="true"
+                                    ></i>
+                                    <span class="intent-label"
+                                      >{t(choice.label)}</span
+                                    >
+                                  </span>
+                                </button>
+                              {/if}
+                            {/each}
                           </div>
                           {#if copyLinkMessage && copyLinkMessage !== t("share_link_copied")}
                             <p
@@ -4055,6 +4044,13 @@
     opacity: 0.7;
     overflow: hidden;
   }
+  /* A word spells itself left to right in every language, Arabic included,
+     as the workspace's word does. In Arabic the page's right-to-left flow
+     reversed its letters; the word keeps its place in the header. */
+  .sequence-identity :global(.tka-word-glyph),
+  .stage-empty :global(.tka-word-glyph) {
+    direction: ltr;
+  }
   .header-icon {
     flex: 0 0 auto;
     display: grid;
@@ -4134,6 +4130,9 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    /* The same live video preview as the Video screen, so it reads left to
+       right in every language too; under Arabic its header word ran backwards. */
+    direction: ltr;
   }
   .stage-empty {
     display: grid;
@@ -4342,6 +4341,9 @@
     width: 100%;
     height: 100%;
     min-height: 0;
+    /* The preview stands for the video file, which reads left to right in
+       every language. Under Arabic its header word ran backwards. */
+    direction: ltr;
   }
   .stage-pending {
     text-align: center;
@@ -4771,6 +4773,30 @@
       );
       grid-template-columns: var(--stage-h) minmax(0, 1fr);
       padding-block: 0.75rem;
+    }
+    /* Home's rail is held to the stage height, and four 44px choices with
+       their gaps need about 14.5rem. Under the 14rem cap here (11rem under
+       900px wide) a phone on its side showed three, or cut the fourth, and
+       hid Publish socially below an unmarked scroll with the screen's height
+       to spare. Home takes the height the window has, up to the four rows;
+       Download keeps its own column. The dialog's header and padding take
+       about 5rem, so an 8rem reserve fits all four rows down to a 360px-tall
+       phone with room above and below. This rule outranks both bands'
+       .share-split height. */
+    .share-split[data-route="home"] {
+      --stage-h: clamp(
+        8rem,
+        calc(var(--viewport-height, 100dvh) - 8rem),
+        14.5rem
+      );
+    }
+    /* The rows wrap when a label does not fit on one line (German's "In
+       sozialen Medien veröffentlichen"), and a rail held to the stage height
+       then cut the fourth row in half. Here the rail takes its rows' height
+       instead; a one-line set is the same 14.5rem as before. */
+    .share-split[data-route="home"] .rail {
+      contain: none;
+      height: auto;
     }
     .share-split[data-route="download"] {
       grid-template-columns: var(--stage-h) minmax(0, 1fr);

@@ -29,7 +29,10 @@
 </span>
 
 <style>
+  /* The name spells left to right in every language. Without this an Arabic
+     page laid the pieces out right to left and the rail read "CAF". */
   .wordmark {
+    direction: ltr;
     display: inline-flex;
     align-items: baseline;
     white-space: nowrap;

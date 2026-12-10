@@ -386,11 +386,10 @@ export class ExportOrchestrator {
   }
 
   /**
-   * Export performance video
-   * Note: Performance recording/upload happens in PerformancePreview component
+   * Performance video. Recording and upload lived in the old export panel's
+   * camera preview, which no screen opened and which is gone; Create's drawer
+   * only asks for "animation" or "static". This stays a no-op so the payload
+   * type keeps its third format until that type is narrowed.
    */
-  private async exportPerformance(): Promise<void> {
-    // Performance video is already recorded/uploaded in the PerformancePreview
-    // This just confirms the upload is complete
-  }
+  private async exportPerformance(): Promise<void> {}
 }

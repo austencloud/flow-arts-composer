@@ -94,3 +94,66 @@ describe("FocusTrap Tab cycle", () => {
     expect(document.activeElement).toBe(control(dialog, "first"));
   });
 });
+
+describe("FocusTrap wrap-only and stacking", () => {
+  const extra: { trap: FocusTrap; host: HTMLElement }[] = [];
+
+  function mount(
+    html: string,
+    options: ConstructorParameters<typeof FocusTrap>[0]
+  ) {
+    const box = document.createElement("div");
+    box.innerHTML = html;
+    document.body.appendChild(box);
+    const container = box.firstElementChild as HTMLElement;
+    const made = new FocusTrap({ returnFocusOnDeactivate: false, ...options });
+    extra.push({ trap: made, host: box });
+    return { container, made };
+  }
+
+  afterEach(() => {
+    for (const { trap: made, host: box } of extra.splice(0)) {
+      made.deactivate();
+      box.remove();
+    }
+  });
+
+  it("leaves first focus where it was and still wraps", async () => {
+    const { container, made } = mount(
+      `<div role="dialog"><button id="a">A</button><button id="b">B</button></div>`,
+      { wrapOnly: true, setInertOnSiblings: false }
+    );
+    const b = container.querySelector<HTMLElement>("#b")!;
+    b.focus();
+    made.activate(container);
+    expect(document.activeElement).toBe(b);
+
+    await userEvent.tab();
+    expect(document.activeElement).toBe(container.querySelector("#a"));
+  });
+
+  it("lets only the top trap answer Tab when two are open", async () => {
+    const lower = mount(
+      `<div role="dialog"><button id="l1">L1</button><button id="l2">L2</button></div>`,
+      { setInertOnSiblings: false }
+    );
+    const upper = mount(
+      `<div role="dialog"><button id="u1">U1</button><button id="u2">U2</button></div>`,
+      { wrapOnly: true, setInertOnSiblings: false }
+    );
+    lower.made.activate(lower.container);
+    upper.made.activate(upper.container);
+
+    const u1 = upper.container.querySelector<HTMLElement>("#u1")!;
+    const u2 = upper.container.querySelector<HTMLElement>("#u2")!;
+    u2.focus();
+    await userEvent.tab();
+    // The lower trap used to see focus outside its box and pull it back.
+    expect(document.activeElement).toBe(u1);
+
+    upper.made.deactivate();
+    lower.container.querySelector<HTMLElement>("#l2")!.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(lower.container.querySelector("#l1"));
+  });
+});

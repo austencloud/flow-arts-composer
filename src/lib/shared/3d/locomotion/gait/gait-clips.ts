@@ -6,18 +6,18 @@
  * is a loop in place. A move is played once, along the path stored beside it.
  * A climb is a step clip that also goes up, one step of a stair to each foot.
  */
-import { mirrorClip } from "./gait-mirror";
+import { mirrorClip, mirrorCycle } from "./gait-mirror";
 
 export type GaitSide = "left" | "right";
 export type GaitName = "walk" | "run" | "crouchWalk" | "crouchRun";
 export type IdleName = "stand" | "crouch";
 export type ClimbName = "stairsUp" | "stairsUpRun";
-export type TurnName = "turnStand" | "turnWalk" | "turnRun" | "turnCrouch";
+export type TurnName = "turnStand" | "turnWalk" | "turnRun" | "turnCrouch" | "stopRun";
 export type MoveName = "jump" | "leap" | "fall" | "landRun" | "landHard" | "slide" | "roll" | "rollStand" | TurnName;
 export type GestureName = "wave" | "point" | "clap" | "bow" | "cheer";
 
 /** Moves that start from a stride or go to one side, so they need a version for either. */
-export const SIDED_MOVES: readonly MoveName[] = ["leap", "landRun", "slide", "roll", "turnStand", "turnWalk", "turnRun", "turnCrouch"];
+export const SIDED_MOVES: readonly MoveName[] = ["leap", "landRun", "slide", "roll", "turnStand", "turnWalk", "turnRun", "turnCrouch", "stopRun"];
 
 /** A stretch of the clip, 0 to 1; in a cycle the end may pass 1 when it wraps. */
 export type PhaseSpan = readonly [number, number];
@@ -58,6 +58,8 @@ export interface GaitClip {
   down?: Record<GaitSide, PhaseSpan[]>;
   /** A jump: when it leaves the floor and when it meets it again. Its arc is taken out. */
   air?: PhaseSpan;
+  /** A step round a curve: how fast it turned at its own pace (rad/s, positive to its left). The turning is taken out; the lean is not. */
+  turns?: number;
   /** samples x bones x 4: local rotations, except the hips' which are the figure's. */
   q: Float32Array;
   /** samples x 3: the hips, with the travel taken out (m). */
@@ -75,6 +77,8 @@ export interface GaitSkeleton {
 
 export interface GaitClipSet extends Record<GaitName | IdleName | ClimbName, GaitClip> {
   skeleton: GaitSkeleton;
+  /** The run round a curve to its left, and its mirror round one to its right. */
+  runBend: Record<GaitSide, GaitClip>;
   moves: Record<MoveName, GaitClip>;
   /** The sided moves, left for right. */
   mirrored: Partial<Record<MoveName, GaitClip>>;
@@ -94,6 +98,7 @@ interface BakedClip {
   way?: Way<number[]>;
   down?: Record<GaitSide, PhaseSpan[]>;
   air?: PhaseSpan;
+  turns?: number;
   q: string;
   p: number[];
 }
@@ -101,7 +106,7 @@ interface BakedClip {
 export interface BakedGaitClips {
   version: number;
   skeleton: GaitSkeleton;
-  clips: Record<GaitName | IdleName | ClimbName | MoveName, BakedClip>;
+  clips: Record<GaitName | IdleName | ClimbName | MoveName | "runBend", BakedClip>;
 }
 
 export interface BakedGestures {
@@ -131,6 +136,7 @@ function decode(c: BakedClip): GaitClip {
     way: c.way && { yaw: Float32Array.from(c.way.yaw), x: Float32Array.from(c.way.x), z: Float32Array.from(c.way.z) },
     down: c.down,
     air: c.air,
+    turns: c.turns,
     q: unpack(c.q),
     p: Float32Array.from(c.p),
   };
@@ -138,7 +144,8 @@ function decode(c: BakedClip): GaitClip {
 
 export function decodeGaitClips(baked: BakedGaitClips): GaitClipSet {
   const { skeleton, clips } = baked;
-  const { walk, run, crouchWalk, crouchRun, stand, crouch, stairsUp, stairsUpRun, ...rest } = clips;
+  const { walk, run, crouchWalk, crouchRun, stand, crouch, stairsUp, stairsUpRun, runBend, ...rest } = clips;
+  const bend = decode(runBend);
   const moves = Object.fromEntries(Object.entries(rest).map(([name, c]) => [name, decode(c)])) as Record<MoveName, GaitClip>;
   return {
     skeleton,
@@ -150,6 +157,7 @@ export function decodeGaitClips(baked: BakedGaitClips): GaitClipSet {
     crouch: decode(crouch),
     stairsUp: decode(stairsUp),
     stairsUpRun: decode(stairsUpRun),
+    runBend: { left: bend, right: mirrorCycle(skeleton, bend) },
     moves,
     mirrored: Object.fromEntries(SIDED_MOVES.map((name) => [name, mirrorClip(skeleton, moves[name])])),
   };

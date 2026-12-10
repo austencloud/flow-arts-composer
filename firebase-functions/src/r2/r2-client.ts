@@ -76,6 +76,11 @@ export function getR2Client(
 
 /**
  * Generate a presigned PUT URL for a single file upload.
+ *
+ * The Content-Type header is part of the signature, so R2 refuses an upload
+ * whose type differs from the one declared here (before 2026-12-05 only the
+ * host was signed and any type could be sent, e.g. text/html under a .mp4
+ * name). The uploader sends exactly this type (r2-video-uploader.ts xhrPut).
  */
 export async function getPresignedPutUrl(
   client: S3Client,
@@ -89,7 +94,10 @@ export async function getPresignedPutUrl(
     Key: key,
     ContentType: contentType,
   });
-  return getSignedUrl(client, command, { expiresIn });
+  return getSignedUrl(client, command, {
+    expiresIn,
+    signableHeaders: new Set(["content-type"]),
+  });
 }
 
 // ============================================================================

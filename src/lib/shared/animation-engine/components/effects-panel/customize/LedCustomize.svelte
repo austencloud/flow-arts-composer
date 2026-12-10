@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actionIconClass } from "#lib/shared/ui/icons/action-icons.js";
   import { getContext } from "svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { effectUiLabel } from "../effect-ui-label";
@@ -290,7 +291,7 @@
 <div class="customize-view" class:paged>
   {#if !embedded}
     <button type="button" class="back-btn" onclick={onBack}>
-      <i class="fas fa-arrow-left" aria-hidden="true"></i>
+      <i class={actionIconClass("back")} aria-hidden="true"></i>
       {t("effect_deep_back_to_presets")}
     </button>
   {/if}

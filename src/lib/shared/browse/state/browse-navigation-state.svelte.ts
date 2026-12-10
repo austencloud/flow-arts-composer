@@ -282,24 +282,6 @@ export function createBrowseNavigationState() {
       });
     },
 
-    viewSequenceDetail(sequenceId: string) {
-      applyLocation({
-        primary: "explore",
-        section: "sequences",
-        view: "detail",
-        contextId: sequenceId,
-      });
-    },
-
-    viewCreatorSequences(userId: string, displayName?: string) {
-      applyLocation({
-        primary: "explore",
-        section: "sequences",
-        view: "list",
-        filter: { type: "creator", value: userId, displayName },
-      });
-    },
-
     viewCollectionDetail(collectionId: string, collectionName?: string) {
       if (collectionId === "all") {
         applyLocation({ primary: "you", section: "sequences", view: "list" });

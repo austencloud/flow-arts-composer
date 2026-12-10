@@ -31,4 +31,26 @@ describe("LinkChip", () => {
     expect(link.rel).toBe("");
     expect(link.textContent?.trim()).toBe("Spin ratios");
   });
+
+  // In Arabic the page reads right to left, so an arrow to another page or
+  // site turns around. A place further down this page stays pointing down.
+  it("turns the way-to-go arrow around in right to left, never the down arrow", async () => {
+    const page = render(LinkChip, {
+      href: "/guide/ratios",
+      children: label("Spin ratios"),
+    });
+    const site = render(LinkChip, {
+      href: "https://example.com/matrix",
+      children: label("Shape Matrix"),
+    });
+    const below = render(LinkChip, {
+      href: "#sources",
+      children: label("Sources"),
+    });
+
+    const icon = (s: typeof page) => s.container.querySelector("a i")!;
+    expect(icon(page).classList.contains("icon-mirror-rtl")).toBe(true);
+    expect(icon(site).classList.contains("icon-mirror-rtl")).toBe(true);
+    expect(icon(below).classList.contains("icon-mirror-rtl")).toBe(false);
+  });
 });

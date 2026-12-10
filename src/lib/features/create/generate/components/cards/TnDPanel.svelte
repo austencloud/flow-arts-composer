@@ -474,4 +474,42 @@
       var(--font-size-lg, 1.25rem)
     );
   }
+
+  /* One side on a short, wide panel (a phone on its side, the floating panel
+     on a laptop or tablet): Free above six
+     modes did not fit the height and scrolled, so the modes move beside Free
+     and Match turns runs along the foot. */
+  @container tnd-panel (min-width: 561px) and (max-height: 26rem) {
+    .tnd-panel.single .tnd-section {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      column-gap: clamp(16px, 3cqi, 32px);
+    }
+
+    .tnd-panel.single .choice-stack {
+      display: contents;
+    }
+
+    .tnd-panel.single .section-head {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .tnd-panel.single .choice-stack > :global(.relationship-choice) {
+      grid-column: 1;
+      grid-row: 2;
+      align-self: start;
+    }
+
+    .tnd-panel.single .choice-stack :global(.mode-grid) {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      min-height: 0;
+    }
+
+    .tnd-panel.single .turns-row {
+      margin-top: 0;
+      padding-top: 8px;
+    }
+  }
 </style>

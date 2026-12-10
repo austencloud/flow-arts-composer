@@ -27,7 +27,6 @@
       steps: made.sequence.steps,
       changes: made.changes,
       backwards: made.backwards,
-      arriving: null,
     });
   }
 

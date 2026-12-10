@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { getLocaleDirection, t } from "#lib/shared/i18n/i18n.svelte.js";
   import type { EmblaCarouselType } from "embla-carousel";
   import emblaCarouselSvelte from "embla-carousel-svelte";
   import { onDestroy, onMount } from "svelte";
@@ -59,6 +59,12 @@
   }: Props = $props();
 
   const vertical = $derived(axis === "y");
+  // In Arabic the page lays the panels out right to left, so Embla has to
+  // slide that way too. Told "ltr" there, it moved every panel after the
+  // first further off screen and pages 2 onward showed nothing.
+  const slideDirection = $derived(
+    axis === "x" ? getLocaleDirection() : "ltr"
+  );
   const arrowsShown = $derived(showArrows && !vertical);
 
   // The viewport ends --embla-bottom-gap above the container's bottom edge,
@@ -291,7 +297,11 @@
       travelled += along;
       if (Math.abs(travelled) < WHEEL_PAGE_THRESHOLD) return;
       turned = true;
-      if (travelled > 0) emblaApi.scrollNext();
+      // In a right-to-left language the pages run from the right, so a
+      // sideways swipe goes the same way as dragging the pages.
+      const forward =
+        !alongY && slideDirection === "rtl" ? travelled < 0 : travelled > 0;
+      if (forward) emblaApi.scrollNext();
       else emblaApi.scrollPrev();
     };
 
@@ -376,7 +386,12 @@
     class="embla__viewport"
     bind:this={emblaNode}
     use:emblaCarouselSvelte={{
-      options: { loop, startIndex: initialPanelIndex, axis },
+      options: {
+        loop,
+        startIndex: initialPanelIndex,
+        axis,
+        direction: slideDirection,
+      },
       plugins: [],
     }}
     onemblaInit={onEmblaInit}
@@ -550,17 +565,23 @@
     opacity: 0.5 !important;
   }
 
+  /* Previous sits where the panels start reading: the left in English, the
+     right in Arabic, with its chevron turned to point outward. */
   .embla__button--prev {
-    left: 0rem;
+    inset-inline-start: 0rem;
   }
 
   .embla__button--next {
-    right: 0rem;
+    inset-inline-end: 0rem;
   }
 
   .embla__button__svg {
     width: 40%;
     height: 40%;
+  }
+
+  .embla__button:dir(rtl) .embla__button__svg {
+    transform: scaleX(-1);
   }
 
   /* Mobile: same size for WCAG AA compliance - swiping is primary, arrows are secondary */

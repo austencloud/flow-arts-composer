@@ -69,6 +69,8 @@ const BEND_FULL = 1.2;
 /** How far a planted foot may be turned from the pose before it pivots on its ball (rad). */
 const TWIST_LIMIT = 0.85;
 const TWIST_LIMIT_STANDING = 0.3;
+/** A planted foot turned past its limit, as when the body comes to a stand, pivots back to it on its ball this fast (rad/s). */
+const PIVOT_RATE = 3;
 /** The share of that turn the knee takes. */
 const KNEE_SHARE = 0.6;
 /** A foot lands ahead by this share of the stride, and in a bend it lands into the bend: so much of what it will trail by, at most (m), and turned so far (rad per rad/s, and the most). */
@@ -146,10 +148,14 @@ const STAIRS_LAST = 0.4;
 const STOP_SECONDS = [0.32, 0.56] as const;
 /** The share of the ground a stop covers that its steps would cover at full length. */
 const STOP_SHORTENING = 0.75;
-/** Leaning into a change of speed or a bend (rad per m/s^2, and the most). */
+/** A stop out of a move ends over its planted foot when that is at least this far on (m). */
+const STOP_OVER_LEAST = 0.05;
+/** Leaning into a change of speed (rad per m/s^2, and the most). */
 const LEAN = 0.014;
 const LEAN_MAX = 0.1;
 const LEAN_HALF_LIFE = 0.12;
+/** Round a curve the run gives way to the recorded run round one, all of it once the body turns as hard as that runner did; this softly (half-life, s). */
+const BEND_HALF_LIFE = 0.15;
 /** How far braking sinks the hips (m per m/s^2, and the most). */
 const SINK = 0.007;
 const SINK_MAX = 0.045;
@@ -324,7 +330,8 @@ export class GaitAnimator {
   private rise = 0;
   private lift = 0;
   private readonly pitch: Spring = { x: 0, v: 0 };
-  private readonly roll: Spring = { x: 0, v: 0 };
+  /** How much of the run is the run round a curve: to the left positive, to the right negative. */
+  private readonly bend: Spring = { x: 0, v: 0 };
   private readonly sink: Spring = { x: 0, v: 0 };
   /** How far the hips are down for the planted feet's sake (m). */
   private readonly stoop: Spring = { x: 0, v: 0 };
@@ -450,7 +457,7 @@ export class GaitAnimator {
   /** A teleport: standing, nothing held. */
   reset(): void {
     this.phase = this.fits.walk?.passing.right ?? 0;
-    for (const s of [this.weight, this.tier, this.low, this.arms, this.pitch, this.roll, this.sink, this.stoop, this.under, this.heave, this.settled, this.climbing, this.gesturing]) s.x = s.v = 0;
+    for (const s of [this.weight, this.tier, this.low, this.arms, this.pitch, this.bend, this.sink, this.stoop, this.under, this.heave, this.settled, this.climbing, this.gesturing]) s.x = s.v = 0;
     this.settled.x = this.raised.walk;
     this.idled.stand = this.idled.crouch = 0;
     this.stop = this.move = this.moveClip = this.gesture = this.nextGesture = this.stairs = null;
@@ -479,20 +486,38 @@ export class GaitAnimator {
    */
   planStop(speed: number): number {
     if (!(speed > STANDING_SPEED)) return 0;
-    // A stop straight out of a move starts from the steps the body comes back to.
-    if (this.move && !this.rejoined) this.rejoin(speed, Math.min(0.9, this.steady(speed)));
-    this.stop = this.stopOnStairs(speed) ?? this.bestStop(speed, null);
+    // A stop straight out of a move starts from the steps the body comes back to, and ends over the foot the move planted.
+    const fromMove = this.move !== null && !this.rejoined;
+    if (fromMove) this.rejoin(speed, Math.min(0.9, this.steady(speed)));
+    this.stop = this.stopOnStairs(speed) ?? (fromMove ? this.stopOverPlanted(speed) : null) ?? this.bestStop(speed, null);
     return this.stop ? this.stop.distance : (speed * STOP_SECONDS[0]) / 2;
   }
 
-  /** Where the phase ends for a stop from `speed`, over the `given` distance or the one that suits the feet best. */
-  private bestStop(speed: number, given: number | null): Stop | null {
+  /**
+   * The foot a move left planted furthest ahead stays where it is: the body
+   * goes on until it stands over it as the standing clip does, and the other
+   * foot comes down beside it.
+   */
+  private stopOverPlanted(speed: number): Stop | null {
+    let best: { k: 0 | 1; distance: number } | null = null;
+    this.feet.forEach((foot, k) => {
+      if (foot.swings) return;
+      const side = k as 0 | 1;
+      const distance = -this.backness(foot) - this.fits.stand.tracks[side].ankle[2]! - foot.middle.z;
+      if (!best || distance > best.distance) best = { k: side, distance };
+    });
+    const found = best as { k: 0 | 1; distance: number } | null;
+    return found && found.distance > STOP_OVER_LEAST ? this.bestStop(speed, found.distance, found.k) : null;
+  }
+
+  /** Where the phase ends for a stop from `speed`, over the `given` distance or the one that suits the feet best, and on the `standing` foot if it must. */
+  private bestStop(speed: number, given: number | null, standing?: 0 | 1): Stop | null {
     const stride = this.stride(speed) * Math.max(0.35, this.weight.x);
     const { passing } = this.steps;
     // Run the phase to the next moment the feet pass each other, or the one after if that is too close.
     let best: Stop | null = null;
     let cost = Infinity;
-    for (const target of [passing.left, passing.right]) {
+    for (const target of standing === undefined ? [passing.left, passing.right] : [standing === 0 ? passing.left : passing.right]) {
       for (let by = wrap01(target - this.phase); by < 1.2; by += 1) {
         const wanted = (2 * by * stride * STOP_SHORTENING) / speed;
         const seconds = given === null ? clamp(wanted, STOP_SECONDS[0], STOP_SECONDS[1]) : stopSeconds(speed, given);
@@ -567,6 +592,8 @@ export class GaitAnimator {
     this.settle(step, changed && fromMove);
     this.stepGesture(step, frame);
 
+    spring(this.bend, this.move ? 0 : this.bendOf(frame.speed), BEND_HALF_LIFE, step);
+    this.bend.x = clamp(this.bend.x, -1, 1);
     this.parts = this.move ? this.moveParts() : this.locomotionParts(this.phase);
     this.aimFeet(step);
     this.evaluate(this.now, 0);
@@ -606,7 +633,7 @@ export class GaitAnimator {
     const stoops = STOOP_MAX + (STOOP_STEPS - STOOP_MAX) * this.near;
     spring(this.stoop, Math.min(stoops, Math.max(...this.feet.map((f) => f.need))), STOOP_HALF_LIFE + (STOOP_HALF_LIFE_STEPS - STOOP_HALF_LIFE) * this.near, step);
     rig.write(this.now, this.sink.x + this.stoop.x);
-    this.lean(step, frame);
+    this.lean(step);
     rig.root.updateWorldMatrix(true, true);
     this.feet.forEach((foot, k) => {
       const side = k as 0 | 1;
@@ -919,6 +946,8 @@ export class GaitAnimator {
     if (this.move) {
       const { down } = this.moveClip!;
       if (this.move.air || !down) return false;
+      // A foot a travelling move stood on stays where it is until the move lifts it off the floor.
+      if (held && height < LIFTED && this.moveClip!.travel) return true;
       return height < LIFTED * 2 && down[side].some((span) => within(this.move!.at, span));
     }
     if (height > (this.stop && this.onStairs > 0 && !held ? LIFTED_STAIRS : LIFTED)) return false;
@@ -1103,7 +1132,14 @@ export class GaitAnimator {
     const arms = new Map(this.loops(this.tier.x, this.arms.x));
     for (const name of LOOPS) {
       const climb = climbs.get(name) ?? 0;
-      add(name, (1 - on) * w * (legs.get(name) ?? 0) + climb, (1 - on) * w * (arms.get(name) ?? 0) + climb, phase, this.phaseRate);
+      const flat = (1 - on) * w * (legs.get(name) ?? 0);
+      // Round a curve, the run's legs and trunk are the recorded run round one; its arms stay the run's.
+      const bent = name === "run" ? flat * Math.abs(this.bend.x) : 0;
+      add(name, flat - bent + climb, (1 - on) * w * (arms.get(name) ?? 0) + climb, phase, this.phaseRate);
+      if (bent > 0) {
+        const clip = this.clips.runBend[this.bend.x > 0 ? "left" : "right"];
+        parts.push({ clip, weight: bent, arms: 0, floor: this.rig!.fit(clip).floor, at: phase, rate: this.phaseRate });
+      }
     }
     for (const name of CLIMBS) add(name, climbs.get(name) ?? 0, climbs.get(name) ?? 0, phase, this.phaseRate);
     return parts;
@@ -1170,25 +1206,25 @@ export class GaitAnimator {
     }
   }
 
-  /** A little into a change of speed, a little into a bend. */
-  private lean(dt: number, frame: GaitFrame): void {
+  /** A little into a change of speed. A bend's lean is the recorded runner's (`bendOf`). */
+  private lean(dt: number): void {
     const rig = this.rig!;
-    const bend = -(frame.turnRate ?? 0) * frame.speed;
     const on = this.move ? 0 : 1;
     spring(this.pitch, on * clamp(this.rise * LEAN, -LEAN_MAX * 0.6, LEAN_MAX), LEAN_HALF_LIFE, dt);
-    spring(this.roll, on * clamp(bend * LEAN, -LEAN_MAX, LEAN_MAX), LEAN_HALF_LIFE, dt);
     const share = 1 / Math.max(1, rig.spine.length);
     for (const bone of rig.spine) {
       bone.updateWorldMatrix(true, false);
-      // About the body's own left-right and front-back axes.
-      for (const [x, z, angle] of [
-        [1, 0, this.pitch.x],
-        [0, 1, this.roll.x],
-      ] as const) {
-        axis.set(x, 0, z).applyQuaternion(rig.frameTurn);
-        premultiplyWorld(bone, scratchQ.setFromAxisAngle(axis, angle * share));
-      }
+      // About the body's own left-right axis.
+      axis.set(1, 0, 0).applyQuaternion(rig.frameTurn);
+      premultiplyWorld(bone, scratchQ.setFromAxisAngle(axis, this.pitch.x * share));
     }
+  }
+
+  /** How much of the run is the run round a curve: the body's pull to the side over the recorded runner's, to the left positive. */
+  private bendOf(speed: number): number {
+    const { turns = 0, distance, seconds } = this.clips.runBend.left;
+    const recorded = turns * (distance / seconds);
+    return recorded > 0 ? clamp((this.turnRate * Math.max(0, speed)) / recorded, -1, 1) : 0;
   }
 
   // -------------------------------------------------------------- the feet
@@ -1322,6 +1358,8 @@ export class GaitAnimator {
       const still = this.move ? !this.moveClip!.travel : this.stepping < 0.25;
       const most = HOLD_LIMIT_BEND + (HOLD_LIMIT_BEND_LOW - HOLD_LIMIT_BEND) * this.low.x;
       foot.room = Math.max(foot.room, HOLD_LIMIT + (most - HOLD_LIMIT) * Math.min(1, Math.abs(this.turnRate) / BEND_FULL));
+      // A travelling move that stands on this foot holds it as far as it can reach, as a turn's bend does at its lowest.
+      if (this.move && !this.move.air && this.moveClip!.travel) foot.room = Math.max(foot.room, HOLD_LIMIT_BEND_LOW);
       scratchA.copy(ankleAt).add(wanted);
       scratchA.y += foot.offset.y * this.near;
       // Bending the knees a little keeps the foot within reach.
@@ -1332,7 +1370,7 @@ export class GaitAnimator {
         foot.held = false;
         foot.spent = true;
       } else {
-        const most = still ? TWIST_LIMIT_STANDING : TWIST_LIMIT;
+        const most = Math.max(still ? TWIST_LIMIT_STANDING : TWIST_LIMIT, Math.abs(foot.twist.x) - PIVOT_RATE * dt);
         const twist = clamp(angle(foot.holdYaw - points), -most, most);
         foot.holdYaw = points + twist;
         foot.twist.v = (twist - foot.twist.x) / dt;

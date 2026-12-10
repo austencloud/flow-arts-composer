@@ -223,10 +223,10 @@
           {#if view?.parts.includes("lede")}
             <p class="lede">
               {#each lede as parts, i (i)}<span class="sentence"
-                  >{parts[0]}{#if parts.length > 1}{#if ZANS_DIAMOND_CREDIT.href}<a
+                  >{parts[0]}{#if parts.length > 1}{#if ZANS_DIAMOND_CREDIT.href}<LinkChip
+                        size="inline"
                         href={ZANS_DIAMOND_CREDIT.href}
-                        target="_blank"
-                        rel="noopener noreferrer">{ZANS_DIAMOND_CREDIT.name}</a
+                        >{ZANS_DIAMOND_CREDIT.name}</LinkChip
                       >{:else}{ZANS_DIAMOND_CREDIT.name}{/if}{parts[1]}{/if}</span
                 >{/each}
             </p>
@@ -446,15 +446,6 @@
     font-size: 1.125rem;
     text-align: center;
     color: var(--theme-text);
-  }
-  .lede a {
-    color: inherit;
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
-  }
-  .lede a:hover {
-    text-decoration-thickness: 2px;
   }
 
   .from-zan {

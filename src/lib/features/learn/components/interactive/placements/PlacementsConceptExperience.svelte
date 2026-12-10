@@ -119,6 +119,10 @@
     }))
   );
   let epoch = $state(0);
+  /** Counts taps that hit nothing during a round; the board answers each by
+   * pinging a ring from the points a tap would work on. */
+  let missedTaps = $state(0);
+  let pressStartedOnPoint = false;
   // A transform, an example or Clear replaces the whole pair, which restarts
   // the grid's own edit history. The pairs they replaced stay here so Undo can
   // step back past them once the grid has nothing left to undo.
@@ -358,6 +362,27 @@
           : t("learn_ui_placements_find_three")
   );
 
+  const POINT_TARGET = ".click-target.tappable";
+  function notePress(event: PointerEvent) {
+    pressStartedOnPoint = !!(event.target as Element | null)?.closest?.(
+      POINT_TARGET
+    );
+  }
+  /** A tap on a tile answers on the board's points. Only in the rounds:
+   * free play's tiles are buttons. */
+  function tileTap() {
+    if (!freePlay) missedTaps++;
+  }
+  /** A tap on the board away from a point answers the same way. */
+  function missedTap(event: MouseEvent) {
+    if (freePlay) return;
+    const onPoint =
+      pressStartedOnPoint ||
+      !!(event.target as Element | null)?.closest?.(POINT_TARGET);
+    pressStartedOnPoint = false;
+    if (!onPoint) missedTaps++;
+  }
+
   function changed(change: PropPlacementChange) {
     const moved =
       change.leftLocation !== placement.leftLocation ||
@@ -556,9 +581,14 @@
           <!-- On a phone this cell is the space left for the board, which
                sizes itself to the cell's smaller side. -->
           <div class="board-cell">
+            <!-- A tap that misses a point is answered on the board; the
+                 points stay the only things to press. -->
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
             <div
               class="board"
               data-placement-stage="board"
+              onpointerdowncapture={notePress}
+              onclickcapture={missedTap}
               bind:this={boardElement}
               {@attach (node) => {
                 // Back from Hand Motions, the hands ride the board in.
@@ -593,6 +623,8 @@
                     2
                 )}
                 editAfterCompletion
+                restingRings={!freePlay}
+                nudge={missedTaps}
                 dragLocations
                 renderTray={false}
                 showGrid={false}
@@ -612,7 +644,9 @@
             </div>
           </div>
 
-          <div class="placement-slots">
+          <!-- Not a control in the rounds: a tap here answers on the board. -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div class="placement-slots" onclick={tileTap}>
             <PlacementSlots
               {slots}
               {lit}
@@ -903,6 +937,114 @@
       --placement-board-size: 64rem;
       --placement-panel-width: 28rem;
       --lesson-workshop-max: 104rem;
+    }
+  }
+
+  /* A short, wide window (a laptop browser under its toolbars, 1280x571).
+     The phone fill below does not reach it, and the board's 18rem floor and
+     the answer column's tile size kept the lesson about 606px tall, so
+     Continue sat below any window under about 670px and Undo and Clear were
+     cut in the shortest (Lupe's card 11). As in Hand Motions' short windows,
+     the heading moves up into the row of Back and Read, the gaps close, and
+     the board and the answer column share the height the words leave, so a
+     lead that takes two lines (German) shrinks the board, not the screen.
+     A phone held sideways (480px tall or less) keeps its own layout. */
+  @media (min-width: 768px) and (max-height: 700px) and (min-height: 480.02px) {
+    .placements-experience {
+      flex: 1 1 0;
+      height: 100%;
+      min-height: 0;
+    }
+
+    .placements-experience :global(.lesson-stage-frame.workshop) {
+      height: 100%;
+      min-height: 0;
+      gap: 0.5rem;
+      padding-top: 1.25rem;
+    }
+
+    /* The artifact takes what the heading and Continue leave. */
+    .placements-experience
+      :global(.lesson-stage-frame.workshop .stage-artifact) {
+      flex: 1 1 0;
+      height: auto;
+      min-height: 0;
+      container-type: size;
+    }
+
+    .placements-experience
+      :global(.lesson-stage-frame.workshop .artifact-inner.wide) {
+      height: 100cqh;
+    }
+
+    .placements-experience :global(.stage-controls) {
+      min-height: 3.25rem;
+    }
+
+    .workshop {
+      height: 100%;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 0.5rem;
+    }
+
+    /* The row between the task line and Undo and Clear is what is left, so
+       a row of tools that wraps makes the board smaller, not the lesson
+       taller. The board is as tall as the row, beside the answers. */
+    .stage-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      container: placement-row / size;
+    }
+
+    .board {
+      flex: none;
+      width: max(
+        8rem,
+        min(100cqh, calc(100cqw - var(--placement-panel-width) - 2rem), 52rem)
+      );
+    }
+
+    .placement-slots {
+      flex: none;
+      width: var(--placement-panel-width);
+    }
+
+    /* The three answer rows share the board's height. */
+    .placement-slots :global(.slots) {
+      --slot-art: clamp(2.5rem, calc(100cqh / 3 - 1.75rem), 7rem);
+      gap: 0.4rem;
+    }
+
+    .placement-slots :global(.slots li) {
+      padding-block: 0.4rem;
+    }
+
+    /* An empty tile's symbol keeps to its smaller picture. */
+    .placement-slots :global(.slots .symbol) {
+      font-size: calc(var(--slot-art) * 0.6);
+    }
+
+    /* Too short a row for three described tiles (a window near 480px tall):
+       each tile keeps its picture and name, and its line stays for screen
+       readers, as on a phone. */
+    @container placement-row (max-height: 15rem) {
+      .placement-slots :global(.slots .caption) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+      }
+
+      .placement-slots :global(.slots li .name) {
+        grid-row: 1 / span 2;
+        align-self: center;
+      }
     }
   }
 

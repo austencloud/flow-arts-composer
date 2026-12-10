@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIRROR_RTL_CLASS } from "#lib/shared/ui/icons/action-icons.js";
   import Seo from "#lib/shared/components/Seo.svelte";
   import LinkChip from "#lib/shared/ui/components/LinkChip.svelte";
   import "#lib/shared/landing/styles/public-editorial.css";
@@ -634,7 +635,7 @@
       <p>Flow Arts Composer runs in your browser and costs nothing.</p>
       <a href="/create" class="cta-button"
         ><span>Open Flow Arts Composer</span><i
-          class="fas fa-arrow-right"
+          class="fa-solid fa-arrow-right {MIRROR_RTL_CLASS}"
           aria-hidden="true"
         ></i></a
       >

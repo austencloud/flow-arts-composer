@@ -21,6 +21,8 @@
     actionIcon = "arrow",
     curriculumLabel = undefined,
     actionDisabled = false,
+    actionLocked = false,
+    actionCount = undefined,
     actionRef = $bindable(null),
     showProgress = true,
     progressAppearance = "dots",
@@ -35,6 +37,13 @@
     actionIcon?: "arrow" | "check";
     curriculumLabel?: string;
     actionDisabled?: boolean;
+    /**
+     * The action looks locked (aria-disabled) but stays focusable and still
+     * calls onAction, so the host can answer a tap with what is left to do.
+     */
+    actionLocked?: boolean;
+    /** Numerals shown in the action before its label, such as "4 / 6". */
+    actionCount?: string;
     actionRef?: HTMLButtonElement | null;
     showProgress?: boolean;
     progressAppearance?: "dots" | "steps";
@@ -81,6 +90,7 @@
   // Before the DOM takes the new label: the width on screen, mid-ease included.
   $effect.pre(() => {
     void label;
+    void actionCount;
     untrack(() => {
       widthBefore = actionRef?.offsetWidth ?? null;
     });
@@ -88,6 +98,7 @@
 
   $effect(() => {
     void label;
+    void actionCount;
     untrack(() => {
       const button = actionRef;
       const from = widthBefore;
@@ -133,8 +144,12 @@
       variant="primary"
       onclick={onAction}
       disabled={actionDisabled}
+      ariaDisabled={actionLocked}
       bind:ref={actionRef}
     >
+      {#if actionCount !== undefined}
+        <span class="action-count">{actionCount}</span>
+      {/if}
       <span bind:this={labelElement}>{label}</span>
       {#if actionIcon === "check"}
         <i class="fa-solid fa-check" aria-hidden="true"></i>
@@ -147,8 +162,11 @@
       class="primary-action"
       onclick={onAction}
       disabled={actionDisabled}
+      aria-disabled={actionLocked ? "true" : undefined}
       bind:this={actionRef}
-      ><span bind:this={labelElement}>{label}</span></button
+      >{#if actionCount !== undefined}<span class="action-count"
+          >{actionCount}</span
+        >{/if}<span bind:this={labelElement}>{label}</span></button
     >
     {#if showProgress}<ExperienceProgressIndicator
         {currentStep}
@@ -216,7 +234,7 @@
       transform var(--duration-fast) var(--ease-out);
   }
 
-  .primary-action:hover:not(:disabled) {
+  .primary-action:hover:not(:disabled):not([aria-disabled="true"]) {
     border-color: color-mix(in srgb, var(--theme-accent) 80%, transparent);
     background: color-mix(in srgb, var(--theme-accent) 50%, transparent);
     box-shadow: 0 8px 24px
@@ -237,9 +255,22 @@
     white-space: nowrap;
   }
 
-  .primary-action:disabled {
+  .primary-action:disabled,
+  .primary-action[aria-disabled="true"] {
     opacity: 0.4;
     cursor: default;
+  }
+
+  /* A count read with the action ("4 / 6 Next"): numerals in a steady
+     width, so the button does not shift as the count climbs. */
+  .action-count {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .primary-action .action-count {
+    margin-inline-end: 0.5rem;
   }
 
   @media (prefers-reduced-motion: reduce) {

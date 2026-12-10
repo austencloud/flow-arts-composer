@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
   import { isConstructWorkbench } from "#lib/features/create/shared/services/construct-workbench.js";
-  import { t, tDynamic } from "#lib/shared/i18n/i18n.svelte.js";
+  import { getLocale, t, tDynamic } from "#lib/shared/i18n/i18n.svelte.js";
   import { getExtensionFlowCoordinator } from "#lib/features/create/shared/get-extension-flow-coordinator.js";
   import { copyToClipboard } from "#lib/features/create/shared/services/sequence-json-exporter.js";
   import * as sequenceTransferHandlerModule from "#lib/features/create/shared/services/sequence-transfer-handler.js";
@@ -240,6 +240,60 @@
   // fit and gets its usual height back.
   let rootHeaderHeight = $state(0);
   let rootToolbarHeight = $state(0);
+
+  // The root header's title steps aside when the row has no room for it
+  // beside Back and the actions in this language (Russian at 844 x 390 ran it
+  // under Help). The width rules below still decide where it shows at all;
+  // this only keeps it from colliding. The title keeps its own width while
+  // set aside (see .panel-title.no-room), so the check reads the same either way.
+  let rootHeaderEl = $state<HTMLElement | null>(null);
+  let rootTitleEl = $state<HTMLElement | null>(null);
+  let rootTitleNoRoom = $state(false);
+  $effect(() => {
+    const header = rootHeaderEl;
+    const title = rootTitleEl;
+    if (!header || !title || typeof ResizeObserver === "undefined") return;
+    void getLocale();
+    void showHeaderShare;
+    void isMobileLayout;
+    const measure = () => {
+      const style = getComputedStyle(header);
+      const inner =
+        header.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight);
+      const gap = parseFloat(style.columnGap) || 0;
+      const shown = [...header.children].filter(
+        (child) => (child as HTMLElement).offsetWidth > 0
+      ) as HTMLElement[];
+      let used = gap * Math.max(0, shown.length - 1);
+      for (const child of shown) {
+        if (child.contains(title)) {
+          const lead = [...child.children].filter(
+            (part) => part !== title && (part as HTMLElement).offsetWidth > 0
+          ) as HTMLElement[];
+          const leadGap = parseFloat(getComputedStyle(child).columnGap) || 0;
+          // A squeezed button reports its squeezed box; its content is its width.
+          for (const part of lead) {
+            used += Math.max(part.offsetWidth, part.scrollWidth);
+          }
+          if (getComputedStyle(title).display !== "none") {
+            used +=
+              Math.max(title.offsetWidth, title.scrollWidth) +
+              leadGap * lead.length;
+          }
+        } else {
+          used += child.offsetWidth;
+        }
+      }
+      rootTitleNoRoom = used > inner + 0.5;
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    measure();
+    document.fonts?.ready.then(measure);
+    return () => observer.disconnect();
+  });
   const fittedHeight = $derived(
     isOpen && useWorkspaceContextLayout && subView === null
       ? fittedToolPanelHeight({
@@ -312,6 +366,93 @@
       viewState.resetRestorationOnClose();
     }
   });
+
+  // Keyboard focus. The drawer can't use its focus trap: that makes the whole
+  // workspace inert (a step click must still reach the grid and swap in the
+  // step editor), and its document-wide Tab handler would pull focus out of
+  // the help and confirm dialogs, which render outside the drawer. So Tab
+  // wraps here, on the drawer itself, and closing from inside the panel
+  // hands focus back to whatever opened it, normally the Actions button.
+  // A close caused by picking a step leaves focus on that step.
+  let panelElement = $state<HTMLElement | null>(null);
+  let openedFrom: HTMLElement | null = null;
+  let wasOpen = false;
+
+  function drawerOf(element: HTMLElement | null): HTMLElement | null {
+    return element?.closest<HTMLElement>('[role="dialog"]') ?? null;
+  }
+
+  function tabStopsIn(container: HTMLElement): HTMLElement[] {
+    return Array.from(
+      container.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((element) => {
+      if (element.tabIndex < 0 || element.closest("[inert]")) return false;
+      return (
+        getComputedStyle(element).visibility !== "hidden" &&
+        element.getClientRects().length > 0
+      );
+    });
+  }
+
+  $effect(() => {
+    const drawer = isOpen ? drawerOf(panelElement) : null;
+    if (!drawer) return;
+    const wrapTab = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || event.defaultPrevented) return;
+      const stops = tabStopsIn(drawer);
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === drawer)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    drawer.addEventListener("keydown", wrapTab);
+    return () => drawer.removeEventListener("keydown", wrapTab);
+  });
+
+  $effect(() => {
+    const open = isOpen;
+    if (open && !wasOpen) {
+      const active = document.activeElement;
+      openedFrom =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : null;
+    } else if (!open && wasOpen) {
+      returnFocusAfterClose(drawerOf(panelElement));
+    }
+    wasOpen = open;
+  });
+
+  function returnFocusAfterClose(drawer: HTMLElement | null) {
+    const target = openedFrom?.isConnected
+      ? openedFrom
+      : document.querySelector<HTMLElement>(
+          '[data-testid="sequence-actions-button"]'
+        );
+    openedFrom = null;
+    const focusLeftThePanel = () => {
+      const active = document.activeElement;
+      return (
+        !!active &&
+        active !== document.body &&
+        !(drawer?.contains(active) ?? false)
+      );
+    };
+    if (!target || focusLeftThePanel()) return;
+    // After the close settles: the workspace buttons it hid are back.
+    setTimeout(() => {
+      if (!focusLeftThePanel()) target.focus();
+    }, 0);
+  }
 
   // The workspace controls intentionally float above ordinary drawers. In the
   // context-preserving layout they are not relevant, so hide them while the
@@ -771,6 +912,7 @@
   onClose={handleClose}
 >
   <div
+    bind:this={panelElement}
     class="editor-panel"
     class:help-active={helpMode === "selecting"}
     class:workspace-context={useWorkspaceContextLayout}
@@ -859,6 +1001,7 @@
             class:dimmed={helpMode === "selecting"}
             class:has-share={showHeaderShare}
             bind:offsetHeight={rootHeaderHeight}
+            bind:this={rootHeaderEl}
           >
             <div class="header-lead">
               <button
@@ -870,7 +1013,13 @@
                 <i class="fas fa-chevron-left" aria-hidden="true"></i>
                 <span class="button-label">{t("learn_back")}</span>
               </button>
-              <h2 class="panel-title">{t("create_ui_sequence_actions")}</h2>
+              <h2
+                class="panel-title"
+                class:no-room={rootTitleNoRoom}
+                bind:this={rootTitleEl}
+              >
+                {t("create_ui_sequence_actions")}
+              </h2>
             </div>
 
             {#if isMobileLayout}
@@ -1151,6 +1300,15 @@
     font-weight: 600;
     color: var(--theme-text);
     white-space: nowrap;
+  }
+
+  /* No room beside Back and the actions in this language (rootTitleNoRoom):
+     out of the row but still its own width, so the next check can read it.
+     The drawer's accessible name still says what this panel is. */
+  .panel-title.no-room {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
   }
 
   /* Back chevron + title grouped at the left of the root header. */

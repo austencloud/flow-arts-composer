@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { t } from "#lib/shared/i18n/i18n.svelte.js";
+  import { getLocaleDirection, t } from "#lib/shared/i18n/i18n.svelte.js";
   import type { BrowseViewMode } from "#lib/shared/browse/domain/browse-view-mode.js";
   import PanelButton from "#lib/shared/components/panel/PanelButton.svelte";
   import OverflowMenu from "#lib/shared/ui/components/OverflowMenu.svelte";
@@ -30,11 +30,17 @@
   import { resolveFusePictographMotionFrame } from "../services/fuse-pictograph-motion-frame";
   import { createCircularFuseSoloSequence } from "../services/fuse-solo-sequence";
   import {
+    FUSE_ROW_COLUMN_MAX_CELL,
+    FUSE_ROW_MAX_CELL,
     fuseRowStacksActions,
     resolveFuseRowGrid,
   } from "../services/fuse-row-grid";
-  import { fuseColumnRowChrome } from "../services/fuse-side-by-side";
+  import {
+    fuseColumnRowChrome,
+    fuseRowHeadsActions,
+  } from "../services/fuse-side-by-side";
   import { fuseRowActions } from "../state/fuse-row-actions-width.svelte";
+  import { fuseRecipePanel } from "../state/fuse-recipe-panel.svelte";
 
   let {
     side,
@@ -76,6 +82,14 @@
   const settings = getSettings();
   const source = $derived(side === "left" ? fuseState.left : fuseState.right);
   const leftSide = $derived(side === "left");
+
+  // Tells a screen reader whether this hand's settings are showing.
+  const settingsOpen = $derived(
+    fuseRecipePanel.open &&
+      fuseRecipePanel.content === "recipe" &&
+      fuseRecipePanel.destination !== "pairing" &&
+      fuseRecipePanel.side === side
+  );
   const sideWord = $derived(
     t(side === "left" ? "fuse_side_left" : "fuse_side_right")
   );
@@ -191,6 +205,7 @@
       maxHeight: column
         ? rowBudget - fuseColumnRowChrome(cardW, fuseRowActions.flow)
         : rowBudget,
+      maxCell: column ? FUSE_ROW_COLUMN_MAX_CELL : FUSE_ROW_MAX_CELL,
     })
   );
   const actionsW = $derived(fuseRowActions.width || ACTIONS_FALLBACK_W);
@@ -206,21 +221,40 @@
         actionsWidth: actionsW,
       })
   );
-  // A switch between the two layouts eases the actions in (two identical
+  // An upright tablet: with the actions under the steps anyway, the name moves
+  // up beside them and the steps take the row's whole width, when that makes
+  // the row shorter (fuseRowHeadsActions). The height it frees goes to the
+  // result; the layout's arithmetic counts the same row.
+  const headed = $derived(
+    stacked &&
+      fuseRowHeadsActions({
+        width: cardW,
+        budget: rowBudget,
+        steps: stepCount + 1,
+        gap: ROW_GAP,
+        actionsWidth: actionsW,
+        flowWidth: fuseRowActions.flow,
+      })
+  );
+  // A switch between the layouts eases the actions in (two identical
   // keyframes taking turns, so each switch restarts it); the first
   // measurement is a starting state, not a change.
   let swap = $state(0);
-  let lastStacked: boolean | null = null;
+  let lastArrangement: string | null = null;
   let lastColumn = column;
   $effect(() => {
-    const now = stacked;
+    const now = headed ? "headed" : stacked ? "stacked" : "line";
     const col = column;
     if (cardW <= 0) return;
     // Moving into or out of the right column is the layout's own transition.
-    if (lastStacked !== null && lastStacked !== now && lastColumn === col) {
+    if (
+      lastArrangement !== null &&
+      lastArrangement !== now &&
+      lastColumn === col
+    ) {
       swap = swap === 1 ? 2 : 1;
     }
-    lastStacked = now;
+    lastArrangement = now;
     lastColumn = col;
   });
 
@@ -439,6 +473,7 @@
   class:path-row={!compactHero}
   class:column
   class:stacked
+  class:headed
   data-swap={swap}
   style:--row-actions-w="{actionsW}px"
   bind:clientWidth={cardW}
@@ -547,9 +582,6 @@
         aria-label={onEditPairing ? changeRuleAria : followerOf}
       >
         <img class="rule-icon" src={followerElement.iconPath} alt="" />
-        {#if onEditPairing}
-          <span>{t("fuse_card_change_rule")}</span>
-        {/if}
       </svelte:element>
     {:else}
       <div class="compact-source-tools">
@@ -581,7 +613,9 @@
             style="--rule-accent: {followerElement.accentColor}"
             title={followerOf}
           >
-            {t(driverLeft ? "fuse_card_follows_left" : "fuse_card_follows_right")}
+            {t(
+              driverLeft ? "fuse_card_follows_left" : "fuse_card_follows_right"
+            )}
           </span>
         {:else}
           <div class="source-actions">
@@ -615,6 +649,7 @@
                   type="button"
                   class="regenerate-settings"
                   disabled={sourceControlsDisabled}
+                  aria-expanded={settingsOpen}
                   aria-label={t(
                     leftSide
                       ? "fuse_settings_title_left"
@@ -646,6 +681,10 @@
                   {t("fuse_card_edit_path")}
                 </PanelButton>
               </div>
+              <!-- The menu lines up with More's edge at the row's end and opens
+                   inward: its right edge in English, its left in Arabic, where
+                   the row is mirrored. Lined up on the right in Arabic it
+                   opened past the screen's left edge on an upright tablet. -->
               <div class="source-more quiet-action">
                 <OverflowMenu
                   items={sourceMenuItems}
@@ -655,7 +694,7 @@
                       ? "fuse_card_more_actions_left"
                       : "fuse_card_more_actions_right"
                   )}
-                  align="right"
+                  align={getLocaleDirection() === "rtl" ? "left" : "right"}
                   triggerPresentation="labelled"
                 >
                   {#snippet trigger()}
@@ -769,10 +808,24 @@
      width (the script decides: it knows the actions' real width in this
      language). */
   .source-card.path-row.stacked {
-    grid-template-columns: minmax(0, var(--row-identity-w, 118px)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, var(--row-identity-w, 118px)) minmax(
+        0,
+        1fr
+      );
     grid-template-areas:
       "identity steps"
       ". actions";
+  }
+
+  /* An upright tablet: the name and the actions share the top line and the
+     steps take the row's whole width under them, one line where they wrapped
+     to two beside the name (the script decides, from the actions' real width
+     in this language). */
+  .source-card.path-row.stacked.headed {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "identity actions"
+      "steps steps";
   }
 
   /* Beside the result: the name, the steps, then the actions, one under the
@@ -798,7 +851,6 @@
   .source-card.loading.compact-hero {
     border-style: dashed;
   }
-
 
   .notation-empty {
     display: grid;
@@ -930,19 +982,29 @@
     height: 1.25rem;
   }
 
+  /* Pressable, it keeps the round badge's size and place: it sits where the
+     Left chip keeps its menu button, and opens the rule that built this path.
+     Its name is the label a screen reader hears. */
   .compact-derived-indicator.interactive {
-    display: inline-flex;
-    justify-content: center;
-    gap: 6px;
-    width: auto;
-    min-height: var(--min-touch-target, 44px);
-    padding: 6px 10px;
-    border-radius: var(--settings-radius-sm, 8px);
+    width: 36px;
+    height: 36px;
+    padding: 0;
     color: var(--theme-text);
-    font-size: var(--font-size-min, 14px);
-    font-weight: 650;
-    white-space: nowrap;
     cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .compact-derived-indicator.interactive:hover {
+      border-color: var(--rule-accent);
+      background: color-mix(
+        in srgb,
+        var(--rule-accent) 32%,
+        var(--theme-panel-bg)
+      );
+    }
   }
 
   .compact-derived-indicator.interactive:focus-visible {
@@ -1002,6 +1064,16 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+  }
+
+  /* Beside the name, at the row's far end, in one line (the script only
+     chooses this when the line holds them). */
+  .stacked.headed .row-actions {
+    justify-self: end;
+  }
+
+  .stacked.headed .source-actions {
+    flex-wrap: nowrap;
   }
 
   .regenerate-row,
@@ -1313,10 +1385,6 @@
     height: var(--min-touch-target, 44px);
   }
 
-  .compact-toolbar .compact-derived-indicator.interactive .rule-icon {
-    display: none;
-  }
-
   /* The compact menu is intentionally local to its source card. Raise that
      card while the trigger/menu owns focus so adjacent controls cannot paint
      over the lower transform actions. */
@@ -1368,9 +1436,16 @@
   @media (prefers-reduced-motion: reduce) {
     .row-actions,
     .notation-skeleton,
-    .change-flash,
     .notation-loading .fa-spin {
       animation: none;
+    }
+  }
+
+  /* A tablet (short side 600 or more) gets the law's 44px targets; the
+     36px phone size is for phones. */
+  @media (min-width: 600px) and (min-height: 600px) {
+    .source-card.compact-hero.compact-toolbar {
+      --min-touch-target: 44px;
     }
   }
 </style>

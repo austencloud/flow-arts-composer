@@ -29,7 +29,8 @@
   } from "../../confirmations";
   import SettingsSectionHeader from "../SettingsSectionHeader.svelte";
   import ReleaseUnreadDot from "../ReleaseUnreadDot.svelte";
-  import { growFade } from "#lib/shared/transitions/motion.js";
+  import { Crossfade, growFade } from "#lib/shared/transitions/motion.js";
+  import { DURATION } from "#lib/shared/transitions/transitions.js";
   import {
     applyNativeUpdate,
     checkForNativeUpdate,
@@ -124,25 +125,69 @@
     await handleModuleChange("create", "generate");
     generateTourState.restart();
   }
+
+  // One column (phones, the Fold) stacked every section and scrolled about
+  // 620px at 360 wide. There Language stays on top and each other section is
+  // a box that opens it as its own screen with a back arrow (settings drill
+  // down, they never scroll), like Display and Props.
+  const ONE_COLUMN_REM = 48;
+  let tabWidth = $state(0);
+  let remPx = $state(16);
+  onMount(() => {
+    remPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  });
+  const compact = $derived(tabWidth > 0 && tabWidth < ONE_COLUMN_REM * remPx);
+  type Screen = "confirmations" | "guides" | "about" | "advanced";
+  let open = $state<Screen | null>(null);
+  const back = () => (open = null);
+  $effect(() => {
+    if (!compact) open = null;
+  });
+  const askingCount = $derived(
+    SKIPPABLE_CONFIRMATIONS.filter((c) => !currentSettings?.[c.key]).length
+  );
+  const boxes = $derived<
+    { kind: Screen; icon: string; label: string; summary: string }[]
+  >([
+    {
+      kind: "confirmations",
+      icon: "fas fa-comment-dots",
+      label: t("settings_confirmation_dialogs"),
+      summary: `${askingCount} / ${SKIPPABLE_CONFIRMATIONS.length}`,
+    },
+    {
+      kind: "guides",
+      icon: "fas fa-compass",
+      label: t("settings_shortcuts_and_guides"),
+      summary: "",
+    },
+    {
+      kind: "about",
+      icon: "fas fa-circle-info",
+      label: t("settings_about_app"),
+      summary: versionLine,
+    },
+    {
+      kind: "advanced",
+      icon: "fas fa-database",
+      label: t("settings_advanced"),
+      summary: "",
+    },
+  ]);
 </script>
 
-<div class="preferences-tab" class:visible={isVisible}>
-  <div class="preferences-workspace">
-    <div class="workspace-column">
-      <div class="workspace-section">
-        <LanguagePreference />
-      </div>
+{#snippet backButton()}
+  <button
+    type="button"
+    class="icon-button"
+    onclick={back}
+    aria-label={t("common_back")}
+  >
+    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+  </button>
+{/snippet}
 
-      <section
-        class="workspace-section"
-        aria-labelledby="confirmations-heading"
-      >
-        <SettingsSectionHeader
-          icon="fas fa-comment-dots"
-          title={t("settings_confirmation_dialogs")}
-          description={t("settings_confirmation_dialogs_desc")}
-          headingId="confirmations-heading"
-        />
+{#snippet confirmationRows()}
         <div class="row-list">
           {#each SKIPPABLE_CONFIRMATIONS as confirmation (confirmation.key)}
             <SettingToggleButton
@@ -152,16 +197,9 @@
             />
           {/each}
         </div>
-      </section>
-    </div>
+{/snippet}
 
-    <div class="workspace-column">
-      <section class="workspace-section" aria-labelledby="guides-heading">
-        <SettingsSectionHeader
-          icon="fas fa-compass"
-          title={t("settings_shortcuts_and_guides")}
-          headingId="guides-heading"
-        />
+{#snippet guideRows()}
         <div class="row-list">
           <SettingActionRow
             icon="fas fa-keyboard"
@@ -185,14 +223,9 @@
             onclick={handleReplayGenerateTour}
           />
         </div>
-      </section>
+{/snippet}
 
-      <section class="workspace-section" aria-labelledby="about-heading">
-        <SettingsSectionHeader
-          icon="fas fa-circle-info"
-          title={t("settings_about_app")}
-          headingId="about-heading"
-        />
+{#snippet aboutRows()}
         <div class="row-list">
           <SettingActionRow
             icon="fas fa-bullhorn"
@@ -215,6 +248,119 @@
             </div>
           {/if}
         </div>
+{/snippet}
+
+<div
+  class="preferences-tab"
+  class:visible={isVisible}
+  class:compact
+  bind:clientWidth={tabWidth}
+>
+  {#if compact}
+    <div class="preferences-workspace compact-frame">
+      <Crossfade key={open ?? "boxes"} duration={DURATION.normal}>
+        {#if open}
+          {@const box = boxes.find((b) => b.kind === open)!}
+          <section class="drill-screen" aria-labelledby="drill-heading">
+            <SettingsSectionHeader title={box.label} headingId="drill-heading">
+              {#snippet leading()}{@render backButton()}{/snippet}
+            </SettingsSectionHeader>
+            <div class="drill-body">
+              {#if open === "confirmations"}
+                <p class="drill-lead">
+                  {t("settings_confirmation_dialogs_desc")}
+                </p>
+                {@render confirmationRows()}
+              {:else if open === "guides"}
+                {@render guideRows()}
+              {:else if open === "about"}
+                {@render aboutRows()}
+              {:else}
+                <div class="section-body">
+                  <OfflineLocalDataSection />
+                </div>
+              {/if}
+            </div>
+          </section>
+        {:else}
+          <div class="compact-main">
+            <div class="workspace-section language-section">
+              <LanguagePreference />
+            </div>
+            <div class="drill-boxes">
+              {#each boxes as box (box.kind)}
+                <div class="drill-row">
+                  <span class="drill-icon"
+                    ><i class={box.icon} aria-hidden="true"></i></span
+                  >
+                  <span class="drill-text">
+                    <span class="drill-label" id="pref-{box.kind}-label"
+                      >{box.label}</span
+                    >
+                    {#if box.summary}
+                      <small class="drill-summary" id="pref-{box.kind}-summary"
+                        >{box.summary}</small
+                      >
+                    {/if}
+                  </span>
+                  {#if box.kind === "about"}<ReleaseUnreadDot />{/if}
+                  <i
+                    class="fa-solid fa-chevron-right drill-chevron"
+                    aria-hidden="true"
+                  ></i>
+                  <button
+                    type="button"
+                    class="drill-hit"
+                    aria-labelledby={box.summary
+                      ? `pref-${box.kind}-label pref-${box.kind}-summary`
+                      : `pref-${box.kind}-label`}
+                    onclick={() => (open = box.kind)}
+                  ></button>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      </Crossfade>
+    </div>
+  {:else if tabWidth > 0}
+  <div class="preferences-workspace">
+    <div class="workspace-column">
+      <div class="workspace-section">
+        <LanguagePreference />
+      </div>
+
+      <section
+        class="workspace-section"
+        aria-labelledby="confirmations-heading"
+      >
+        <SettingsSectionHeader
+          icon="fas fa-comment-dots"
+          title={t("settings_confirmation_dialogs")}
+          description={t("settings_confirmation_dialogs_desc")}
+          headingId="confirmations-heading"
+        />
+        {@render confirmationRows()}
+      </section>
+    </div>
+
+    <div class="workspace-column">
+      <section class="workspace-section" aria-labelledby="guides-heading">
+        <SettingsSectionHeader
+          icon="fas fa-compass"
+          title={t("settings_shortcuts_and_guides")}
+          headingId="guides-heading"
+        />
+        {@render guideRows()}
+      </section>
+
+      <section class="workspace-section" aria-labelledby="about-heading">
+        <SettingsSectionHeader
+          icon="fas fa-circle-info"
+          title={t("settings_about_app")}
+          headingId="about-heading"
+        />
+        {@render aboutRows()}
       </section>
 
       <section class="workspace-section" aria-labelledby="advanced-heading">
@@ -254,6 +400,7 @@
       </section>
     </div>
   </div>
+  {/if}
 </div>
 
 <style>
@@ -389,6 +536,162 @@
 
   .advanced-body {
     padding-top: 0.5em;
+  }
+
+  /* ── One column: Language, then a box per section ── */
+
+  .preferences-tab.compact {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+    padding-bottom: 0.75rem;
+  }
+
+  .compact-frame {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .compact-frame > :global(.crossfade) {
+    position: absolute;
+    inset: 0;
+  }
+
+  .compact-frame > :global(.crossfade > .layer) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .compact-main,
+  .drill-screen {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .language-section {
+    flex: 0 0 auto;
+    border-bottom: 1px solid var(--theme-stroke);
+  }
+
+  .drill-boxes {
+    display: grid;
+    align-content: start;
+    gap: 0.5rem;
+    padding: 0.75rem min(var(--settings-row-inline), 0.75rem);
+  }
+
+  /* A box like the Display screen's: the whole face is its one button. */
+  .drill-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--theme-stroke, rgba(255, 255, 255, 0.12));
+    border-radius: 0.875rem;
+    color: var(--theme-text, #fff);
+  }
+
+  .drill-row:hover {
+    border-color: var(--theme-accent, #8b7cff);
+    background: var(--theme-surface-hover, rgba(255, 255, 255, 0.1));
+  }
+
+  .drill-row:has(.drill-hit:focus-visible) {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
+  }
+
+  .drill-icon {
+    display: grid;
+    flex: 0 0 auto;
+    width: 2.25rem;
+    height: 2.25rem;
+    place-items: center;
+    border-radius: 0.6rem;
+    background: color-mix(in srgb, var(--theme-text) 6%, transparent);
+    color: var(--theme-text-dim);
+  }
+
+  .drill-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .drill-label {
+    font-weight: 600;
+  }
+
+  .drill-summary {
+    color: var(--theme-text-dim);
+    font-size: var(--font-size-min, 14px);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .drill-chevron {
+    color: var(--theme-text-dim);
+    font-size: var(--font-size-compact);
+  }
+
+  .drill-hit {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .drill-hit:focus-visible {
+    outline: none;
+  }
+
+  .drill-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto; /* scrolls: one box's rows (offline data, confirmations), only when they outgrow a short phone held sideways, so nothing goes out of reach */
+  }
+
+  .drill-lead {
+    margin: 0;
+    padding: 0.75rem var(--settings-row-inline) 0.5rem;
+    color: var(--theme-text-dim);
+    font-size: var(--font-size-min, 14px);
+    line-height: 1.4;
+  }
+
+  .icon-button {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 1px solid var(--theme-stroke);
+    border-radius: 50%;
+    background: var(--theme-card-bg);
+    color: var(--theme-text);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+  }
+
+  .icon-button:focus-visible {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
   }
 
   /* Two columns that share one seam. */

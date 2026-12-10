@@ -14,6 +14,10 @@
   import SegmentedControl from "#lib/shared/ui/components/SegmentedControl.svelte";
   import GenerationSettingsOverlay from "../cards/GenerationSettingsOverlay.svelte";
   import SavedSetupRow from "./SavedSetupRow.svelte";
+  import {
+    SUMMARY_SEPARATOR,
+    summarizeSetup,
+  } from "../../domain/setup-summary";
   import type { FavoriteState } from "../../state/favorite-state.svelte";
   import type {
     ActiveSetupSource,
@@ -58,24 +62,8 @@
   );
   let deleteTarget = $state<SavedGeneratorSetup | null>(null);
 
-  const SUMMARY_SEPARATOR = "\u00B7";
-
   function summarize(item: SavedGeneratorSetup | CommunitySetup): string {
-    const config = item.config;
-    const parts = [
-      `L${config.level}`,
-      config.gridMode === "diamond"
-        ? t("generator_grid_diamond")
-        : t("generator_grid_box"),
-      t(
-        config.length === 1
-          ? "create_deep_step_count_one"
-          : "create_deep_step_count_many",
-        { count: config.length }
-      ),
-    ];
-    if (config.loopEnabled) parts.push("LOOP");
-    return parts.join(` ${SUMMARY_SEPARATOR} `);
+    return summarizeSetup(item.config);
   }
 
   function handleTabChange(value: "saved" | "community"): void {
@@ -571,7 +559,13 @@
     color: var(--theme-accent, #3b82f6);
     font-size: var(--font-size-compact, 12px);
     font-weight: 650;
-    text-align: right;
+    text-align: end;
+  }
+
+  /* Only the active row shows a label here. An empty slot keeping its
+     4.5rem cut every other row's summary short on a phone. */
+  .status-slot:empty {
+    min-width: 0;
   }
 
   @media (prefers-reduced-motion: reduce) {

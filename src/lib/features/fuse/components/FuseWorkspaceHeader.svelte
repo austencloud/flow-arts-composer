@@ -11,6 +11,7 @@
     onModeChange,
     onOpenRule,
     compact = false,
+    bare = false,
   }: {
     onModeChange: (mode: FuseMode) => void;
     /** Opens the rule editor from the rule line. */
@@ -18,6 +19,9 @@
     /** A phone: the switch is the whole header, and the rule row sits under
      *  it, outside this component. */
     compact?: boolean;
+    /** Beside the result on a phone held sideways: the switch alone, as wide
+     *  as the column of controls under it, with no box of its own. */
+    bare?: boolean;
   } = $props();
 
   const { state: fuseState } = getFuseContext();
@@ -32,7 +36,7 @@
      choice that changes what the whole screen is. Each hand's settings for new
      paths live on that hand's card, beside its Regenerate, never up here: a
      header full of settings read as controls for the paths on screen. -->
-<header class="fuse-header">
+<header class="fuse-header" class:bare>
   <h2 class="visually-hidden">{t("fuse_header_title")}</h2>
   <div class="mode-switch">
     <FuseModeBar compact={true} onSelect={onModeChange} />
@@ -129,6 +133,28 @@
       min-height: var(--alt-touch-target, 36px);
       padding-block: 0;
     }
+  }
+
+  /* Beside the result on a sideways phone: the switch is as wide as the
+     controls under it, at a phone's 36px tap, with no box of its own. */
+  .fuse-header.bare {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .bare .mode-switch {
+    flex: 1 1 auto;
+  }
+
+  .bare .mode-switch :global(.fuse-mode-bar) {
+    width: 100%;
+  }
+
+  .bare .mode-switch :global(.segment) {
+    min-height: var(--alt-touch-target, 36px);
+    padding-block: 0;
   }
 
   /* On a short phone the switch is its own box, and the height of the header's

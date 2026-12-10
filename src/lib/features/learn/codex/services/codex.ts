@@ -9,7 +9,6 @@ import type { Letter } from "#lib/shared/foundation/domain/models/letter.js";
 import type { ILetterQueryHandler } from "#lib/shared/foundation/services/data/data-contracts.js";
 import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
 import { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
-import type { QuizRepoManager } from "../../quiz/services/quiz-repo-manager";
 import type {
   rotateAllPictographs,
   mirrorAllPictographs,
@@ -29,7 +28,6 @@ export class Codex {
 
   constructor(
     private letterMappingRepo: CodexLetterMappingRepo,
-    private lessonRepo: QuizRepoManager,
     private operationsService: ICodexPictographUpdater,
     private LetterQueryHandler: ILetterQueryHandler
   ) {}
@@ -41,12 +39,8 @@ export class Codex {
     if (this.initialized) return;
 
     try {
-      // Initialize all repositories and services
-      await Promise.all([
-        this.letterMappingRepo.initialize(),
-        this.lessonRepo.initialize(),
-        // LetterQueryHandler initializes automatically when first used
-      ]);
+      // LetterQueryHandler initializes automatically when first used
+      await this.letterMappingRepo.initialize();
 
       this.initialized = true;
     } catch (error) {
@@ -108,24 +102,6 @@ export class Codex {
     const letterVariations = allVariations.filter((p) => p.letter === letter);
 
     return letterVariations;
-  }
-
-  /**
-   * Get pictographs for a specific lesson type
-   */
-  async getPictographsForLesson(lessonType: string): Promise<PictographData[]> {
-    await this.initialize();
-
-    const letters = this.lessonRepo.getLettersForLesson(lessonType);
-    if (letters.length === 0) {
-      return [];
-    }
-
-    const pictographs = await this.LetterQueryHandler.getPictographsByLetters(
-      letters as Letter[],
-      GridMode.DIAMOND
-    );
-    return this.sortPictographsAlphabetically(pictographs);
   }
 
   /**
@@ -194,14 +170,6 @@ export class Codex {
     });
 
     return result;
-  }
-
-  // Additional clean helper methods
-
-  async getAvailableQuizTypes(): Promise<string[]> {
-    await this.initialize();
-
-    return this.lessonRepo.getAllQuizTypes();
   }
 
   /**

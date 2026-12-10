@@ -194,6 +194,13 @@ describe("StartPlacementPicker paths", () => {
     await page
       .getByRole("button", { name: "Adjacent (Gamma)", exact: true })
       .click();
+    // The test frame is an upright phone, where Diamond / Box sits in the
+    // folded row under the starts; open it as a visitor would.
+    document
+      .querySelector<HTMLButtonElement>(
+        '[aria-controls="start-placement-footer-rows"]'
+      )
+      ?.click();
     await page.getByRole("button", { name: "Box", exact: true }).click();
 
     await vi.waitFor(() => {
