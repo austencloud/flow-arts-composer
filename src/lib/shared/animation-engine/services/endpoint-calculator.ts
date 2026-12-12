@@ -25,6 +25,7 @@ import {
   calculateFloatStaffAngle,
 } from "#lib/shared/animation-engine/services/motion-calculator.js";
 import { PI } from "#lib/shared/foundation/domain/math-constants.js";
+import { shiftPropTurn } from "@tka/sequence-engine/analysis";
 
 // ✅ ELIMINATED: StepEndpoints and StepDefinition - pointless reshuffling!
 // Work directly with MotionData and return simple objects
@@ -68,9 +69,12 @@ export function calculateMotionEndpoints(motionData: MotionData): MotionEndpoint
       );
       const dir =
         effectiveRotDir === RotationDirection.COUNTER_CLOCKWISE ? -1 : 1;
-      const propRotation = dir * numericTurns * PI;
-      const staffMovement = centerMovement; // PRO: same direction as grid movement
-      calculatedStaffRotationDelta = staffMovement + propRotation;
+      calculatedStaffRotationDelta = shiftPropTurn(
+        "pro",
+        centerMovement,
+        numericTurns,
+        dir
+      );
 
       // Calculate normalized target angle
       calculatedTargetStaffAngle =
@@ -93,9 +97,12 @@ export function calculateMotionEndpoints(motionData: MotionData): MotionEndpoint
       );
       const dir =
         effectiveRotDir === RotationDirection.COUNTER_CLOCKWISE ? -1 : 1;
-      const propRotation = dir * numericTurns * PI;
-      const staffMovement = -centerMovement; // ANTI: opposite direction to grid movement
-      calculatedStaffRotationDelta = staffMovement + propRotation;
+      calculatedStaffRotationDelta = shiftPropTurn(
+        "anti",
+        centerMovement,
+        numericTurns,
+        dir
+      );
 
       // Calculate normalized target angle
       calculatedTargetStaffAngle =

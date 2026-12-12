@@ -6,8 +6,8 @@ import {
 
 describe("normalizePersistedGenerationConfig", () => {
   it("clamps a persisted level 4 (SKEWED) down to the available max", () => {
-    // Level 4 pictograph data does not exist yet (MAX_AVAILABLE_LEVEL in
-    // config-mapper.ts). A config saved before that gate existed — old
+    // The engine refuses anything above Level 3 (MAX_AVAILABLE_LEVEL in
+    // config-mapper.ts). A config saved before that cap existed — old
     // localStorage, an old Firestore favorite — can still carry level: 4.
     // It must degrade to level 3 instead of round-tripping into a build
     // request the generator can't fulfill.

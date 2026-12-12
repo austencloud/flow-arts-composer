@@ -1,20 +1,20 @@
 /**
  * Level Feature Detector
  *
- * Scans a sequence for features that place it above Level 3 - the highest
- * level the runtime `SequenceDifficultyCalculator` currently classifies.
- *
- * This is an *escape hatch*, not a classifier. When `beyondLevel3` is true,
- * the caller should treat level as unknown rather than guessing L1.
+ * Names the features that place a sequence above Level 3, for catalogs, which
+ * only go that far. The level a sequence is given and shows on its badge comes
+ * from `sequence-difficulty-calculator.ts`. Both read Levels 4 and 5 with the
+ * same helpers; only this one also knows Levels 6 to 8.
  *
  * Features checked:
  *   L4 - interradial orientations (clockIn, clockOut, counterIn, counterOut)
- *        and quarter turns (any turns value not a multiple of 0.5)
- *   L5 - zeta/eta positions, skewed or 8point grid mode, skew modifier on shift
+ *        and quarter turns
+ *   L5 - zeta/eta positions, skewed or 8point grid mode, a beat on the skewed
+ *        grid by where its hands go
  *   L6 - center grid location ("c"), tau/terra positions, centric grid mode,
- *        hash motions, skew modifier on dash
+ *        hash motions (dash-)
  *   L7 - trigrid grid mode, or a grid join (`SequenceData.conjoined`): blue's
- *        hand on one grid and red's on a second grid beside it
+ *        hand on one grid and red's on a second grid beside it, or a dash+
  *   L8 - any motion/step carrying a `plane` field
  *
  * Levels 4 and 6 traded places in Aug 2026: interradials moved down to 4 and
@@ -29,14 +29,12 @@
 import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
 import { sequenceGridJoin } from "#lib/shared/grid-join/sequence-grid-join.js";
 import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
+import { isInterradial, isQuarterTurn } from "@tka/render-composition";
+import { beatUsesSkewedGrid } from "@tka/render-core";
 
 const CENTER_ORIENTATIONS = new Set([
   "centerN", "centerNE", "centerE", "centerSE",
   "centerS", "centerSW", "centerW", "centerNW",
-]);
-
-const INTERRADIAL_ORIENTATIONS = new Set([
-  "clockIn", "clockOut", "counterIn", "counterOut",
 ]);
 
 const HIGH_LEVEL_GRID_MODES = new Set([
@@ -57,9 +55,8 @@ interface MotionLike {
   startOrientation?: string;
   endOrientation?: string;
   motionType?: string;
-  turns?: number;
-  skewDirection?: string;
-  skew?: string;
+  turns?: number | "fl";
+  skewDir?: string | null;
   plane?: string;
   isVisible?: boolean;
 }
@@ -109,11 +106,16 @@ function scanStep(step: StepLike, note: (level: number, feature: string) => void
   if (step.endPlacement) scanPosition(step.endPlacement, note);
 
   const motions = step.motions ?? {};
+  const hands: MotionLike[] = [];
   for (const color of Object.keys(motions)) {
     const motion = motions[color];
     // invisible placeholder = hand not really there (both-required Step shape)
-    if (motion && motion.isVisible !== false) scanMotion(motion, color, note);
+    if (!motion || motion.isVisible === false) continue;
+    hands.push(motion);
+    scanMotion(motion, color, note);
   }
+  // Read from the hands' paths. A stored skew sign is never trusted for this.
+  if (beatUsesSkewedGrid(hands[0], hands[1])) note(5, "step:skewedGrid");
 }
 
 function scanPosition(position: string, note: (level: number, feature: string) => void): void {
@@ -137,24 +139,23 @@ function scanMotion(
 
   for (const ori of [motion.startOrientation, motion.endOrientation]) {
     if (!ori) continue;
-    if (INTERRADIAL_ORIENTATIONS.has(ori)) note(4, `${color}.orientation:${ori}`);
+    if (isInterradial(ori)) note(4, `${color}.orientation:${ori}`);
     else if (CENTER_ORIENTATIONS.has(ori)) note(6, `${color}.orientation:${ori}`);
   }
 
   // Quarter turns are the defining L4 feature. Orientation alone almost always
   // catches them (a quarter turn lands interradial), but turns is the direct
   // signal and stays correct if a motion carries turns without orientations.
-  // A quarter turn is one whose doubled value is not a whole number: 0.25 and
-  // 0.75 qualify, 0.5 and 1 do not, and a negative float sentinel does not.
-  if (typeof motion.turns === "number" && !Number.isInteger(motion.turns * 2)) {
+  if (isQuarterTurn(motion.turns)) {
     note(4, `${color}.turns:${motion.turns}`);
   }
 
-  const skew = motion.skewDirection ?? motion.skew;
-  if (skew === "+" || skew === "-") {
-    const type = motion.motionType ?? "";
-    if (type === "dash") note(6, `${color}.dash${skew}`);
-    else note(5, `${color}.skew${skew}`);
+  // A dash has no arc to measure, so here the stored sign is all there is.
+  // Dash- is the hash, to or from the center (6). Dash+ and dash++ reach a
+  // second grid (7). See "hand-path-modifier" in the domain glossary.
+  if (motion.motionType === "dash") {
+    if (motion.skewDir === "-") note(6, `${color}.dash-`);
+    else if (motion.skewDir === "+") note(7, `${color}.dash+`);
   }
 
   if (motion.plane) note(8, `${color}.plane:${motion.plane}`);

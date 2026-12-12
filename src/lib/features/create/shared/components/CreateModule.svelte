@@ -106,6 +106,7 @@
   import TransferConfirmDialog from "./TransferConfirmDialog.svelte";
   import ConfirmDialog from "#lib/shared/foundation/ui/ConfirmDialog.svelte";
   import CreateFrontDoor from "./CreateFrontDoor.svelte";
+  import { orderMethodBoard } from "../domain/method-board-order";
   import DualSourceCrossfade from "#lib/shared/components/DualSourceCrossfade.svelte";
   import CreateEntryFlight from "./CreateEntryFlight.svelte";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
@@ -269,17 +270,18 @@
   });
 
   // While the board is open, warm what a tap will need: the layout, then the
-  // method used last, then the other methods, in board order. One chunk per idle period, so the turning previews keep their
-  // frames. A first visit has no last-used method, and a hover is far shorter
-  // than a panel's fetch, so without the rest a newcomer's first tap would
-  // still land on a spinner. Pointing at a card moves its method to the front
+  // methods in board order, so the top card (the method used last, or
+  // Assemble on a first visit) is ready first. One chunk per idle period, so
+  // the turning previews keep their frames. A hover is far shorter than a
+  // panel's fetch, so without the rest a tap on any other card would still
+  // land on a spinner. Pointing at a card moves its method to the front
   // (warmCreateMethod via the board's onWarm).
   $effect(() => {
     if (!navigationState.isCreateFrontDoorOpen) return;
-    const lastUsed = lastUsedCreateMode;
-    const openable = releasedCreateMethods
-      .map((method) => method.id)
-      .filter((id) => id !== lastUsed);
+    const openable = orderMethodBoard(
+      releasedCreateMethods,
+      lastUsedCreateMode
+    ).map((method) => method.id);
     return untrack(() =>
       warmInIdleSequence([
         () => {
@@ -287,9 +289,7 @@
           return workspaceLayoutLoad ?? warmWorkspaceLayout();
         },
         warmWorkspaceArea,
-        ...[...(lastUsed ? [lastUsed] : []), ...openable].map(
-          (id) => () => warmCreateMethod(id)
-        ),
+        ...openable.map((id) => () => warmCreateMethod(id)),
       ])
     );
   });

@@ -5,8 +5,12 @@
  * A box grid is the diamond grid turned 45° clockwise, so its outer and hand
  * points sit at the intercardinal locations (diamond n lands on ne, e on se,
  * s on sw, w on nw) and its non-radial points at the cardinal ones. Box outer
- * points are rings; every other point is a filled dot. Every mode other than
- * box draws the diamond grid, as the app's dot grid does.
+ * points are rings; every other point is a filled dot.
+ *
+ * A skewed grid is both at once: the diamond's outer points filled, the box's
+ * as rings, and all eight hand points. That is what the app's own pictograph
+ * shows (static/images/grid/skewed_grid.svg), which has no non-radial points.
+ * A missing mode draws the diamond grid.
  *
  * The app's canvas dot grid and the MCP's SVG grid both paint these points,
  * so the two cannot drift apart. Scene units, in the 950-unit viewBox.
@@ -26,6 +30,8 @@ export interface GridPoint {
   readonly location: GridLocation;
   readonly x: number;
   readonly y: number;
+  /** A ring whatever the grid: set on a skewed grid's box outer points. */
+  readonly ring?: true;
 }
 
 /** Drawn radius of each point kind. */
@@ -101,6 +107,18 @@ function planGridPoints(box: boolean): readonly GridPoint[] {
 const DIAMOND_GRID_POINTS = planGridPoints(false);
 const BOX_GRID_POINTS = planGridPoints(true);
 
+/** Both families' points, without either one's non-radial points. */
+const SKEWED_GRID_POINTS: readonly GridPoint[] = Object.freeze([
+  ...DIAMOND_GRID_POINTS.filter((point) => point.kind !== "nonRadial"),
+  ...BOX_GRID_POINTS.flatMap((point) =>
+    point.kind === "outer"
+      ? [Object.freeze({ ...point, ring: true as const })]
+      : point.kind === "hand"
+        ? [point]
+        : []
+  ),
+]);
+
 /** True when the grid mode draws box grids. */
 export function isBoxGrid(gridMode: string | undefined): boolean {
   return gridMode === "box";
@@ -110,22 +128,29 @@ export function isBoxGrid(gridMode: string | undefined): boolean {
 export function getGridPoints(
   gridMode: string | undefined
 ): readonly GridPoint[] {
+  if (gridMode === "skewed") return SKEWED_GRID_POINTS;
   return isBoxGrid(gridMode) ? BOX_GRID_POINTS : DIAMOND_GRID_POINTS;
 }
 
 /**
  * SVG circles for `points` in `color`, each at its kind's radius. Box grids
- * draw their outer points as rings.
+ * draw their outer points as rings; a point that says so itself (`ring`) is a
+ * ring whatever the grid.
  */
 export function gridPointsSvg(
-  points: readonly { kind: GridPointKind; x: number; y: number }[],
+  points: readonly {
+    kind: GridPointKind;
+    x: number;
+    y: number;
+    ring?: boolean;
+  }[],
   box: boolean,
   color: string
 ): string {
   return points
     .map((point) => {
       const paint =
-        box && point.kind === "outer"
+        (point.ring ?? (box && point.kind === "outer"))
           ? `fill="none" stroke="${color}" stroke-width="${BOX_OUTER_RING_WIDTH}"`
           : `fill="${color}"`;
       return `<circle cx="${point.x}" cy="${point.y}" r="${GRID_POINT_RADIUS[point.kind]}" ${paint}/>`;

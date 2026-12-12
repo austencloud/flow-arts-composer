@@ -5,7 +5,8 @@
 //
 // A step clip becomes one seamless cycle, resampled evenly, with the left
 // foot's touchdown at phase 0 and the right foot's at 0.5, travelling along +Z
-// with its steady travel taken out. An idle becomes one seamless loop in place.
+// with its steady travel taken out, also when its performer steps to the side
+// or back and faces another way. An idle becomes one seamless loop in place.
 // A move is a stretch of a clip with the path it covers stored beside it, when
 // each foot holds the floor, and, for a jump, when it leaves and meets the
 // floor; the arc itself is taken out, because the body's own fall supplies it.
@@ -38,6 +39,20 @@ const STEPS = [
   // One hand crosses in front of the body and the other does not: evened. Two treads a cycle, and as far up as forward.
   { name: "stairsUp", file: "Ascending_Stairs.fbx", samples: 64, cycle: [1.25, 1.4], even: true },
   { name: "stairsUpRun", file: "Running_Up_Stairs.fbx", samples: 48, cycle: [0.5, 0.65], even: true },
+  // It goes `bearing` degrees round to the left from the way it faces. Going right is the mirror of going left.
+  // Stepping to the side the hips turn part of the way there, some 40 degrees, in all four of these. Those performers hold
+  // a torch or a rifle, so the arms are ones that hang and swing, going the same way.
+  { name: "stroll", file: "Walk_Strafe_Left.fbx", samples: 64, cycle: [1.3, 1.5], bearing: 90, armsOnly: true },
+  { name: "jog", file: "Jog_Strafe_Left.fbx", samples: 48, cycle: [0.6, 0.75], bearing: 90, armsOnly: true },
+  { name: "walkLeft", file: "Standing_Torch_Walk_Left.fbx", samples: 64, cycle: [0.95, 1.2], bearing: 90, arms: { from: "stroll", toward: "walk", by: 0.9 } },
+  { name: "runLeft", file: "Standing_Torch_Run_Left.fbx", samples: 48, cycle: [0.55, 0.7], bearing: 90, arms: { from: "jog", toward: "run", by: 0.6 } },
+  { name: "crouchWalkLeft", file: "Crouch_Torch_Walk_Right.fbx", mirror: true, samples: 64, cycle: [0.95, 1.2], bearing: 90, arms: { from: "sneak", toward: "walk", by: 0.3 } },
+  { name: "crouchRunLeft", file: "Crouched_Strafe_Run.fbx", mirror: true, samples: 48, cycle: [0.5, 0.65], bearing: 90, arms: { from: "sneak", toward: "run", by: 0.4 } },
+  // The archive's other backward walks drag their toes over the floor as they land.
+  { name: "walkBack", file: "Walking_Backward.fbx", samples: 64, cycle: [1, 1.3], bearing: 180 },
+  { name: "runBack", file: "Running_Backward.fbx", samples: 48, cycle: [0.5, 0.65], bearing: 180, even: true },
+  { name: "crouchWalkBack", file: "Crouch_Walk_Back.fbx", samples: 64, cycle: [1, 1.3], bearing: 180, even: true, arms: { from: "sneak", toward: "walk", by: 0.3 } },
+  { name: "crouchRunBack", file: "Crouch_Run_Backwards.fbx", samples: 48, cycle: [0.4, 0.55], bearing: 180, arms: { from: "sneak", toward: "run", by: 0.4 } },
 ];
 const IDLES = [
   // The breathing and sway at a fifth of their size: blended toward the clip's own calmest frame.
@@ -516,10 +531,23 @@ function stepPose(name, share) {
   return frames[k].q.map((q, x) => q.clone().slerp(frames[(k + 1) % frames.length].q[x], at - k));
 }
 
-/** A step's pose with arms between two other steps' at the same place in their cycles. */
-function withStepArms(q, share, { from, toward, by }, skeleton) {
-  const other = withArms(q, stepPose(toward, share), skeleton);
-  return withArms(q, stepPose(from, share), skeleton).map((r, x) => r.slerp(other[x], by));
+/**
+ * A step's pose with arms between two other steps' at the same place in their
+ * cycles: steps ahead, so for one going `bearing` from the way it faces they
+ * are turned to face as it does, and half a cycle on going back, where the arm
+ * goes back with the other side's foot.
+ */
+function withStepArms(q, share, { from, toward, by }, skeleton, bearing = 0) {
+  const turn = new Q().setFromAxisAngle(new V(0, 1, 0), (-bearing * Math.PI) / 180);
+  const armsOf = (name) => {
+    const theirs = STEPS.find((step) => step.name === name).bearing ?? 0;
+    if (theirs === bearing) return stepPose(name, share);
+    const pose = stepPose(name, bearing === 180 ? wrap01(share + 0.5) : share);
+    pose[0].premultiply(turn);
+    return pose;
+  };
+  const other = withArms(q, armsOf(toward), skeleton);
+  return withArms(q, armsOf(from), skeleton).map((r, x) => r.slerp(other[x], by));
 }
 
 /** A pose as a mirror shows it. */
@@ -749,12 +777,12 @@ for (const spec of STEPS) {
   const source = read(spec.file);
   const { rest } = source;
   const bent = spec.bend ? straightened(source.frames, result.skeleton) : null;
-  const frames = bent ? bent.frames : source.frames;
+  const frames = bent ? bent.frames : spec.mirror ? source.frames.map((f) => mirroredFrame(f, result.skeleton)) : source.frames;
   const found = findCycle(result.skeleton.bones, frames, Math.round(spec.cycle[0] * FPS), Math.round(spec.cycle[1] * FPS));
   const cycle = closeCycle(frames, found);
   const r = resample(cycle, contacts(cycle, rest), spec.samples);
   if (spec.even) Object.assign(r, evenedSides(r), { frames: evened(r.frames, result.skeleton) });
-  if (spec.arms) r.frames.forEach((f, i) => (f.q = withStepArms(f.q, i / spec.samples, spec.arms, result.skeleton)));
+  if (spec.arms) r.frames.forEach((f, i) => (f.q = withStepArms(f.q, i / spec.samples, spec.arms, result.skeleton, spec.bearing)));
   baked[spec.name] = r.frames;
   if (spec.armsOnly) continue;
   result.clips[spec.name] = {
@@ -764,6 +792,7 @@ for (const spec of STEPS) {
     ...(cycle.rise ? { rise: +cycle.rise.toFixed(4) } : {}),
     loop: true,
     ...(bent ? { turns: +bent.turns.toFixed(4) } : {}),
+    ...(spec.bearing ? { bearing: +((spec.bearing * Math.PI) / 180).toFixed(4) } : {}),
     left: r.left,
     right: r.right,
     q: pack(r.frames.flatMap((f) => f.q.flatMap((q) => q.toArray()))),
@@ -774,6 +803,7 @@ for (const spec of STEPS) {
     `${frames.length} frames, cycle ${cycle.seconds.toFixed(3)} s from ${found.a}, seam ${found.u.toFixed(2)} rad,`,
     `${cycle.distance.toFixed(3)} m${cycle.rise ? ` and ${cycle.rise.toFixed(3)} up` : ""}, ${(cycle.distance / cycle.seconds).toFixed(2)} m/s, right at ${r.half.toFixed(3)}`,
     `left ${JSON.stringify(r.left)} right ${JSON.stringify(r.right)}`,
+    spec.bearing ? `hips turned ${Math.round(facing(r.frames, result.skeleton).reduce((sum, a) => sum + a / spec.samples, 0) * (180 / Math.PI) + spec.bearing)} deg` : "",
   );
 }
 for (const spec of IDLES) {

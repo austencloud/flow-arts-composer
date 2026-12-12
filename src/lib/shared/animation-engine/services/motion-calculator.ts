@@ -8,6 +8,7 @@
 import { Orientation } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 import { RotationDirection } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 import { PI } from "#lib/shared/foundation/domain/math-constants.js";
+import { shiftPropTurn } from "@tka/sequence-engine/analysis";
 import {
   mapOrientationToAngle,
   normalizeAnglePositive,
@@ -33,10 +34,9 @@ export function calculateProTargetAngle(
   );
   const dir =
     rotationDirection === RotationDirection.COUNTER_CLOCKWISE ? -1 : 1;
-  const propRotation = dir * turns * PI; // 1 turn = 180°, not 360°
-  const staffMovement = centerMovement; // PRO: same direction as grid movement
-  const targetStaffAngle = startStaffAngle + staffMovement + propRotation;
-  return normalizeAnglePositive(targetStaffAngle);
+  return normalizeAnglePositive(
+    startStaffAngle + shiftPropTurn("pro", centerMovement, turns, dir)
+  );
 }
 
 export function calculateAntispinTargetAngle(
@@ -51,10 +51,9 @@ export function calculateAntispinTargetAngle(
   );
   const dir =
     rotationDirection === RotationDirection.COUNTER_CLOCKWISE ? -1 : 1;
-  const propRotation = dir * turns * PI; // 1 turn = 180°, not 360°
-  const staffMovement = -centerMovement; // ANTI: opposite direction to grid movement
-  const targetStaffAngle = startStaffAngle + staffMovement + propRotation;
-  return normalizeAnglePositive(targetStaffAngle);
+  return normalizeAnglePositive(
+    startStaffAngle + shiftPropTurn("anti", centerMovement, turns, dir)
+  );
 }
 
 export function calculateStaticStaffAngle(

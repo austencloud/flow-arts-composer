@@ -11,7 +11,10 @@
  * - when `playing` turns false mid-run, stops at once and settles on the
  *   finished picture (playSceneTurns fades a cut run through the tint);
  * - holds no buttons, links, or focusable elements;
- * - names the method flow it mirrors in its header comment.
+ * - names the method flow it mirrors in its header comment;
+ * - matches its first-visit still: a change here that can change a first
+ *   picture needs new stills (scripts/create-stills-d2.ps1 -Mode capture),
+ *   and tests/unit/create/method-preview-stills.test.ts fails until then.
  */
 import type { Component } from "svelte";
 import type { MethodPreviewShape } from "./method-preview-layout";

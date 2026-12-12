@@ -313,6 +313,7 @@
       {#if !isHandsMode}
         <LevelFilterChip
           {activeLevel}
+          availableLevels={engine.availableLevels}
           onSelect={handleLevelSelect}
           getFilteredCount={engine.getFilteredCount.bind(engine)}
         />

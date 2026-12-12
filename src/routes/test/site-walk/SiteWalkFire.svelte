@@ -31,6 +31,8 @@
     toward: Pt;
     /** 0 in daylight, 1 at night: how much the fire's light and glow count. */
     dark: number;
+    /** Bodies this PC made for the performers, in turn; empty keeps the jam's. */
+    bodies?: readonly string[];
   }
   const props: Props = $props();
 
@@ -121,12 +123,12 @@
 {/each}
 <T is={glow.mesh} />
 
-{#each performers as p (p.id)}
+{#each performers as p, i (p.id)}
   <LiveSequencePerformer3D
     id={p.id}
     position={{ x: p.spot.x, y: (p.spot.y ?? 0) + 0.04, z: p.spot.z }}
     facingAngle={p.facing}
-    characterId={jamAvatarFor(p.id)}
+    characterId={props.bodies?.length ? props.bodies[i % props.bodies.length]! : jamAvatarFor(p.id)}
     propType={p.fire.propType}
     propBuild={p.fire.propBuild ? { ...propFinishState.build, ...p.fire.propBuild } : undefined}
     sequence={flowFestSequenceForPerformer(sequencePool, p.id)}

@@ -14,9 +14,8 @@ import { detectLevelFeatures } from "#lib/shared/domain/curriculum/level-feature
 
 export interface CatalogSignals {
   /**
-   * 1-3 if classifiable by the current runtime classifier;
-   * null when L4+ features are present (level is beyond what
-   * `SequenceDifficultyCalculator` can honestly classify yet).
+   * 1-3, the levels catalogs come in; null when the sequence has anything
+   * from Level 4 or above, so it joins no catalog.
    */
   readonly level: number | null;
   /** Features that triggered a null level, for diagnostics. */
@@ -29,7 +28,10 @@ export interface CatalogSignals {
 }
 
 export interface SignalProviders {
-  /** Returns 1-9. Today only 1/2/3 are classified; L4+ return 1 until classifier extended. */
+  /**
+   * The level a sequence is given. Only asked when nothing above Level 3 was
+   * found, so it answers 1, 2 or 3 here.
+   */
   readonly analyzeLevel: (steps: readonly StepData[]) => number;
   /** Returns LOOP type and period. Null when the sequence isn't a LOOP. */
   readonly analyzeLoop: (sequence: SequenceData) => {

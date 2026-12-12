@@ -1,6 +1,8 @@
 # Deep Linking System
 
-**Repository status (2026-10-14):** Current encoder APIs live in `src/lib/shared/navigation/services/sequence-encoder.ts`; the sequence model stores performed `steps` separately from `startPlacement`. Follow [URL state ownership](../architecture/url-state.md) and [route evidence](../architecture/browse-route-evidence-manifest.md). The old utility/store, integration snippets and wire examples below are historical; current `URLSyncer` is `src/lib/shared/navigation/services/url-syncer.ts`.
+**Repository status (2026-10-14):** Current encoder APIs live in `src/lib/shared/navigation/services/sequence-encoder.ts`; the sequence model stores performed `steps` separately from `startPlacement`. Follow [URL state ownership](../architecture/url-state.md) and [route evidence](../architecture/browse-route-evidence-manifest.md). The old utility/store, integration snippets and wire examples below are historical.
+
+**Live URL sync is gone (2026-12-09).** Nothing keeps the address bar in step with edits. Its last caller, the old Compose module, left in the 2026-10-10 move into Studio, and the unused `URLSyncer` class was then removed. Sharing goes through the share sheet and its links; opening an `?open=` link still works.
 
 ## Overview
 
@@ -8,16 +10,7 @@ The Deep Linking system allows users to create shareable URLs that open Flow Art
 
 ## How It Works
 
-### Live URL Sync
-
-`URLSyncer` writes an inline `open` payload for callers using `syncURLWithSequence`; that behavior is scoped to those callers and options. `/sequence` and `/q` can resolve identifiers or prepared artifacts, so a complete inline sequence is not guaranteed in every URL.
-
-**Example workflow:**
-
-1. Create a sequence in Constructor
-2. URL automatically becomes: `?open=construct:1|soweiic0p:...`
-3. Edit beats → URL updates (debounced, every 500ms)
-4. **Just copy the URL bar and share!** ✨
+`/sequence` and `/q` can resolve identifiers or prepared artifacts, so a complete inline sequence is not guaranteed in every URL.
 
 ### URL Format
 
@@ -286,24 +279,6 @@ User opens URL with ?open=construct:encoded_sequence
    CreateModule.svelte mounts
               ↓
    Consume from deepLinkStore → Load sequence
-              ↓
-   Live URL sync keeps URL up-to-date (no clearing!)
-```
-
-**Editing a sequence:**
-
-```
-User edits sequence in CreateModule
-              ↓
-   CreateModuleState.currentSequence changes
-              ↓
-   $effect detects change
-              ↓
-   syncURLWithSequence() called (debounced 500ms)
-              ↓
-   URL updates via history.replaceState
-              ↓
-   User can copy URL bar anytime to share!
 ```
 
 ## Browser Compatibility
@@ -387,75 +362,6 @@ console.log("Deep link result:", result);
 
 **Solution:** Compression is automatically skipped when it doesn't reduce size.
 
-## Live URL Sync API
-
-### syncURLWithSequence()
-
-```typescript
-function syncURLWithSequence(
-  sequence: SequenceData | null,
-  module: string,
-  options?: {
-    debounce?: number; // Milliseconds to debounce (default: 500)
-    immediate?: boolean; // Skip debouncing
-  }
-): void;
-```
-
-Updates the browser URL to reflect the current sequence. Uses `history.replaceState` to avoid filling browser history.
-
-**Example:**
-
-```typescript
-import { syncURLWithSequence } from "#lib/shared/navigation/services/sequence-encoder.js";
-
-// Sync URL with current sequence (debounced)
-syncURLWithSequence(currentSequence, "construct", { debounce: 500 });
-
-// Immediate update (no debounce)
-syncURLWithSequence(currentSequence, "construct", { immediate: true });
-
-// Clear sequence from URL
-syncURLWithSequence(null, "construct");
-```
-
-### clearSequenceFromURL()
-
-```typescript
-function clearSequenceFromURL(): void;
-```
-
-Removes sequence data from the URL, reverting to a clean URL.
-
-### hasSequenceInURL()
-
-```typescript
-function hasSequenceInURL(): boolean;
-```
-
-Checks if the current URL contains sequence data.
-
-### createDebouncedURLSync()
-
-```typescript
-function createDebouncedURLSync(
-  module: string,
-  debounceMs?: number
-): (sequence: SequenceData | null) => void;
-```
-
-Creates a debounced URL sync function for use in reactive effects.
-
-**Example:**
-
-```typescript
-const syncURL = createDebouncedURLSync("construct", 500);
-
-$effect(() => {
-  syncURL(currentSequence);
-});
-```
-
 ## Share URL Generation API
 
 ### generateShareURL()
@@ -516,18 +422,7 @@ class DeepLinkStore {
 
 ## Examples
 
-### Simple: Just Copy the URL Bar!
-
-With live URL sync, sharing is as simple as:
-
-```typescript
-// Copy current URL to clipboard
-navigator.clipboard.writeText(window.location.href);
-```
-
-The URL is always up-to-date with your current sequence!
-
-### Advanced: Share Button with Analytics
+### Share Button with Analytics
 
 ```svelte
 <script lang="ts">

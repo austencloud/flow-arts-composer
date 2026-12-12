@@ -199,3 +199,34 @@ describe("site walk sites: this computer only", () => {
     expect((await ask(root, request("/__site-walk/sites", { method: "POST" }))).status).toBe(405);
   });
 });
+
+describe("site walk people", () => {
+  const people = () => path.join(root, ".local", "site-walk", "people");
+
+  beforeEach(async () => {
+    await mkdir(people(), { recursive: true });
+    await writeFile(path.join(people(), "people.json"), '{"people":[{"id":"a1"}]}');
+    await writeFile(path.join(people(), "a1.person"), "CRWD");
+  });
+
+  it("hands out the list and one person's file from the usual folder, with or without a manifest", async () => {
+    expect(await ask(root, request("/__site-walk/people"))).toMatchObject({ status: 200, body: '{"people":[{"id":"a1"}]}' });
+    expect(await ask(root, request("/__site-walk/people/a1"))).toMatchObject({ status: 200, type: "application/octet-stream", body: "CRWD" });
+  });
+
+  it("uses the manifest's own folder when it names an absolute one", async () => {
+    await writeFile(path.join(files, "b2.person"), "OTHER");
+    await writeManifest({ sites: [], people: files });
+    expect(await ask(root, request("/__site-walk/people/b2"))).toMatchObject({ status: 200, body: "OTHER" });
+    expect((await ask(root, request("/__site-walk/people/a1"))).status).toBe(404);
+    await writeManifest({ sites: [], people: "files" });
+    expect((await ask(root, request("/__site-walk/people/a1"))).status).toBe(200);
+  });
+
+  it("never leaves the folder or answers another computer", async () => {
+    for (const url of ["/__site-walk/people/..%2F..%2F..%2Fsecret.txt", "/__site-walk/people/people.json", "/__site-walk/people/a1/x", "/__site-walk/people/nobody"])
+      expect((await ask(root, request(url))).status).toBe(404);
+    expect((await ask(root, request("/__site-walk/people/a1", { address: "192.168.1.20" }))).body).not.toContain("CRWD");
+    expect((await ask(root, request("/__site-walk/people/a1", { host: "example.com" }))).body).not.toContain("CRWD");
+  });
+});

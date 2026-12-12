@@ -287,6 +287,51 @@ describe("CreateMethodPreview", () => {
     });
   });
 
+  it("draws at the still's size while that fits the box, and at its own once the box changes shape", async () => {
+    // The board's top card is a square on a phone and the others are strips,
+    // so a card that leaves the top place changes shape with its still's
+    // frame on.
+    const still = { src: "/assemble.webp", width: 110, height: 44 };
+    render({ loader: fakeLoader, still });
+    await settle();
+    const scene = host.querySelector<HTMLElement>(".fake-scene");
+    const frame = host.querySelector<HTMLElement>(".frame");
+    expect(scene?.dataset.size).toBe("110x44");
+    expect(frame?.style.width).toBe("110px");
+
+    BoxObserver.resizeTo(62, 62);
+    flushSync();
+    expect(host.querySelector(".fake-scene")).toBe(scene);
+    expect(scene?.dataset.size).toBe("62x62");
+    expect(scene?.dataset.shape).toBe("square");
+    expect(frame?.style.width).toBe("");
+
+    // Back in its first shape it stays at the box's own size.
+    BoxObserver.resizeTo(120, 48);
+    flushSync();
+    expect(scene?.dataset.size).toBe("120x48");
+  });
+
+  it("loads an allowed scene at once, on a visible page, when the board orders the loads", async () => {
+    // Stills mode: the board lets one scene load at a time after a yield, so
+    // the box must not wait for an idle moment that the playing scenes never
+    // leave (it cost about 2.4 s a card on a mid phone).
+    const loader = vi.fn(fakeLoader);
+    render({ loader, loadNow: true });
+    // Account settings resolve on a microtask; no timer has run.
+    await vi.advanceTimersByTimeAsync(0);
+    flushSync();
+    expect(loader).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not load a scene the board has not allowed yet, even with loadNow", async () => {
+    const loader = vi.fn(fakeLoader);
+    render({ loader, loadNow: true, loadAllowed: false });
+    await vi.advanceTimersByTimeAsync(3000);
+    flushSync();
+    expect(loader).not.toHaveBeenCalled();
+  });
+
   it("ignores a scene that reports ready after the box is gone", async () => {
     fakeScene.readyDelayMs = 1000;
     const onready = vi.fn();

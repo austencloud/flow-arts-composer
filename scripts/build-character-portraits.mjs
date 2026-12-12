@@ -67,6 +67,7 @@ const DEFINITION_FILES = [
     "avatar-definitions.ts"
   ),
   join(ROOT, "src", "lib", "shared", "3d", "domain", "default-cast-characters.ts"),
+  join(ROOT, "src", "lib", "shared", "3d", "domain", "local-metahuman-characters.ts"),
 ];
 const RENDER_SCRIPT = join(ROOT, "scripts", "render-character-portraits.py");
 

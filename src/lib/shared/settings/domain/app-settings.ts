@@ -58,11 +58,6 @@ export interface AppSettings {
   rightBuugengFlipped?: boolean; // Flip buugeng for red hand (asymmetric prop)
   propPresets?: (PropPreset | null)[]; // Up to 10 saved prop configurations (nulls preserve slot indices)
   selectedPresetIndex?: number; // Index of currently active preset (0-9)
-  backupFrequency?: string;
-  enableFades?: boolean;
-  growSequence?: boolean;
-  numSteps?: number;
-  beatLayout?: string;
 
   // Background settings
   backgroundCategory?: "animated" | "simple";
@@ -83,20 +78,7 @@ export interface AppSettings {
   reducedMotion?: boolean;
 
   // Keyboard shortcut settings
-  singleKeyShortcuts?: boolean;
   showShortcutHints?: boolean;
-
-  // Choreo Card Settings
-  WordCard?: {
-    defaultColumnCount?: number;
-    defaultLayoutMode?: "grid" | "list" | "printable";
-    enableTransparency?: boolean;
-    cacheEnabled?: boolean;
-    cacheSizeLimit?: number;
-    exportQuality?: "low" | "medium" | "high";
-    exportFormat?: "PNG" | "JPG" | "WebP";
-    defaultPaperSize?: "A4" | "Letter" | "Legal" | "Tabloid";
-  };
 
   // Pictograph Visibility Settings
   visibility?: {
@@ -111,7 +93,6 @@ export interface AppSettings {
     handColorKey?: boolean; // L/R colour key in the start-placement bottom band
     handPointVisibility?: "all" | "active" | "none"; // all hand points, only where props are, or hidden
     stepNumbers?: boolean; // Show beat numbers on pictographs in sequences
-    beatPositionGlyph?: boolean; // Show beat position glyph (musical timeline position)
   };
 
   // Community/Privacy Settings

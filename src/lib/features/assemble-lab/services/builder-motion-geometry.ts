@@ -19,6 +19,7 @@ import {
   staffAngleToCenterOrientation,
   staffAngleToOrientation,
 } from "#lib/shared/render/core/calculations/orientation-angle.js";
+import { shiftPropTurn } from "@tka/sequence-engine/analysis";
 
 export interface BuilderMotionGeometry {
   readonly startCenterAngle: number;
@@ -87,8 +88,12 @@ export function deriveBuilderMotionGeometry(
       const arcDirection = centerMovement > 0 ? 1 : -1;
       const isPro =
         arcDirection === directionSign || Math.abs(centerMovement) < 0.01;
-      staffRotationDelta =
-        (isPro ? centerMovement : -centerMovement) + turnRotation;
+      staffRotationDelta = shiftPropTurn(
+        isPro ? "pro" : "anti",
+        centerMovement,
+        turnCount,
+        directionSign
+      );
     }
   }
 

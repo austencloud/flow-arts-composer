@@ -568,6 +568,21 @@ describe("translation catalog contracts", () => {
     });
   });
 
+  // Levels 4 and 6 traded places in August 2026 and these descriptions were
+  // left behind in every language. Tau and Terra are the centre point, Level 6.
+  it("describes Levels 5 and 6 under their own number in every language", () => {
+    for (const file of readdirSync("messages")) {
+      if (!file.endsWith(".json")) continue;
+      const catalog = JSON.parse(
+        readFileSync(path.join("messages", file), "utf8")
+      ) as Record<string, string>;
+      expect(catalog.tab_desc_levels_level4, file).not.toMatch(/Tau|Zeta/);
+      expect(catalog.tab_desc_lab_level4, file).not.toMatch(/Tau|Zeta/);
+      expect(catalog.tab_desc_levels_level5, file).toMatch(/Zeta/);
+      expect(catalog.tab_desc_levels_level6, file).toMatch(/Tau/);
+    }
+  });
+
   it("translates the boot screen's status before the main locale bundle loads", () => {
     const html = readFileSync("src/app.html", "utf8");
     const dictionary = html.match(/var __tkaBootGerman = (\{[\s\S]*?\n\s*\});/);

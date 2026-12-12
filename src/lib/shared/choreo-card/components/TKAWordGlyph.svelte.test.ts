@@ -135,15 +135,51 @@ describe("TKAWordGlyph skew braces", () => {
     }
   });
 
-  it("leaves a partial skewed span unbraced", async () => {
-    render(TKAWordGlyphHarness, { width: 280, word: "A{B}" });
+  /** The word as it reads on screen: letters by their alt text, braces by their text. */
+  function readWord(host: HTMLElement): string {
+    return [...host.querySelectorAll<HTMLElement>("img, .skew-brace")]
+      .map((part) => part.getAttribute("alt") ?? part.textContent)
+      .join("");
+  }
+
+  it.each(["A{B}", "{C}CC", "A{ST}G{A}B", "W-{X-}Y"])(
+    "puts a brace pair at each span's own boundaries in %s",
+    async (word) => {
+      render(TKAWordGlyphHarness, { width: 600, word });
+
+      const host = page.getByTestId("glyph-host").element() as HTMLElement;
+      await vi.waitFor(() => {
+        expect(readWord(host)).toBe(word);
+      });
+    }
+  );
+
+  it("folds a partly skewed word only where the whole word repeats, as the viewer's bar does", async () => {
+    const screen = render(TKAWordGlyphHarness, { width: 600, word: "UU{UUUUUU}" });
 
     const host = page.getByTestId("glyph-host").element() as HTMLElement;
     await vi.waitFor(() => {
-      expect(host.querySelectorAll("img")).toHaveLength(2);
+      expect(readWord(host)).toBe("UU{UUUUUU}");
     });
 
-    expect(host.querySelectorAll(".skew-brace")).toHaveLength(0);
+    await screen.rerender({ width: 600, word: "A{B}A{B}" });
+    await vi.waitFor(() => {
+      expect(readWord(host)).toBe("A{B}");
+    });
+  });
+
+  it("still folds the repeats of a word with no skew, and of one skewed throughout", async () => {
+    const screen = render(TKAWordGlyphHarness, { width: 600, word: "UUUUUUUU" });
+
+    const host = page.getByTestId("glyph-host").element() as HTMLElement;
+    await vi.waitFor(() => {
+      expect(readWord(host)).toBe("U");
+    });
+
+    await screen.rerender({ width: 600, word: "{UUUU}" });
+    await vi.waitFor(() => {
+      expect(readWord(host)).toBe("{U}");
+    });
   });
 
   it("keeps a whole skewed span (braces included) inside a narrow host", async () => {

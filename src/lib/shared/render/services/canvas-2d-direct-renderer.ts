@@ -506,6 +506,16 @@ export class Canvas2DDirectRenderer implements IDirectRenderer {
     isDarkMode: boolean,
     showNonRadial: boolean
   ): Promise<void> {
+    if (gridMode === GridMode.SKEWED) {
+      // No artwork is loaded for both families at once, so paint the shared
+      // points: the same dots, and the same colors, as the dot grid.
+      this.drawBaseGridOnly(ctx, size, isDarkMode, gridMode);
+      this.drawHandPoints(ctx, size, isDarkMode, gridMode, "all", false, {
+        motions: {},
+      });
+      return;
+    }
+
     const assetLoader = getSvgAssetLoader();
     const gridType = gridMode === GridMode.BOX ? "box" : "diamond";
     const _scale = size / VIEWBOX_SIZE;
@@ -564,7 +574,8 @@ export class Canvas2DDirectRenderer implements IDirectRenderer {
 
   /**
    * Draw only the base grid points (center + outer points). The dot grid
-   * adds the hand points with `drawHandPoints`. Box outer points are rings.
+   * adds the hand points with `drawHandPoints`. Box outer points are rings,
+   * a skewed grid's box ones included.
    */
   drawBaseGridOnly(
     ctx: CanvasRenderingContext2D,
@@ -604,7 +615,7 @@ export class Canvas2DDirectRenderer implements IDirectRenderer {
     gridMode: GridMode,
     handPointVisibility: "all" | "active" | "none",
     showNonRadial: boolean,
-    pictograph: PreparedPictographData
+    pictograph: Pick<PreparedPictographData, "motions">
   ): void {
     const lit = (location: string) =>
       [pictograph.motions?.left, pictograph.motions?.right].some(

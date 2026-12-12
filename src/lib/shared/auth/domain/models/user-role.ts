@@ -36,20 +36,6 @@ export function hasRolePrivilege(
 }
 
 /**
- * Check if a role is admin
- */
-export function isAdminRole(role: UserRole): boolean {
-  return role === "admin";
-}
-
-/**
- * Check if a role is at least tester level
- */
-export function isTesterOrAbove(role: UserRole): boolean {
-  return hasRolePrivilege(role, "tester");
-}
-
-/**
  * Check if a role is at least premium level
  */
 export function isPremiumOrAbove(role: UserRole): boolean {

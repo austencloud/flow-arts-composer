@@ -42,11 +42,58 @@ if (process.env.PROFILE_OUT) {
   await send("Profiler.setSamplingInterval", { interval: 500 }, sid);
   await send("Profiler.start", {}, sid);
 }
+// TAP=<method id>: tap that Create card TAP_AFTER_MS (default 300) after the
+// boot screen starts to leave, and record how long the page took to show the
+// card pressed and to start the method's entry (printed as TAP).
+const tapMethod = process.env.TAP;
+if (tapMethod) {
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const tap = (window.__tkaTap = {});
+    addEventListener("pointerdown", (ev) => {
+      const card = ev.target && ev.target.closest && ev.target.closest(".method-card");
+      if (!card || tap.downAt) return;
+      tap.downAt = ev.timeStamp;
+      const look = (t) => {
+        if (card.matches(":active") || card.classList.contains("entering")) tap.pressedFrameAt = t;
+        else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }, true);
+    addEventListener("click", (ev) => {
+      if (tap.clickAt || !(ev.target && ev.target.closest && ev.target.closest(".method-card"))) return;
+      tap.clickAt = ev.timeStamp;
+    }, true);
+  })();` }, sid);
+}
 await send("Page.navigate", { url }, sid);
 const waitMs = Number(process.env.WAIT_MS ?? 30000);
 // Chrome can stop answering under heavy throttling; never let a visit hang the job.
 const timeLimit = (p, ms) => Promise.race([p, sleep(ms).then(() => { throw new Error("timeout"); })]);
 setTimeout(() => { console.log("WATCHDOG: visit did not finish"); proc.kill(); process.exit(2); }, waitMs + 60000).unref();
+const visitStarted = Date.now();
+if (tapMethod) {
+  const evalValue = async (expression) => (await timeLimit(send("Runtime.evaluate", { returnByValue: true, expression }, sid), 10000)).result.value;
+  let lift = -1;
+  let now = 0;
+  while (Date.now() - visitStarted < waitMs - 5000) {
+    try {
+      [lift, now] = await evalValue(`[performance.getEntriesByName("boot:splash:dismiss-start")[0]?.startTime ?? -1, performance.now()]`);
+    } catch {}
+    if (lift >= 0) break;
+    await sleep(100);
+  }
+  if (lift >= 0) {
+    await sleep(Math.max(0, lift + Number(process.env.TAP_AFTER_MS ?? 300) - now));
+    const rect = await evalValue(`(() => { const r = document.querySelector('.method-card[data-method-id="${tapMethod}"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; })()`);
+    if (rect) {
+      const [x, y] = rect;
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sid);
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sid);
+      await sleep(80);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sid);
+    } else console.log("TAP: no card", tapMethod);
+  } else console.log("TAP: the boot screen never left");
+}
 if (process.env.SHOTS_DIR) {
   // A picture every SHOTS_MS (default 500 ms): what the visitor sees.
   const { writeFileSync, mkdirSync } = await import("node:fs");
@@ -61,7 +108,7 @@ if (process.env.SHOTS_DIR) {
     } catch {}
   }
 } else {
-  await sleep(waitMs);
+  await sleep(Math.max(0, waitMs - (Date.now() - visitStarted)));
 }
 if (process.env.PROFILE_OUT) {
   const { writeFileSync } = await import("node:fs");
@@ -73,6 +120,12 @@ const out = [...reqs.values()].filter((r) => r.end).map((r) => ({ s: +((r.start 
 out.sort((a, b) => a.e - b.e);
 for (const r of out) console.log(`${r.s.toFixed(2).padStart(6)} ${r.e.toFixed(2).padStart(6)} ${String(r.kb).padStart(5)}KB ${(r.type ?? "").padEnd(10)} ${r.u}${r.f ? " FAIL " + r.f : ""}`);
 console.log("MARKS", JSON.stringify(JSON.parse(st.result.value).marks));
+if (tapMethod) {
+  // Pressed: from the press to the first frame with the card pressed.
+  // Entry: from the release to the method's entry milestone and its departure.
+  const tap = await timeLimit(send("Runtime.evaluate", { returnByValue: true, expression: `JSON.stringify((() => { const t = window.__tkaTap ?? {}; const m = (n) => performance.getEntriesByName(n)[0]?.startTime; return { downAt: t.downAt, pressedMs: t.pressedFrameAt != null && t.downAt != null ? t.pressedFrameAt - t.downAt : null, entryMs: m("boot:milestone:create:enter:${tapMethod}") != null && t.clickAt != null ? m("boot:milestone:create:enter:${tapMethod}") - t.clickAt : null, departureMs: m("boot:milestone:create:enter:${tapMethod}:departure") != null && t.clickAt != null ? m("boot:milestone:create:enter:${tapMethod}:departure") - t.clickAt : null }; })())` }, sid), 20000).catch(() => null);
+  console.log("TAP", tap?.result?.value ?? "null");
+}
 // The boot bar's own fill over time (app.html's __tkaBootBar probe): ms, % shown.
 const bar = await timeLimit(send("Runtime.evaluate", { returnByValue: true, expression: `JSON.stringify((window.__tkaBootBar?.samples ?? []).map(s => [s.t, s.pct]))` }, sid), 20000).catch(() => null);
 if (bar?.result?.value) console.log("BAR", bar.result.value);

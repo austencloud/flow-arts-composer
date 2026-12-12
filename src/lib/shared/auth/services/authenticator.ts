@@ -10,7 +10,6 @@ import {
   EmailAuthProvider,
   FacebookAuthProvider,
   GoogleAuthProvider,
-  createUserWithEmailAndPassword,
   linkWithCredential,
   linkWithPopup,
   reauthenticateWithCredential,
@@ -21,10 +20,8 @@ import {
   signInWithPopup,
   signOut as firebaseSignOut,
   unlink,
-  updateProfile,
   type AuthError,
 } from "firebase/auth";
-import { syncNamedProfile } from "./sync-named-profile";
 import { auth, configureAuthPersistence, getAuthInstance } from "../firebase";
 import {
   captureAnonymousDrafts,
@@ -160,7 +157,7 @@ export async function signInWithGoogle(): Promise<void> {
 }
 
 /**
- * Called from One Tap / FedCM (GoogleOneTap.svelte). If a guest is already
+ * Called from one-tap (AuthModal, google-one-tap.ts). If a guest is already
  * signed in anonymously, this must link the credential onto that session
  * (preserving their uid + saved sequences) rather than a plain sign-in, which
  * would abandon the anonymous account. Mirrors the popup upgrade path's
@@ -256,28 +253,6 @@ export async function signInWithEmail(
 
   await signInWithEmailAndPassword(auth, email, password);
   recordLastAuthMethod("password");
-}
-
-export async function signUpWithEmail(
-  email: string,
-  password: string,
-  name?: string
-): Promise<void> {
-  await setAuthPersistence();
-  const userCredential = await createUserWithEmailAndPassword(
-    auth,
-    email,
-    password
-  );
-
-  if (name?.trim()) {
-    await updateProfile(userCredential.user, { displayName: name.trim() });
-    await syncNamedProfile(userCredential.user);
-  }
-
-  recordLastAuthMethod("password");
-
-  await sendEmailVerification(userCredential.user);
 }
 
 export async function signOut(): Promise<void> {
@@ -420,14 +395,6 @@ export async function reauthenticateWithInstagram(): Promise<void> {
     throw new Error("No full account is currently signed in");
   }
   await authenticateWithInstagram("reauth");
-}
-
-export function getLinkedProviders(): string[] {
-  const currentUser = auth.currentUser;
-  if (!currentUser) return [];
-  return currentUser.providerData
-    .map((p) => p.providerId)
-    .filter((p): p is string => typeof p === "string" && p.length > 0);
 }
 
 export async function unlinkProvider(providerId: string): Promise<void> {

@@ -158,8 +158,8 @@ Uses stepper pattern for space-efficient level selection
   );
 
   function handleIncrement() {
-    // Capped at MAX_AVAILABLE_LEVEL: Level 4 (SKEWED) pictograph data does
-    // not exist yet, so it must stay unreachable from this stepper.
+    // Capped at MAX_AVAILABLE_LEVEL: the engine refuses anything above Level
+    // 3, so SKEWED must stay unreachable from this stepper.
     const newLevel = Math.min(currentLevelNumber + 1, MAX_AVAILABLE_LEVEL);
     onLevelChange(numberToLevel[newLevel]);
   }

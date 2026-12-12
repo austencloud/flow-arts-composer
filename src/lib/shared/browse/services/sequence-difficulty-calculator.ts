@@ -1,9 +1,10 @@
 /**
  * Sequence Difficulty Calculator
  *
- * Analyzes sequence step data to determine difficulty level based on:
- * - Turn values (0, whole numbers, half values, floats)
- * - Orientation types (radial IN/OUT vs non-radial CLOCK/COUNTER)
+ * Works out a sequence's level, 1 to 5, from its steps:
+ * - Turn values (0, whole numbers, half values, floats, quarter turns)
+ * - Orientation types (radial, non-radial, interradial)
+ * - Where the hands go (a beat on the skewed grid)
  */
 
 import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
@@ -13,6 +14,7 @@ import {
   type DifficultyAnalysis,
   type DifficultyTrigger,
 } from "@tka/render-composition";
+import { beatUsesSkewedGrid, beatTouchesCenter } from "@tka/render-core";
 import { HandSide } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 
 export type { DifficultyAnalysis, DifficultyTrigger };
@@ -23,6 +25,8 @@ export function analyzeDifficulty(steps: StepData[]): DifficultyAnalysis {
   }
 
   const visibleMotions = [];
+  let skewed = false;
+  let center = false;
   for (const step of steps) {
     if (!step.motions) continue;
 
@@ -36,8 +40,10 @@ export function analyzeDifficulty(steps: StepData[]): DifficultyAnalysis {
     const rightMotion = isVisibleMotion(rightRaw) ? rightRaw : undefined;
 
     visibleMotions.push(leftMotion, rightMotion);
+    skewed ||= beatUsesSkewedGrid(leftMotion, rightMotion);
+    center ||= beatTouchesCenter(leftMotion, rightMotion);
   }
-  return analyzeDifficultyMotions(visibleMotions);
+  return analyzeDifficultyMotions(visibleMotions, { skewed, center });
 }
 
 export function calculateDifficultyLevel(steps: StepData[]): number {

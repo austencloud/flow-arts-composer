@@ -46,6 +46,7 @@ import {
   animationGridJoinKey,
   resolveAnimationGridJoin,
 } from "../animation-grid-join";
+import { BEAT_GRID_MODES, gridFollowsBeat } from "../animation-grid-mode";
 import {
   GRID_JOIN_TWEEN_MS,
   gridJoinHandOffsets,
@@ -107,6 +108,7 @@ export class PlaybackSync {
 
   private previousGridMode: string | null = null;
   private previousShowNonRadialPoints: boolean = true;
+  private preloadedGridSequence: AnimationEngineProps["sequenceData"] = null;
   private previousGridJoin: GridJoin | null = null;
   /** The sequence the previous join belonged to: a new one snaps, never slides. */
   private previousGridJoinSequenceId: string | null = null;
@@ -441,6 +443,21 @@ export class PlaybackSync {
     // Handle grid mode changes (also reload when nonradial visibility changes)
     const currentGridMode = props.gridMode?.toString() ?? null;
     const currentShowNonRadial = props.showNonRadialPoints ?? true;
+    const gridSequence = props.sequenceData ?? null;
+    if (
+      this.state.isInitialized &&
+      lifecycleManager.animationRenderer &&
+      gridSequence !== this.preloadedGridSequence
+    ) {
+      this.preloadedGridSequence = gridSequence;
+      if (gridFollowsBeat(gridSequence)) {
+        void lifecycleManager.animationRenderer
+          .preloadGridTextures?.(BEAT_GRID_MODES, currentShowNonRadial)
+          .catch((error) => {
+            console.error("[PlaybackSync] Failed to preload grids:", error);
+          });
+      }
+    }
     if (
       this.state.isInitialized &&
       lifecycleManager.animationRenderer &&

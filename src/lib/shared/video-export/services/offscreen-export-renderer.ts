@@ -40,6 +40,11 @@ import { foldTrailIntentIntoSettings } from "#lib/shared/effects/translators/can
 import type { TrailSettings } from "#lib/shared/animation-engine/domain/types/trail-types.js";
 import { getAnimationVisibilityManager } from "#lib/shared/animation-engine/state/animation-visibility-state.svelte.js";
 import { resolveAnimationGridJoin } from "#lib/shared/animation-engine/services/animation-grid-join.js";
+import {
+  BEAT_GRID_MODES,
+  gridFollowsBeat,
+  resolveAnimationGridMode,
+} from "#lib/shared/animation-engine/services/animation-grid-mode.js";
 import type { AnimationPanelState } from "#lib/shared/animation-engine/state/animation-panel-state.svelte.js";
 import type { AnimationPlaybackController } from "#lib/shared/animation-engine/services/animation-playback-controller.js";
 import type { AdditionalLayerProps } from "#lib/shared/animation-engine/domain/types/trail-capture-types.js";
@@ -120,6 +125,10 @@ export class OffscreenExportRenderer {
   private prevBeatPos: number | null = null;
   private prevTargetMs = 0;
 
+  // A sequence with a skewed beat changes its grid as it plays.
+  private gridFollowsBeat = false;
+  private loadedGridMode: GridMode | null = null;
+
   constructor(
     private readonly playback: AnimationPlaybackController,
     private readonly panelState: AnimationPanelState
@@ -181,12 +190,20 @@ export class OffscreenExportRenderer {
     // offscreen engine is driven only through renderFrame, which bypasses
     // PlaybackSync — so without this the renderer keeps its default "diamond"
     // texture and a box-mode sequence exports with a diamond grid.
-    const gridMode = this.panelState.sequenceData?.gridMode ?? GridMode.DIAMOND;
+    const gridMode = this.gridModeAt(0);
+    this.gridFollowsBeat = gridFollowsBeat(this.panelState.sequenceData);
+    if (this.gridFollowsBeat) {
+      await this.handle.context.renderer.preloadGridTextures?.(
+        BEAT_GRID_MODES,
+        init.showNonRadialPoints
+      );
+    }
     await this.handle.context.renderer.loadGridTexture(
       gridMode,
       init.showNonRadialPoints,
       resolveAnimationGridJoin(this.panelState.sequenceData, gridMode)
     );
+    this.loadedGridMode = gridMode;
 
     // Thread the resolved prop types into the offscreen engine's STATE before the
     // frame loop. The renderer skips drawing a prop whose image is null
@@ -273,6 +290,15 @@ export class OffscreenExportRenderer {
     layerProvider?: (beat: number) => AdditionalLayerProps[]
   ): void {
     this.renderAt(beatPos, virtualTimeMs, layerProvider);
+  }
+
+  private gridModeAt(beat: number): GridMode {
+    const sequence = this.panelState.sequenceData;
+    return resolveAnimationGridMode(
+      sequence,
+      sequence?.gridMode ?? GridMode.DIAMOND,
+      beat
+    );
   }
 
   private resetClock(): void {
@@ -385,6 +411,17 @@ export class OffscreenExportRenderer {
     props.leftProp = sampled.left;
     props.rightProp = sampled.right;
     props.currentStep = beat;
+    if (this.gridFollowsBeat) {
+      props.gridMode = this.gridModeAt(beat);
+      if (props.gridMode !== this.loadedGridMode) {
+        this.loadedGridMode = props.gridMode;
+        // Preloaded in init, so this swaps the picture before the paint below.
+        void handle.context.renderer.loadGridTexture(
+          props.gridMode,
+          this.init.showNonRadialPoints
+        );
+      }
+    }
     if (this.init.fanAppearance) props.fanAppearance = this.init.fanAppearance;
     if (this.init.gridVisible === false) props.gridVisible = false;
 

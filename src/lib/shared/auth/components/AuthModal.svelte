@@ -33,7 +33,19 @@
     clearAuthSubmissionBridge,
     recordAuthSubmission,
   } from "#lib/shared/auth/services/auth-analytics-bridge.js";
-  import { signInWithFacebook } from "#lib/shared/auth/services/authenticator.js";
+  import { GOOGLE_ONE_TAP_ENABLED } from "#lib/shared/auth/services/auth-providers.config.js";
+  import {
+    signInWithFacebook,
+    signInWithGoogleCredential,
+  } from "#lib/shared/auth/services/authenticator.js";
+  import {
+    getAuthErrorCode,
+    mapAuthError,
+  } from "#lib/shared/auth/services/auth-error-messages.js";
+  import {
+    offersGoogleOneTap,
+    startGoogleOneTap,
+  } from "#lib/shared/auth/services/google-one-tap.js";
   import { getLastAuthMethod } from "#lib/shared/auth/services/last-auth-method.svelte.js";
   import BaseModal from "#lib/shared/foundation/ui/modal/BaseModal.svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
@@ -50,6 +62,8 @@
     initialView?: SignInView;
     /** The internal auth lab shows the keyboard-open frame without a keyboard. */
     forceKeyboardFrame?: boolean;
+    /** The internal auth lab asks for one-tap while it is switched off. */
+    googleOneTap?: boolean;
     onClose: () => void;
   }
 
@@ -59,11 +73,12 @@
     reason = null,
     initialView = "code",
     forceKeyboardFrame = false,
+    googleOneTap = GOOGLE_ONE_TAP_ENABLED,
     onClose,
   }: Props = $props();
 
   let authMode = $state<AuthMode>("signup");
-  let facebookError = $state<string | null>(null);
+  let providerError = $state<string | null>(null);
   let prompt = $state<{ focusFirstField: () => void }>();
 
   // A gate's copy replaces the standing sentence; a plain Sign in has none.
@@ -159,8 +174,34 @@
     if (!open) return;
     authDrawerState.dismissGuestSaveNudge();
     authMode = untrack(getLastAuthMethod) ? "signin" : initialMode;
-    facebookError = null;
+    providerError = null;
   });
+
+  // One-tap is asked for when the sheet opens and withdrawn when it closes, so
+  // it never stands over a page with no sheet. Opening the phone screen writes
+  // a history entry; untracked, that does not ask a second time.
+  $effect(() => {
+    if (!open || !googleOneTap) return;
+    if (!untrack(() => offersGoogleOneTap(page.url.searchParams))) return;
+    return startGoogleOneTap((idToken) => void finishOneTap(idToken));
+  });
+
+  async function finishOneTap(idToken: string) {
+    providerError = null;
+    recordAuthSubmission("google_one_tap", authMode);
+    try {
+      await signInWithGoogleCredential(idToken);
+      trackAuthProviderResult("google_one_tap", "completed");
+    } catch (error: unknown) {
+      console.error("[AuthModal] Google one-tap sign-in failed", error);
+      trackAuthProviderResult(
+        "google_one_tap",
+        "failed",
+        getAuthErrorCode(error) ?? "unknown"
+      );
+      providerError = mapAuthError(error);
+    }
+  }
 
   // In webviews, email is promoted because provider popups cannot complete.
   // Keep the measurement fire-once without making it reactive state.
@@ -178,7 +219,7 @@
   });
 
   async function handleFacebookAuth() {
-    facebookError = null;
+    providerError = null;
     recordAuthSubmission("facebook", authMode);
     try {
       await signInWithFacebook();
@@ -196,15 +237,15 @@
       );
 
       if (errorCode === "auth/popup-blocked") {
-        facebookError = t("auth_facebook_popup_blocked");
+        providerError = t("auth_facebook_popup_blocked");
       } else if (interrupted) {
-        facebookError = null;
+        providerError = null;
       } else if (
         errorCode === "auth/account-exists-with-different-credential"
       ) {
-        facebookError = t("auth_facebook_existing_account");
+        providerError = t("auth_facebook_existing_account");
       } else {
-        facebookError = t("auth_facebook_signin_failed");
+        providerError = t("auth_facebook_signin_failed");
       }
     }
   }
@@ -255,7 +296,7 @@
       idPrefix="auth-screen"
       {initialView}
       {forceKeyboardFrame}
-      {facebookError}
+      facebookError={providerError}
       onBack={handleCloseButtonClick}
       onFacebookAuth={handleFacebookAuth}
     />
@@ -284,7 +325,7 @@
       showClose
       {initialView}
       artifact={authDrawerState.artifact}
-      {facebookError}
+      facebookError={providerError}
       onClose={handleCloseButtonClick}
       onFacebookAuth={handleFacebookAuth}
     />

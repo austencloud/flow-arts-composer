@@ -22,6 +22,7 @@
     PLANE_MODE_CONFIGS,
   } from "@austencloud/scene-3d";
   import type { GridMode } from "@austencloud/scene-3d";
+  import type { FloorGrid } from "../domain/constants/grid-layout";
   import { userProportionsState } from "@austencloud/scene-3d";
   import { PLANE_NORMALS } from "../domain/constants/plane-transforms";
   import {
@@ -59,7 +60,7 @@
     /** Opacity for plane surfaces */
     planeOpacity?: number;
     /** Grid mode: diamond or box */
-    gridMode?: GridMode;
+    gridMode?: FloorGrid;
     /** Performer layout used to place plane geometry */
     planeMode?: PlaneMode;
     /** Optional label for this grid (e.g., "Performer 1") */
@@ -93,8 +94,10 @@
   const effectiveStaffHalfLength = $derived(
     staffHalfLength ?? userProportionsState.staffLength / 2
   );
+  // Joined grids are only ever drawn two-valued.
+  const joinGrid: GridMode = $derived(gridMode === "box" ? "box" : "diamond");
   const join = $derived(
-    isGridJoin(gridJoin) ? alignGridJoin(gridJoin, gridMode) : null
+    isGridJoin(gridJoin) ? alignGridJoin(gridJoin, joinGrid) : null
   );
   const hands = ["left", "right"] as const;
   const handColors = { left: "#3b82f6", right: "#ef4444" };
@@ -115,7 +118,7 @@
       const sameCircle = hands.every(
         (hand) =>
           handDistance[hand].max === radius &&
-          getHandPoints(gridMode).every(
+          getHandPoints(joinGrid).every(
             (location) =>
               Math.abs(
                 handDistance[hand].toward(plane, LOCATION_ANGLES[location]) -
@@ -127,7 +130,7 @@
         join && sameCircle && !splitWheel
           ? joinedGridPointColors3D(
               join,
-              gridMode,
+              joinGrid,
               radius,
               outerRadius,
               handColors

@@ -223,8 +223,6 @@ export const ACTION_CATALOG: ActionDefinition[] = [
       "wordHeader",
       "progressBar",
       "props",
-      "musicianMode",
-      "hapticFeedback",
       "reducedMotion",
       "showShortcutHints",
     ],

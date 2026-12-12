@@ -843,26 +843,6 @@ if (import.meta.hot) {
 // ============================================================================
 
 /**
- * Create an HMR-safe Firestore listener
- *
- * Usage:
- * ```typescript
- * const unsubscribe = createHMRSafeFirestoreListener(
- *   'user-profile-listener',
- *   `users/${userId}`,
- *   () => onSnapshot(doc(db, 'users', userId), callback)
- * );
- * ```
- */
-export function createHMRSafeFirestoreListener(
-  id: string,
-  path: string,
-  subscribe: () => Unsubscribe
-): Unsubscribe {
-  return hmrManager.registerFirestoreListener(id, path, subscribe);
-}
-
-/**
  * Create an HMR-safe Realtime Database listener
  */
 export function createHMRSafeDatabaseListener(

@@ -96,10 +96,13 @@ const LEVEL_NAMES: Record<number, { name: string; detail: string }> = {
   1: { name: "Base Motions", detail: "" },
   2: { name: "Whole Turns", detail: "" },
   3: { name: "Half Turns, Floats", detail: "" },
+  // No approved card wording for these yet. The card back paints the number.
+  4: { name: "", detail: "" },
+  5: { name: "", detail: "" },
 };
 
 const LEVEL_BADGES: Record<number, Omit<LevelBadgeData, "reason">> = Object.fromEntries(
-  [1, 2, 3].map((num) => {
+  [1, 2, 3, 4, 5].map((num) => {
     const style = DIFFICULTY_LEVELS[num]!;
     const meta = LEVEL_NAMES[num]!;
     return [num, {
@@ -114,6 +117,7 @@ const LEVEL_BADGES: Record<number, Omit<LevelBadgeData, "reason">> = Object.from
 
 // Derive the "why this level" reason from the anatomy
 function deriveLevelReason(level: number, anatomy: SequenceAnatomy): string {
+  if (level > 3) return `Level ${level} sequence`;
   if (level >= 3) {
     const hasHalfTurns = ["0.5", "1.5", "2.5"].some((t) => anatomy.turns.has(t));
     const hasFloat = anatomy.motions.has("float");

@@ -10,12 +10,17 @@ import {
   type LoopRotationPeriod,
   type LoopInversionPeriod,
   type LoopReflectionAxis,
+  type CompressedSegment,
   type GlyphImageData,
 } from "@tka/render-composition";
 import { Letter } from "#lib/shared/foundation/domain/models/letter.js";
 // getGlyphCache loaded dynamically to avoid pulling $app/env into worker bundle
 import { tokenizeWord } from "#lib/shared/pictograph/tka-glyph/utils/word-tokenizer.js";
-import { compressWord } from "@tka/render-composition";
+import {
+  spellWordHeading,
+  stripWordNotation,
+} from "#lib/shared/foundation/utils/word-simplifier.js";
+import { headingSkewBrace } from "../utils/draw-skew-braces";
 import { createRenderCanvas } from "./create-render-canvas";
 import type { RenderCanvas } from "./types";
 
@@ -60,6 +65,29 @@ export interface CardFooterOptions {
   accentTintOpacity?: number;
 }
 
+/**
+ * The heading's word as the header painter takes it: letters in groups, with
+ * a brace as its own mark where the shared rule puts one.
+ */
+function headingSegments(word: string): CompressedSegment[] {
+  const { segments, wholeWordSkewed, partialSpans } = spellWordHeading(word);
+  if (partialSpans) {
+    const tokens = partialSpans.flatMap((span) =>
+      span.skewed ? ["{", ...span.tokens, "}"] : span.tokens
+    );
+    return [{ tokens, repeat: 1 }];
+  }
+  if (!wholeWordSkewed) return segments;
+  return segments.map((segment, index) => ({
+    ...segment,
+    tokens: [
+      ...(index === 0 ? ["{"] : []),
+      ...segment.tokens,
+      ...(index === segments.length - 1 ? ["}"] : []),
+    ],
+  }));
+}
+
 export class TextRenderer {
   private readonly titleFontFamily = "Gelasio, Georgia, serif";
   private readonly titleFontWeight = "600";
@@ -93,7 +121,7 @@ export class TextRenderer {
    * available for worker bitmap setup and app warmup.
    */
   async preloadGlyphImagesForWord(word: string): Promise<void> {
-    const letters = [...new Set(tokenizeWord(word))];
+    const letters = [...new Set(tokenizeWord(stripWordNotation(word)))];
     if (letters.length === 0) return;
 
     const missing = letters.filter(
@@ -291,7 +319,7 @@ export class TextRenderer {
       ? new Map<string, GlyphImageData>()
       : this.buildGlyphMap(opts.word ?? "");
     const segments =
-      opts.word && !opts.renderAsText ? compressWord(opts.word) : undefined;
+      opts.word && !opts.renderAsText ? headingSegments(opts.word) : undefined;
 
     renderHeader(ctx, {
       canvasWidth: opts.canvas.width,
@@ -311,7 +339,8 @@ export class TextRenderer {
       accentColor: opts.accentColor,
       accentTintOpacity: opts.accentTintOpacity,
       glyphImages: glyphImages.size > 0 ? glyphImages : undefined,
-      compressedSegments: segments && (segments.length > 1 || segments.some((s) => s.repeat > 1)) ? segments : undefined,
+      compressedSegments: segments,
+      skewBrace: headingSkewBrace,
     });
   }
 

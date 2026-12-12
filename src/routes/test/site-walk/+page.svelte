@@ -31,6 +31,9 @@
   import SiteWalkScene, { type SiteView } from "./SiteWalkScene.svelte";
   import { LOOKS } from "./look/site-walk-look";
   import SiteWalkKeys from "./SiteWalkKeys.svelte";
+  import { placeAudience, type CastMember } from "./crowd/audience-plan";
+  import { fetchCast } from "./crowd/crowd-cast";
+  import { localBodyReady, PERFORMER_BODIES, WALKER_BODY } from "#lib/shared/3d/domain/local-metahuman-characters.js";
   import { placeGuests, readSitePlanText, type Pt, type SiteWalkWorld, type Stand } from "./site-walk-plan";
   import { forgetAround, forgetBanner, forgetPlan, recallAround, recallBanner, recallPlan, rememberAround, rememberBanner, rememberPlan } from "./site-walk-storage";
   import { chooseStart, fetchSiteList, offersSiteList, sitePartUrl, type ListedSite, type SitePart } from "./site-walk-sites";
@@ -76,6 +79,12 @@
   let dragging = $state(false);
   /** The sites kept on this PC; null while the dev server is asked. Always empty outside dev. */
   let sites = $state.raw<ListedSite[] | null>(dev ? null : []);
+  /** The audience's own people kept on this PC; null while the dev server is asked, empty where there are none. */
+  let cast = $state.raw<CastMember[] | null>(dev ? null : []);
+  /** The body the visitor walks as when this PC has one made for it; null keeps the ordinary one. */
+  let walkerBody = $state<string | null>(null);
+  /** The fire performers' bodies when this PC has them; empty keeps the jam's. */
+  let performerBodies = $state.raw<string[]>([]);
   /** A listed site is being read; the card waits instead of flashing. */
   let opening = $state(false);
   let siteChoseBanner = false;
@@ -245,15 +254,41 @@
   /** What the surroundings name that the plan does not have, and anything else they could not stand up. */
   const aroundNotDrawn = $derived([...(around?.notDrawn ?? []), ...(floor?.notDrawn ?? [])]);
 
+  /** Nobody stands on the spot you start from. */
+  const clearOfYou = (p: Pt) => !world?.stands.guests || Math.hypot(p.x - world.stands.guests.x, p.z - world.stands.guests.z) > 1.1;
+
+  /** An open way from behind you to the seats: nobody's back fills the picture, and you have somewhere to walk. */
+  const clearAhead = (p: Pt) => {
+    const you = world?.stands.guests;
+    if (!you) return true;
+    const ahead = (p.x - you.x) * Math.sin(you.yaw) + (p.z - you.z) * Math.cos(you.yaw);
+    const aside = (p.x - you.x) * Math.cos(you.yaw) - (p.z - you.z) * Math.sin(you.yaw);
+    return Math.abs(aside) > 0.8 || ahead < -4.2 || ahead > 3;
+  };
+
+  /** This PC's own people on blankets, on chairs and standing. Null without them, and the ordinary guests stand instead. */
+  const audience = $derived(
+    world && floor && world.guestArea && cast && cast.length > 0
+      ? placeAudience(world.guestArea, Number(guestCount), cast, {
+          seed: GUEST_SEED,
+          facing: world.stands.stage,
+          stage: world.stage,
+          keep: (p) => guestMayStand(floor, p) && clearOfYou(p) && clearAhead(p),
+          floor: (p) => floor.heightAt(p),
+        })
+      : null,
+  );
+
   const guests = $derived(
-    world && floor && world.guestArea && guestCount !== "0"
+    audience ??
+    (world && floor && world.guestArea && cast && guestCount !== "0"
       ? placeGuests(world.guestArea, Number(guestCount), {
           seed: GUEST_SEED,
           facing: world.stands.stage,
           keep: (p) => guestMayStand(floor, p),
           floor: (p) => floor.heightAt(p),
         })
-      : { figures: [], capped: false },
+      : { figures: [], capped: false }),
   );
 
   function releaseFocus(event: Event): void {
@@ -299,6 +334,15 @@
       if (blob && !siteChoseBanner) void useBannerBlob(blob);
     });
     if (dev) {
+      // The walker's own body, where this PC has it: its person leaves the crowd so no one meets their twin.
+      // Likewise the fire performers' bodies, made from guests who then leave the crowd.
+      void Promise.all([fetchCast(), localBodyReady(WALKER_BODY), Promise.all(PERFORMER_BODIES.map(localBodyReady))]).then(([people, ready, shown]) => {
+        walkerBody = ready ? WALKER_BODY.id : null;
+        const performers = PERFORMER_BODIES.filter((_, i) => shown[i]);
+        performerBodies = performers.map(({ id }) => id);
+        const away = new Set([...(ready ? [WALKER_BODY.person] : []), ...performers.map(({ person }) => person)]);
+        cast = people.filter(({ id }) => !away.has(id));
+      });
       void fetchSiteList().then((list) => {
         sites = list;
         // A file opened by hand while the list was on its way wins.
@@ -344,7 +388,10 @@
         <SiteWalkScene
           {world}
           {light}
-          figures={guests.figures.filter((f) => !world?.stands.guests || Math.hypot(f.x - world.stands.guests.x, f.z - world.stands.guests.z) > 1.1)}
+          figures={guests.figures.filter(clearOfYou)}
+          {audience}
+          {walkerBody}
+          {performerBodies}
           {stand}
           {bannerTexture}
           {around}

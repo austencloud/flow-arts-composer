@@ -92,6 +92,8 @@ export interface BodyOutput {
   speed: number;
   /** True while the keys are up and the body is coming to rest. */
   stopping: boolean;
+  /** In first person it may go another way than it faces: the way the keys send it, or it still goes (yaw). */
+  heads?: number;
 }
 
 function wrap(angle: number): number {
@@ -154,7 +156,8 @@ export class SiteWalkBody {
       }
       this.speed = Math.hypot(this.vx, this.vz);
       if (!pressed && this.speed < STANDING_SPEED) this.vx = this.vz = this.speed = 0;
-      return { moveX: this.vx * dt, moveZ: this.vz * dt, moving: this.speed > 0, speed: this.speed, stopping: false };
+      const heads = pressed ? Math.atan2(frame.wantX, frame.wantZ) : this.speed > 0 ? Math.atan2(this.vx, this.vz) : this.yaw;
+      return { moveX: this.vx * dt, moveZ: this.vz * dt, moving: this.speed > 0, speed: this.speed, stopping: false, heads };
     }
 
     const turn = frame.turn ?? null;

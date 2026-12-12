@@ -51,6 +51,7 @@
         selectedPropMode={state.selectedPropMode}
         onmodechange={state.setMode}
         onpropmodechange={state.setPropMode}
+        onshown={state.showRealization}
         selectedPropType={state.addressedPropType}
         onproptypechange={picksProps
           ? (propType) => void state.setPropType(propType)

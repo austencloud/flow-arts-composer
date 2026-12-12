@@ -28,6 +28,15 @@ its transaction logs are consistent and readable. The snapshot is deleted when
 VShadow exits. Reparse points and offline cloud files are never followed.
 `D:\PICTURES2\iCloud Photos` and `C:\Users\Austen\CrossDevice` are represented
 by manifests because their contents are provider-backed placeholders.
+`C:\Users\Austen\.composer-secrets` is left out of the copy: it holds
+credentials locked to Austen alone, so SYSTEM cannot read it, and secrets do
+not belong in the plain-file archive. Its access-denied error failed every run
+from 2026-12-03 to 2026-12-11. A new folder with the same kind of lock will
+fail the run the same way; add it to the profile exclusions rather than
+loosening its permissions.
+`D:\Downloads` is left out of the `D:` copy at Austen's request: it reached
+454 GB on `F:` and filled the archive on 2026-12-12. Only
+`D:\Downloads\_organized\Preserved Media` is still copied, on its own.
 
 Robocopy performs a list-only comparison after each stable copy. Open database
 files can retain stale directory-entry sizes inside an otherwise immutable VSS

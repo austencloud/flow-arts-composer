@@ -16,12 +16,16 @@
  * - Stopping runs the phase to the moment the feet pass each other, over the
  *   distance the body takes to stop, and the swinging foot comes down beside
  *   the standing one.
+ * - It may go another way than it faces. The steps are then worked out along
+ *   the way it goes, where every step clip goes straight ahead, so a mix of
+ *   steps ahead and to the side still goes full length and holds its feet; the
+ *   body in each is turned to face where the body does.
  * - On stairs the recorded climb is mixed with the walk until a step goes as
  *   far up and on as these stairs do, and the phase is kept so that each foot
  *   comes down on the middle of its own step.
  */
 import { Matrix4, Object3D, Quaternion, Vector3 } from "three";
-import { inSpan, within, type ClimbName, type GaitClip, type GaitClipSet, type GaitName, type GaitSide, type IdleName, type MoveName } from "./gait-clips";
+import { inSpan, within, type ClimbName, type GaitBearing, type GaitClip, type GaitClipSet, type GaitName, type GaitSide, type IdleName, type MoveName } from "./gait-clips";
 import {
   addTurn,
   copyPose,
@@ -33,6 +37,9 @@ import {
   sampleTurn,
   trackPlace,
   trackTurn,
+  turnAbout,
+  turnPlace,
+  turnPose,
   turnToward,
   type Part,
   type Pose,
@@ -42,6 +49,33 @@ import { fadeVector, spring, type Spring } from "./gait-spring";
 
 /** Below this the body is standing (m/s). */
 const STANDING_SPEED = 0.03;
+/** Going off so far from the way its steps go at once, it takes up new ones from the place in them that suits its feet (rad). */
+const ANOTHER_WAY = 0.1;
+/** What tells there: a foot that stands, how far it is off to the side of the way; one in the air, how far it is off and how much slower or faster (s); that it is another foot; and how far on or back in the steps that is. */
+const STANDS_ACROSS = 0.3;
+const SWINGS_OFF = 0.2;
+const SWINGS_SPEED = 0.02;
+const STANDS_ELSE = 0.12;
+const STEPS_OFF = 0.1;
+/** The body goes on the old way for so long meanwhile (s), and a foot further from under its hip than this after it is no good to stand on (m), by so much. */
+const GOES_ON_SECONDS = 0.05;
+const STANDS_WITHIN = 0.35;
+const STANDS_BEYOND = 4;
+/** A foot it stands on while that goes on, so long (s), is held so far from the new steps at most (m). */
+const WAY_SECONDS = 0.35;
+const HOLD_LIMIT_WAY = 0.5;
+/** One it lets go of there steps to where the new steps have it: off the floor by so much of how far it has to go, at most so far (m), and down when so near (m). */
+const STEPS_OVER = 0.5;
+const STEPS_OVER_MOST = 0.06;
+const STEPS_DOWN = 0.03;
+/** Coming to rest, a foot that is this near the floor is down (m). */
+const RESTS_UNDER = 0.01;
+/** Going so far from the way it faces it is not on a flight of stairs it faces, but on steps (rad). */
+const STAIRS_AHEAD = 0.4;
+/** To the side, the foot on that side goes first, while neither is this much further that way than standing puts it (m). */
+const LEADS = 0.12;
+/** Half the breadth of a foot (m). */
+const HALF_FOOT = 0.05;
 /** How quickly the pose follows the body's speed (half-lives, s). */
 const WEIGHT_HALF_LIFE = 0.055;
 const AIM_RISE_HALF_LIFE = 0.04;
@@ -90,6 +124,11 @@ const STOOP_HALF_LIFE = 0.025;
 const STOOP_HALF_LIFE_STEPS = 0.1;
 /** The share of the leg's length a planted foot is kept within. */
 const STRAIGHT = 0.997;
+/** Going another way or coming to rest, the heel comes up so much sooner, before the knee runs straight. */
+const STRAIGHT_WAY = 0.98;
+/** A foot further from the hip than so many legs is let go of, sooner where the body goes any way at once. */
+const REACH = 1.06;
+const REACH_WAY = 1.03;
 /** What is left to reach, the heel comes up for, the ball staying down (rad at most), until the foot is this upright, and how softly (half-life, s). */
 const HEEL_MAX = 0.6;
 const HEEL_UPRIGHT = 1.35;
@@ -206,8 +245,11 @@ export interface GaitStairs {
 }
 
 export interface GaitFrame {
-  /** Ground speed along the body's facing (m/s). */
+  /** Ground speed, along the body's facing where `bearing` says no other way (m/s). */
   speed: number;
+  /** Which way the body goes from the way it faces (rad, positive to its left), and how fast that way: less than `speed` while it is still turning to it (m/s). */
+  bearing?: number;
+  onward?: number;
   /** How fast the body is turning (rad/s, positive to its left). */
   turnRate?: number;
   /** True while the body follows the stop `planStop` gave it. */
@@ -290,6 +332,7 @@ interface Gesture {
 
 const ARM_BONE = /^(Left|Right)(Shoulder|Arm|ForeArm|Hand)/;
 const LOOPS: readonly GaitName[] = ["walk", "run", "crouchWalk", "crouchRun"];
+const BEARINGS: readonly GaitBearing[] = ["left", "right", "back"];
 const CLIMBS: readonly ClimbName[] = ["stairsUp", "stairsUpRun"];
 const IDLES: readonly IdleName[] = ["stand", "crouch"];
 
@@ -361,6 +404,13 @@ export class GaitAnimator {
   private airborne = false;
   /** The steps to come back to from this move are chosen. */
   private rejoined = false;
+  /** How long it still takes up steps another way (s). */
+  private taking = 0;
+  /** A foot it stood on there is out of reach: it takes up steps once more, but only once. */
+  private slips = false;
+  private slipped = false;
+  /** It goes any way it likes, as the body tells it, and stops at once. */
+  private free = false;
   private readonly inertia: PoseInertia;
   private readonly now: Pose;
   private readonly then: Pose;
@@ -437,6 +487,7 @@ export class GaitAnimator {
       shift: { x: 0, v: 0 },
     }));
     for (const name of [...LOOPS, ...CLIMBS, ...IDLES]) this.fits[name] = rig.fit(this.clips[name]);
+    for (const way of BEARINGS) for (const name of LOOPS) rig.fit(this.clips.bearings[way][name]);
     for (const name of LOOPS) this.speeds[name] = this.fits[name].stride / this.clips[name].seconds;
     // Standing up, walking and running count as one height: what is between them is the clips' own.
     const [stand, crouchWalk, crouchRun] = (["stand", "crouchWalk", "crouchRun"] as const).map((name) => this.hipsHeight(name) - this.hipsHeight("crouch")) as [number, number, number];
@@ -456,6 +507,7 @@ export class GaitAnimator {
 
   /** A teleport: standing, nothing held. */
   reset(): void {
+    if (this.rig) this.rig.bearing = 0;
     this.phase = this.fits.walk?.passing.right ?? 0;
     for (const s of [this.weight, this.tier, this.low, this.arms, this.pitch, this.bend, this.sink, this.stoop, this.under, this.heave, this.settled, this.climbing, this.gesturing]) s.x = s.v = 0;
     this.settled.x = this.raised.walk;
@@ -467,7 +519,8 @@ export class GaitAnimator {
     this.lastSpeed = 0;
     this.lift = 0;
     this.serial = 0;
-    this.airborne = this.rejoined = false;
+    this.airborne = this.rejoined = this.slips = false;
+    this.taking = 0;
     this.drawn = 0;
     this.inertia.clear();
     for (const f of this.feet) {
@@ -503,7 +556,7 @@ export class GaitAnimator {
     this.feet.forEach((foot, k) => {
       if (foot.swings) return;
       const side = k as 0 | 1;
-      const distance = -this.backness(foot) - this.fits.stand.tracks[side].ankle[2]! - foot.middle.z;
+      const distance = -this.backness(foot) - this.stands(side) - this.along(foot.middle);
       if (!best || distance > best.distance) best = { k: side, distance };
     });
     const found = best as { k: 0 | 1; distance: number } | null;
@@ -513,7 +566,7 @@ export class GaitAnimator {
   /** Where the phase ends for a stop from `speed`, over the `given` distance or the one that suits the feet best, and on the `standing` foot if it must. */
   private bestStop(speed: number, given: number | null, standing?: 0 | 1): Stop | null {
     const stride = this.stride(speed) * Math.max(0.35, this.weight.x);
-    const { passing } = this.steps;
+    const passing = { left: this.passing("left"), right: this.passing("right") };
     // Run the phase to the next moment the feet pass each other, or the one after if that is too close.
     let best: Stop | null = null;
     let cost = Infinity;
@@ -555,10 +608,16 @@ export class GaitAnimator {
     const { rig } = this;
     if (!rig || dt <= 0) return;
     const step = Math.min(dt, 0.1);
+    this.free = frame.bearing !== undefined;
+    const swerves = this.head(frame);
     rig.see();
     this.rise = (frame.speed - this.lastSpeed) / step;
     this.lastSpeed = frame.speed;
-    this.turnRate = frame.turnRate ?? 0;
+    // What turns the way it goes bends its steps, whether its body turns with that or not.
+    const anew = Math.abs(swerves) > ANOTHER_WAY || (this.slips && !frame.move);
+    const again = this.slips;
+    this.slips = false;
+    this.turnRate = (frame.turnRate ?? 0) + (anew ? 0 : swerves / step);
 
     const move = frame.move ?? null;
     const serial = move?.serial ?? 0;
@@ -586,8 +645,15 @@ export class GaitAnimator {
         if (frame.stopping && !this.stop && frame.speed > STANDING_SPEED) this.stop = this.bestStop(frame.speed, (frame.speed * frame.speed) / (2 * Math.max(1, -this.rise)));
       }
       this.rejoined = false;
+      if (anew && !fromMove) {
+        this.takeUp(swerves, frame.speed);
+        this.taking = WAY_SECONDS;
+        this.slipped = again;
+      }
       this.advance(step, frame);
     }
+    const taken = changed || (anew && !move);
+    this.taking = Math.max(0, this.taking - step);
     this.idle(step);
     this.settle(step, changed && fromMove);
     this.stepGesture(step, frame);
@@ -599,14 +665,14 @@ export class GaitAnimator {
     this.evaluate(this.now, 0);
     const bones = this.clips.skeleton.bones.length;
     const lift = frame.lift ?? 0;
-    if ((changed || tookOff) && this.drawn > 1) this.evaluate(this.then, step);
+    if ((taken || tookOff) && this.drawn > 1) this.evaluate(this.then, step);
     if (tookOff && !changed && this.drawn > 1) {
       const was = (this.last.hips.y - this.before.hips.y) / this.between;
       const goes = lift + (this.now.hips.y - this.then.hips.y) / step;
       this.heave.v += Math.min(0, was - goes);
     }
     spring(this.heave, 0, HEAVE_HALF_LIFE, step);
-    if (changed && this.drawn > 1) {
+    if (taken && this.drawn > 1) {
       poseDifference(this.last, this.before, this.rateLast);
       poseDifference(this.now, this.then, this.rateNow);
       for (let i = 0; i < this.rateLast.length; i++) {
@@ -623,7 +689,7 @@ export class GaitAnimator {
     this.before = this.last;
     this.last = kept;
     copyPose(this.now, this.last);
-    this.feet.forEach((foot, k) => (foot.goes = frame.speed + (this.drawn > 1 ? this.last.ankle[k as 0 | 1].z - this.before.ankle[k as 0 | 1].z : 0) / step));
+    this.feet.forEach((foot, k) => (foot.goes = (frame.onward ?? frame.speed) + (this.drawn > 1 ? this.last.ankle[k as 0 | 1].z - this.before.ankle[k as 0 | 1].z : 0) / step));
     this.now.hips.y += this.heave.x;
     for (const ankle of this.now.ankle) ankle.y += this.heave.x;
     this.between = step;
@@ -643,11 +709,111 @@ export class GaitAnimator {
     });
   }
 
+  // ------------------------------------------------------------- the way it goes
+
+  /**
+   * Look along the way the body goes from now on, and say how far that is round
+   * from the way its steps went (rad). What was drawn and what still fades are
+   * seen from there too. A move has the way the body faces.
+   */
+  private head({ speed, bearing = 0, move }: GaitFrame): number {
+    const rig = this.rig!;
+    if (!move && speed < STANDING_SPEED) return 0;
+    const by = angle((move ? 0 : bearing) - rig.bearing);
+    if (by === 0) return 0;
+    rig.bearing = angle(rig.bearing + by);
+    turnPose(this.last, -by);
+    turnPose(this.before, -by);
+    this.inertia.turn(-by);
+    this.pitch.x *= Math.cos(by);
+    this.pitch.v *= Math.cos(by);
+    return this.standing || move || this.move ? 0 : by;
+  }
+
+  /** The ways there are steps for on either side of the way it goes, and each one's share. */
+  private get ways(): Array<[GaitBearing | null, number]> {
+    const { bearing } = this.rig!;
+    if (bearing === 0) return AHEAD_ONLY;
+    const quarter = Math.abs(bearing) / (Math.PI / 2);
+    const side = bearing > 0 ? "left" : "right";
+    const shares: Array<[GaitBearing | null, number]> = quarter <= 1 ? [[null, 1 - quarter], [side, quarter]] : [[side, 2 - quarter], ["back", quarter - 1]];
+    return shares.filter(([, share]) => share > 0);
+  }
+
+  private clipFor(name: GaitName, way: GaitBearing | null): GaitClip {
+    return way ? this.clips.bearings[way][name] : this.clips[name];
+  }
+
+  private fitFor(name: GaitName, way: GaitBearing | null): ClipFit {
+    return way ? this.rig!.fit(this.clips.bearings[way][name]) : this.fits[name];
+  }
+
+  /** How far a place from the body's root, or from its ankle, is along the way it goes (m). */
+  private along({ x, z }: Vector3): number {
+    const { bearing } = this.rig!;
+    return z * Math.cos(bearing) + x * Math.sin(bearing);
+  }
+
+  /** How far along the way it goes a standing body has a foot's ankle (m). */
+  private stands(k: 0 | 1): number {
+    return this.along(scratchA.fromArray(this.fits.stand.tracks[k].ankle));
+  }
+
+  /**
+   * Going off another way at once, so far round (rad): from the place in the
+   * steps that way where the foot it stands on now, or the one that comes down
+   * where the body is going, is one to stand on, and both are nearest where
+   * they are. That foot stays where it is until its step is over.
+   */
+  private takeUp(by: number, speed: number): void {
+    this.stop = null;
+    if (this.drawn < 2) return;
+    // The body is not going the new way yet.
+    const aside = -Math.sin(by) * speed * GOES_ON_SECONDS;
+    const short = (Math.cos(by) - 1) * speed * GOES_ON_SECONDS;
+    const back = this.rig!.frameTurn.clone().invert();
+    const are = this.feet.map((foot, k) => foot.offset.clone().applyQuaternion(back).add(this.last.ankle[k as 0 | 1]).sub(scratchA.set(aside, 0, short)));
+    const under = this.feet.map((foot) => ((foot.side === "left" ? 1 : -1) * this.rig!.apart) / 2).map((x) => turnPlace(new Vector3(x, 0, 0), -this.rig!.bearing));
+    const was = this.phase;
+    const off = [0, 0];
+    let best = Infinity;
+    for (let i = 0; i < 64; i++) {
+      const at = i / 64;
+      const parts = this.locomotionParts(at);
+      const stands = this.feet.map((foot) => this.grips(foot.side, at));
+      let cost = STEPS_OFF * (2 * halfTurn((at - was) / 2)) ** 2;
+      if (this.feet.some((foot) => foot.held) && !this.feet.some((foot, k) => foot.held && stands[k])) cost += STANDS_ELSE;
+      const far = this.feet.map((foot, k) => {
+        const moves = this.footMoves(parts, k as 0 | 1);
+        const is = are[k]!;
+        const apart = feetAt.sub(is);
+        if (stands[k]) {
+          const beyond = Math.hypot(is.x - under[k]!.x, is.z - under[k]!.z) - STANDS_WITHIN;
+          cost += apart.z ** 2 + STANDS_ACROSS * apart.x ** 2 + apart.y ** 2 + STANDS_BEYOND * Math.max(0, beyond) ** 2;
+        } else cost += SWINGS_OFF * apart.lengthSq() + (foot.held ? 0 : moves * SWINGS_SPEED ** 2);
+        return Math.hypot(apart.x, apart.z);
+      });
+      if (cost >= best) continue;
+      best = cost;
+      this.phase = at;
+      far.forEach((d, k) => (off[k] = d));
+    }
+    this.feet.forEach((foot, k) => {
+      if (foot.held) foot.room = Math.max(foot.room, Math.min(HOLD_LIMIT_WAY, off[k]! + HOLD_LIMIT));
+    });
+  }
+
   // ------------------------------------------------------------- the phase
 
-  /** The steps this body is taking: walking ones, or crouched. */
-  private get steps(): ClipFit {
-    return this.low.x > 0.5 ? this.fits.crouchWalk : this.fits.walk;
+  /** The steps this body is taking, walking ones or crouched, the ways it goes, and the share of each. */
+  private get steps(): Array<[ClipFit, number]> {
+    const name = this.low.x > 0.5 ? "crouchWalk" : "walk";
+    return this.ways.map(([way, share]) => [this.fitFor(name, way), share]);
+  }
+
+  /** When the feet pass each other with one of them standing. */
+  private passing(side: GaitSide): number {
+    return this.steps.reduce((sum, [fit, share]) => sum + share * fit.passing[side], 0);
   }
 
   /** The speed at which a step is taken at full length. */
@@ -704,7 +870,8 @@ export class GaitAnimator {
     this.climbing.x = this.onStairs > 0 ? clamp(this.climbing.x, 0, 1) : moving ? 1 : 0;
     if (!this.stop && moving) {
       const stride = Math.min(flat * longer, full) * (1 - this.onStairs) + this.cycle * longer * this.onStairs;
-      const ground = clamp(speed - this.turnRate * this.under.x, speed * UNDER_LEAST, speed * UNDER_MOST);
+      const onward = Math.max(0, frame.onward ?? speed);
+      const ground = clamp(onward - this.turnRate * this.under.x, onward * UNDER_LEAST, onward * UNDER_MOST);
       this.phase = wrap01(this.phase + (ground * dt) / stride);
       this.ground = stride;
     }
@@ -717,14 +884,14 @@ export class GaitAnimator {
   }
 
   /** How far along the stairs' steps it is (m): past the middle of the one it is on, or before the first. */
-  private get along(): number {
+  private get upStairs(): number {
     const { before, past } = this.stairs!;
     return before > 0 ? -before : past;
   }
 
   /** The stairs as they are now, taken up and let go of without a jump. */
   private meetStairs(dt: number, frame: GaitFrame, atOnce: boolean): void {
-    const stairs = frame.stairs ?? null;
+    const stairs = Math.abs(this.rig!.bearing) < STAIRS_AHEAD ? (frame.stairs ?? null) : null;
     if (stairs) this.stairs = stairs;
     else if (this.onStairs === 0) this.stairs = null;
     const toward = (now: number, target: number, most: number) => clamp(target, now - most, now + most);
@@ -785,7 +952,7 @@ export class GaitAnimator {
     // On the way there the steps come down evenly to the stairs' own.
     const even = stride - this.cycle;
     const mean = Math.abs(even) < 0.01 ? stride : even / Math.log(stride / this.cycle);
-    const off = halfTurn(this.phaseAt(0) + (before > 0 ? -before / mean : this.along / this.cycle) - this.phase);
+    const off = halfTurn(this.phaseAt(0) + (before > 0 ? -before / mean : this.upStairs / this.cycle) - this.phase);
     const over = before > 0 ? Math.max(before, 1.5 * tread) : this.cycle;
     return clamp(1 / Math.max(0.1, 1 + (off * mean) / over), MEET_LEAST, MEET_MOST);
   }
@@ -806,10 +973,11 @@ export class GaitAnimator {
 
   /** How far ahead of where the body is the clips' foot comes down, its middle (m). In a stop, that is where it stands at the end of it. */
   private landsAhead(k: 0 | 1): number {
-    if (this.stop) return this.stop.distance - this.stop.travelled + this.fits.stand.tracks[k].ankle[2]! + this.feet[k]!.middle.z;
+    const middle = this.along(this.feet[k]!.middle);
+    if (this.stop) return this.stop.distance - this.stop.travelled + this.stands(k) + middle;
     const down = k / 2;
-    const steps = this.locomotionParts(down).reduce((sum, { clip, weight, at }) => sum + weight * trackPlace(this.rig!.fit(clip).tracks[k], at, scratchA).z, 0);
-    return wrap01(down - this.phase) * this.ground + steps + this.feet[k]!.middle.z;
+    const steps = this.locomotionParts(down).reduce((sum, part) => sum + part.weight * this.footIn(part, k, part.at, scratchA).z, 0);
+    return wrap01(down - this.phase) * this.ground + steps + middle;
   }
 
   /** How far it is from there to the middle of the step it is on (m); off the stairs, nought. */
@@ -827,7 +995,7 @@ export class GaitAnimator {
   /** How much further it has to come down to be on a step, or less far for its toes to be before it (m). */
   private offEdge(k: 0 | 1, lands: number): number {
     if (this.near <= 0 || !this.floorAt) return 0;
-    const { tip } = this.feet[k]!;
+    const tip = Math.max(HALF_FOOT, this.feet[k]!.tip * Math.abs(Math.cos(this.rig!.bearing)));
     const floorAt = (far: number) => {
       wanted.set(this.last.ankle[k].x, 0, lands + far).applyMatrix4(this.rig!.frame);
       return this.floorAt!(wanted.x, wanted.z) ?? -Infinity;
@@ -845,7 +1013,7 @@ export class GaitAnimator {
     if (!stairs || this.onStairs <= 0 || stairs.left <= 0) return null;
     const to = -this.fits.stand.stance.z;
     const least = (speed * speed) / (2 * STAIRS_BRAKE);
-    const distance = least + wrap01((to - this.along - least) / stairs.tread) * stairs.tread;
+    const distance = least + wrap01((to - this.upStairs - least) / stairs.tread) * stairs.tread;
     const by = distance / this.cycle;
     return { from: this.phase, by: Math.max(0.02, by + halfTurn(this.phaseAt(to) - this.phase - by)), distance, travelled: 0, pace: 1 };
   }
@@ -891,24 +1059,28 @@ export class GaitAnimator {
   }
 
   /**
-   * Start with the foot that is further back, from the moment of the walk
-   * whose standing foot is where this body's standing foot already is.
+   * Start with the foot that is further back, or to the side with the foot on
+   * that side, from the moment of the walk whose standing foot is where this
+   * body's standing foot already is.
    */
   private chooseFirstFoot(): void {
     const [left, right] = this.feet as [Foot, Foot];
-    const stand = this.backness(left) - this.backness(right) > 0.02 ? 1 : 0;
+    const across = Math.sin(this.rig!.bearing);
+    // How much further back than it stands the left is than the right.
+    const behind = this.backness(left) - this.backness(right) + this.rig!.apart * across;
+    const toSide = Math.abs(across) > 0.5 && Math.abs(behind) < LEADS;
+    const stand = (toSide ? across > 0 : behind > 0.02) ? 1 : 0;
     if (this.onStairs > 0.5) {
-      this.phase = wrap01(this.phaseAt(this.along) + stand / 2 - STARTS_SOONER);
+      this.phase = wrap01(this.phaseAt(this.upStairs) + stand / 2 - STARTS_SOONER);
       this.aim = 1;
       return;
     }
     const z = -this.backness(this.feet[stand]!);
-    const { passing, tracks } = this.steps;
-    const middle = passing[stand === 0 ? "left" : "right"];
+    const { steps } = this;
+    const middle = this.passing(stand === 0 ? "left" : "right");
     let best = Infinity;
     for (let d = -0.12; d <= 0.1; d += 0.01) {
-      trackPlace(tracks[stand]!, middle + d, scratchA);
-      const gap = Math.abs(scratchA.z - z);
+      const gap = Math.abs(steps.reduce((sum, [fit, share]) => sum + share * trackPlace(fit.tracks[stand], middle + d, scratchA).z, 0) - z);
       if (gap < best) {
         best = gap;
         this.phase = wrap01(middle + d);
@@ -938,7 +1110,8 @@ export class GaitAnimator {
 
   /** One cycle's ground at this speed, at the clips' own step length (m). */
   private stride(speed: number): number {
-    return this.loops(speed).reduce((s, [name, w]) => s + w * this.fits[name].stride, 0);
+    const { ways } = this;
+    return this.loops(speed).reduce((s, [name, w]) => s + w * ways.reduce((sum, [way, share]) => sum + share * this.fitFor(name, way).stride, 0), 0);
   }
 
   /** Whether a foot whose ball is `height` above the floor is standing on it. */
@@ -951,21 +1124,32 @@ export class GaitAnimator {
       return height < LIFTED * 2 && down[side].some((span) => within(this.move!.at, span));
     }
     if (height > (this.stop && this.onStairs > 0 && !held ? LIFTED_STAIRS : LIFTED)) return false;
-    if (this.stepping < 0.25) return true;
+    return this.stepping < 0.25 || (this.rests && height < RESTS_UNDER) || this.grips(side, this.phase);
+  }
+
+  /** Whether it comes to rest, or is at rest, wherever it was in a step. */
+  private get rests(): boolean {
+    return this.free && !this.move && (this.aim < this.weight.x - 0.01 || this.stepping < 0.25);
+  }
+
+  /** Whether the steps have a foot on the floor at a place in them. */
+  private grips(side: GaitSide, at: number): boolean {
     let start = 0;
     let end = 0;
     let all = 0;
-    const steps: Array<[StepName, number]> = this.onStairs < 1 ? this.loops(this.tier.x).map(([name, w]) => [name, w * (1 - this.onStairs)]) : [];
+    const { ways } = this;
+    const steps: Array<[GaitClip, number]> =
+      this.onStairs < 1 ? this.loops(this.tier.x).flatMap(([name, w]) => ways.map(([way, share]): [GaitClip, number] => [this.clipFor(name, way), w * share * (1 - this.onStairs)])) : [];
     const climbs = this.climb.shares.reduce((sum, [, share]) => sum + share, 0);
-    if (this.onStairs > 0 && climbs > 0) steps.push(...this.climb.shares.map(([name, w]): [StepName, number] => [name, (w * this.onStairs) / climbs]));
-    for (const [name, w] of steps) {
-      const contact = this.clips[name][side];
+    if (this.onStairs > 0 && climbs > 0) steps.push(...this.climb.shares.map(([name, w]): [GaitClip, number] => [this.clips[name], (w * this.onStairs) / climbs]));
+    for (const [clip, w] of steps) {
+      const contact = clip[side];
       if (!contact) continue;
       start += w * contact.grip[0];
       end += w * contact.grip[1];
       all += w;
     }
-    return all > 0 && inSpan(this.phase, [start / all, end / all]);
+    return all > 0 && inSpan(at, [start / all, end / all]);
   }
 
   // ------------------------------------------------------------- the moves
@@ -1022,18 +1206,28 @@ export class GaitAnimator {
   private feetApart(parts: readonly Part[]): number {
     let sum = 0;
     for (const k of [0, 1] as const) {
-      feetAt.set(0, 0, 0);
-      feetWere.set(0, 0, 0);
-      for (const { clip, weight, at, rate } of parts) {
-        const track = this.rig!.fit(clip).tracks[k];
-        feetAt.addScaledVector(trackPlace(track, at, scratchA), weight);
-        feetWere.addScaledVector(trackPlace(track, at - rate * A_MOMENT, scratchA), weight);
-      }
-      feetWere.sub(feetAt).multiplyScalar(-1 / A_MOMENT);
-      speedWas.copy(this.last.ankle[k]).sub(this.before.ankle[k]).multiplyScalar(1 / this.between);
-      sum += feetAt.distanceToSquared(this.last.ankle[k]) + speedWas.distanceToSquared(feetWere) * SPEED_COUNTS * SPEED_COUNTS;
+      const speed = this.footMoves(parts, k);
+      sum += feetAt.distanceToSquared(this.last.ankle[k]) + speed * SPEED_COUNTS * SPEED_COUNTS;
     }
     return sum;
+  }
+
+  /** Where the parts of a pose have a foot, in `feetAt`, and how far off its speed is from the foot last drawn's (m/s squared). */
+  private footMoves(parts: readonly Part[], k: 0 | 1): number {
+    feetAt.set(0, 0, 0);
+    feetWere.set(0, 0, 0);
+    for (const part of parts) {
+      feetAt.addScaledVector(this.footIn(part, k, part.at, scratchA), part.weight);
+      feetWere.addScaledVector(this.footIn(part, k, part.at - part.rate * A_MOMENT, scratchA), part.weight);
+    }
+    feetWere.sub(feetAt).multiplyScalar(-1 / A_MOMENT);
+    speedWas.copy(this.last.ankle[k]).sub(this.before.ankle[k]).multiplyScalar(1 / this.between);
+    return speedWas.distanceToSquared(feetWere);
+  }
+
+  /** Where a part of the pose has a foot's ankle at a place in its clip. */
+  private footIn({ clip, goes = 0 }: Part, k: 0 | 1, at: number, into: Vector3): Vector3 {
+    return turnPlace(trackPlace(this.rig!.fit(clip).tracks[k], at, into), goes);
   }
 
   /** Back to walking or standing from a move: at full stride for the speed, from the moment whose feet fit best. */
@@ -1046,10 +1240,15 @@ export class GaitAnimator {
     this.standing = share === 0;
     this.idled.stand = this.idled.crouch = 0;
     if (share === 0) {
-      this.phase = this.steps.passing.right;
+      this.phase = this.passing("right");
       return;
     }
     this.phaseRate = speed / (this.stride(speed) * Math.max(0.35, share));
+    this.suitFeet();
+  }
+
+  /** The place in the steps whose feet are nearest those last drawn. */
+  private suitFeet(): void {
     let best = Infinity;
     for (let i = 0; i < 64; i++) {
       const cost = this.feetApart(this.locomotionParts(i / 64));
@@ -1118,27 +1317,38 @@ export class GaitAnimator {
     const w = this.weight.x;
     const low = this.low.x;
     const on = this.onStairs;
+    const { bearing } = this.rig!;
+    const { ways } = this;
     const parts: Part[] = [];
-    const add = (name: StepName | IdleName, weight: number, arms: number, at: number, rate: number) => {
-      if (weight > 0 || arms > 0) parts.push({ clip: this.clips[name], weight, arms, floor: this.fits[name].floor, at, rate });
+    // A step goes the way the body does, and its body is turned to face where that faces. Standing, all of it is.
+    const add = (name: StepName | IdleName, weight: number, arms: number, at: number, rate: number, goes = 0) => {
+      if (weight > 0 || arms > 0) parts.push({ clip: this.clips[name], weight, arms, floor: this.fits[name].floor, at, rate, faces: -bearing, goes });
     };
     const climbs = new Map(on > 0 ? this.climb.shares.map(([name, share]): [StepName, number] => [name, share * on * this.climbing.x]) : []);
     const stands = on - [...climbs.values()].reduce((sum, share) => sum + share, 0);
     for (const name of IDLES) {
       const weight = (1 - on) * (1 - w) * (name === "crouch" ? low : 1 - low) + (name === "stand" ? stands : 0);
-      add(name, weight, weight, this.idled[name], 1 / this.clips[name].seconds);
+      add(name, weight, weight, this.idled[name], 1 / this.clips[name].seconds, -bearing);
     }
     const legs = new Map(this.loops(this.tier.x));
     const arms = new Map(this.loops(this.tier.x, this.arms.x));
+    const ahead = ways.reduce((sum, [way, share]) => sum + (way ? 0 : share), 0);
     for (const name of LOOPS) {
       const climb = climbs.get(name) ?? 0;
-      const flat = (1 - on) * w * (legs.get(name) ?? 0);
+      const flat = (1 - on) * w * ahead * (legs.get(name) ?? 0);
       // Round a curve, the run's legs and trunk are the recorded run round one; its arms stay the run's.
       const bent = name === "run" ? flat * Math.abs(this.bend.x) : 0;
-      add(name, flat - bent + climb, (1 - on) * w * (arms.get(name) ?? 0) + climb, phase, this.phaseRate);
+      add(name, flat - bent + climb, (1 - on) * w * ahead * (arms.get(name) ?? 0) + climb, phase, this.phaseRate);
       if (bent > 0) {
         const clip = this.clips.runBend[this.bend.x > 0 ? "left" : "right"];
-        parts.push({ clip, weight: bent, arms: 0, floor: this.rig!.fit(clip).floor, at: phase, rate: this.phaseRate });
+        parts.push({ clip, weight: bent, arms: 0, floor: this.rig!.fit(clip).floor, at: phase, rate: this.phaseRate, faces: -bearing });
+      }
+      for (const [way, share] of ways) {
+        const legsShare = (1 - on) * w * share * (legs.get(name) ?? 0);
+        const armsShare = (1 - on) * w * share * (arms.get(name) ?? 0);
+        if (!way || (legsShare <= 0 && armsShare <= 0)) continue;
+        const clip = this.clipFor(name, way);
+        parts.push({ clip, weight: legsShare, arms: armsShare, floor: this.rig!.fit(clip).floor, at: phase, rate: this.phaseRate, faces: angle(clip.bearing! - bearing) });
       }
     }
     for (const name of CLIMBS) add(name, climbs.get(name) ?? 0, climbs.get(name) ?? 0, phase, this.phaseRate);
@@ -1154,7 +1364,7 @@ export class GaitAnimator {
     if (g?.whole && this.gesturing.x > 0) {
       const x = this.gesturing.x;
       parts = parts.map((part) => ({ ...part, weight: part.weight * (1 - x), arms: (part.arms ?? part.weight) * (1 - x) }));
-      parts.push({ clip: g.clip, weight: x, floor: rig.fit(g.clip).floor, at: g.at, rate: 1 / g.clip.seconds });
+      parts.push({ clip: g.clip, weight: x, floor: rig.fit(g.clip).floor, at: g.at, rate: 1 / g.clip.seconds, faces: -rig.bearing, goes: -rig.bearing });
     }
     into.hips.set(0, 0, 0);
     for (const k of [0, 1] as const) {
@@ -1162,14 +1372,18 @@ export class GaitAnimator {
       into.turn[k].set(0, 0, 0, 0);
     }
     for (const q of into.q) q.set(0, 0, 0, 0);
-    for (const { clip, weight, arms = weight, floor, at, rate } of parts) {
+    for (const part of parts) {
+      const { clip, weight, arms = weight, floor, at, rate, faces = 0, goes = 0 } = part;
       const u = at - rate * ago;
-      into.hips.addScaledVector(rig.hipsIn(clip, u, floor, scratchA), weight);
-      into.q.forEach((q, i) => addTurn(q, sampleTurn(clip, u, i, bones.length, scratchQ), this.armBones[i] ? arms : weight));
+      into.hips.addScaledVector(turnPlace(rig.hipsIn(clip, u, floor, scratchA), goes), weight);
+      into.q.forEach((q, i) => {
+        sampleTurn(clip, u, i, bones.length, scratchQ);
+        addTurn(q, i === 0 ? turnAbout(scratchQ, faces) : scratchQ, this.armBones[i] ? arms : weight);
+      });
       const { tracks } = rig.fit(clip);
       for (const k of [0, 1] as const) {
-        into.ankle[k].addScaledVector(trackPlace(tracks[k], u, scratchA), weight);
-        addTurn(into.turn[k], trackTurn(tracks[k], u, scratchQ), weight);
+        into.ankle[k].addScaledVector(this.footIn(part, k, u, scratchA), weight);
+        addTurn(into.turn[k], turnAbout(trackTurn(tracks[k], u, scratchQ), faces), weight);
       }
     }
     into.hips.y += this.unsettled;
@@ -1233,6 +1447,8 @@ export class GaitAnimator {
   private *underSole(foot: Foot, most: number, goes: readonly number[]): Generator<[floor: number, point: number]> {
     // Not from its ankle to its ball: those are one over the other as it goes up on its toes.
     ahead.set(Math.sin(foot.faces), 0, Math.cos(foot.faces));
+    const goesOn = this.onward(foot);
+    onward.set(Math.sin(goesOn), 0, Math.cos(goesOn));
     scratchB.addVectors(toeAt, ankleAt).divideScalar(2);
     for (const { on, at } of foot.sole) {
       on.localToWorld(scratchA.copy(at));
@@ -1241,8 +1457,8 @@ export class GaitAnimator {
       const x = scratchA.x + foot.offset.x - ahead.x * along;
       const z = scratchA.z + foot.offset.z - ahead.z * along;
       for (const far of goes) {
-        const to = clamp(along, -most, most) + far;
-        const y = this.floorAt!(x + ahead.x * to, z + ahead.z * to);
+        const to = clamp(along, -most, most);
+        const y = this.floorAt!(x + ahead.x * to + onward.x * far, z + ahead.z * to + onward.z * far);
         if (y !== null) yield [y, scratchA.y];
       }
     }
@@ -1303,9 +1519,16 @@ export class GaitAnimator {
     return !this.move && !this.stairs && this.near > 0 && foot.goes > LEAVES && this.clearOfSteps(foot) > foot.offset.y + LEAVES_UNDER;
   }
 
+  /** Which way a foot in the air goes over the ground (rad): where it points, or where the body goes if that is another way. */
+  private onward({ faces }: Foot): number {
+    const { bearing, frameTurn } = this.rig!;
+    return bearing === 0 ? faces : faces + angle(yawOf(frameTurn) - faces) * Math.min(1, Math.abs(bearing) / STAIRS_AHEAD);
+  }
+
   /** A foot going up over the edge of a step waits before it while it is not high enough. */
   private waits(foot: Foot): void {
-    ahead.set(Math.sin(foot.faces), 0, Math.cos(foot.faces));
+    const goesOn = this.onward(foot);
+    ahead.set(Math.sin(goesOn), 0, Math.cos(goesOn));
     let back = 0;
     for (const { on, at } of foot.sole) {
       on.localToWorld(scratchA.copy(at)).add(foot.offset);
@@ -1320,6 +1543,16 @@ export class GaitAnimator {
     foot.offset.addScaledVector(ahead, -back);
     const on = foot.offsetSpeed.x * ahead.x + foot.offsetSpeed.z * ahead.z;
     if (on > 0) foot.offsetSpeed.addScaledVector(ahead, -on);
+  }
+
+  /** How high the lowest of a foot's heel, ball and toes' tip (`from` up to `to`) is in the pose, each of them on the floor at rest (m). */
+  private lowestSole(foot: Foot, from: number, to: number): number {
+    let y = Infinity;
+    for (let i = from; i < to; i++) {
+      const { on, at } = foot.sole[i]!;
+      y = Math.min(y, on.localToWorld(soleAt.copy(at)).y);
+    }
+    return y;
   }
 
   /** How far the pose tips a foot, heel over ball (rad). */
@@ -1343,35 +1576,45 @@ export class GaitAnimator {
     // Off stairs the clips' own floor is flat.
     const down = this.down(foot, toeAt.y - foot.toeRest - groundAt.y - stands * onStairs) && !this.leaves(foot);
     foot.swings = !down;
-    if (!down) {
-      foot.held = false;
+    const far = Math.hypot(foot.offset.x, foot.offset.z);
+    // Coming to rest wherever it is in a step, one foot goes to its place and then the other.
+    const { rests } = this;
+    const steps = !this.move && (this.taking > 0 || rests);
+    const other = this.feet[foot === this.feet[0] ? 1 : 0]!;
+    const waits = rests && !other.held && (other.swings || other.spent);
+    if (!down || (steps && far < STEPS_DOWN)) {
+      foot.held &&= down;
       foot.spent = false;
-    } else if (!foot.held && !foot.spent) {
+    }
+    if (down && !foot.held && !foot.spent) {
       foot.held = true;
       foot.hold.copy(toeAt).add(foot.offset);
       foot.holdYaw = points + foot.twist.x;
-      foot.room = HOLD_LIMIT;
+      foot.room = this.taking > 0 ? HOLD_LIMIT_WAY : HOLD_LIMIT;
     }
     foot.need = 0;
     if (foot.held) {
       wanted.set(foot.hold.x - toeAt.x, 0, foot.hold.z - toeAt.z);
       const still = this.move ? !this.moveClip!.travel : this.stepping < 0.25;
-      const most = HOLD_LIMIT_BEND + (HOLD_LIMIT_BEND_LOW - HOLD_LIMIT_BEND) * this.low.x;
-      foot.room = Math.max(foot.room, HOLD_LIMIT + (most - HOLD_LIMIT) * Math.min(1, Math.abs(this.turnRate) / BEND_FULL));
+      const bend = HOLD_LIMIT_BEND + (HOLD_LIMIT_BEND_LOW - HOLD_LIMIT_BEND) * this.low.x;
+      foot.room = Math.max(foot.room, HOLD_LIMIT + (bend - HOLD_LIMIT) * Math.min(1, Math.abs(this.turnRate) / BEND_FULL));
       // A travelling move that stands on this foot holds it as far as it can reach, as a turn's bend does at its lowest.
       if (this.move && !this.move.air && this.moveClip!.travel) foot.room = Math.max(foot.room, HOLD_LIMIT_BEND_LOW);
-      scratchA.copy(ankleAt).add(wanted);
+      // It turns on its ball: where the foot turned from the pose has its ankle is what bends the leg.
+      const most = Math.max(still ? TWIST_LIMIT_STANDING : TWIST_LIMIT, Math.abs(foot.twist.x) - PIVOT_RATE * dt);
+      const twist = clamp(angle(foot.holdYaw - points), -most, most);
+      scratchA.subVectors(ankleAt, toeAt).applyQuaternion(scratchQ.setFromAxisAngle(UP, twist)).add(toeAt).add(wanted);
+      const bends = this.free ? Math.hypot(scratchA.x - ankleAt.x, scratchA.z - ankleAt.z) : Infinity;
       scratchA.y += foot.offset.y * this.near;
       // Bending the knees a little keeps the foot within reach.
       const across = Math.hypot(scratchA.x - hipAt.x, scratchA.z - hipAt.z);
       const straight = foot.legLength * STRAIGHT;
       foot.need = across < straight ? Math.max(0, hipAt.y + this.stoop.x - scratchA.y - Math.sqrt(straight * straight - across * across)) : 0;
-      if (wanted.length() > (still ? HOLD_LIMIT_STANDING : foot.room) || scratchA.distanceTo(hipAt) > foot.legLength * 1.06 + (STOOP_STEPS - this.stoop.x) * this.near) {
+      if (Math.min(bends, wanted.length()) > (waits ? HOLD_LIMIT_WAY : still ? HOLD_LIMIT_STANDING : foot.room) || scratchA.distanceTo(hipAt) > foot.legLength * (this.free && !this.move ? REACH_WAY : REACH) + (STOOP_STEPS - this.stoop.x) * this.near) {
         foot.held = false;
         foot.spent = true;
+        this.slips ||= this.taking > 0 && !this.slipped && !still;
       } else {
-        const most = Math.max(still ? TWIST_LIMIT_STANDING : TWIST_LIMIT, Math.abs(foot.twist.x) - PIVOT_RATE * dt);
-        const twist = clamp(angle(foot.holdYaw - points), -most, most);
         foot.holdYaw = points + twist;
         foot.twist.v = (twist - foot.twist.x) / dt;
         foot.twist.x = twist;
@@ -1404,15 +1647,24 @@ export class GaitAnimator {
     const most = NEAR_LIMIT + ((down ? STEP_LIMIT : CLEAR_LIMIT) - NEAR_LIMIT) * onStairs;
     const limit = FLOOR_LIMIT + (most - FLOOR_LIMIT) * this.near;
     const floor = air ? 0 : clamp(down ? stands - sole : this.near > 0 ? Math.max(stands * (1 - onStairs), this.clearOfSteps(foot)) : Math.max(0, -sole), -limit, limit);
+    const over = steps && !foot.held ? Math.min(STEPS_OVER_MOST, STEPS_OVER * far) : 0;
     vertical.x = clamp(height + this.stays(foot, sole, air), Math.min(height, -limit), Math.max(height, limit));
     vertical.v = rise;
-    foot.offset.y = spring(vertical, floor, FLOOR_HALF_LIFE, dt);
+    foot.offset.y = spring(vertical, over > 0 ? Math.max(floor, (down ? -sole : 0) + over) : floor, FLOOR_HALF_LIFE, dt);
     foot.offsetSpeed.y = vertical.v;
+    // Heel and ball stay out of the floor, however the pose tips the foot and however long it is: lifted for this
+    // frame only, so the foot goes up again with the clip, not after it. A planted foot minds only its ball, its heel
+    // being up. The toes bend up off the floor rather than go through it (`toesUp`).
+    const floored = !air && this.near <= 0;
+    const lift = floored ? Math.max(0, groundAt.y - this.lowestSole(foot, foot.held ? 1 : 0, 2) - foot.offset.y) : 0;
     if (!foot.held && !this.move && !this.stairs && this.near > 0 && foot.goes > 0) this.waits(foot);
 
     const twist = foot.twist.x;
     if (!foot.held) spring(foot.heel, 0, RELEASE_HALF_LIFE, dt);
-    if (foot.offset.lengthSq() < 1e-8 && Math.abs(twist) < 1e-4 && foot.heel.x < 1e-3) return;
+    if (foot.offset.lengthSq() < 1e-8 && lift < 1e-6 && Math.abs(twist) < 1e-4 && foot.heel.x < 1e-3) {
+      if (floored) this.toesUp(foot);
+      return;
+    }
     const upright = Math.max(0, HEEL_UPRIGHT - this.tipped(foot));
     foot.ankle.getWorldQuaternion(blend);
     scratchB.copy(ankleAt);
@@ -1427,16 +1679,19 @@ export class GaitAnimator {
     }
     scratchB.add(foot.offset);
     scratchA.copy(toeAt).add(foot.offset);
+    scratchB.y += lift;
+    scratchA.y += lift;
     ahead.set(Math.sin(points + twist), 0, Math.cos(points + twist));
     axis.crossVectors(UP, ahead);
     const raised = (heel: number) => wanted.subVectors(scratchB, scratchA).applyQuaternion(scratchQ.setFromAxisAngle(axis, heel)).add(scratchA);
     if (foot.held) {
       let heel = 0;
-      if (raised(0).distanceTo(hipAt) > foot.legLength * STRAIGHT) {
+      const stretch = foot.legLength * (steps ? STRAIGHT_WAY : STRAIGHT);
+      if (raised(0).distanceTo(hipAt) > stretch) {
         let most = HEEL_MAX;
         for (let i = 0; i < 8; i++) {
           const half = (heel + most) / 2;
-          if (raised(half).distanceTo(hipAt) > foot.legLength * STRAIGHT) heel = half;
+          if (raised(half).distanceTo(hipAt) > stretch) heel = half;
           else most = half;
         }
       }
@@ -1448,6 +1703,22 @@ export class GaitAnimator {
       reach(foot, wanted, blend.premultiply(scratchQ));
       premultiplyWorld(foot.toe, scratchQ.invert());
     } else reach(foot, scratchB, blend);
+    if (floored) this.toesUp(foot);
+  }
+
+  /** Toes bend up about their joint against the floor, as toes do, rather than go through it. */
+  private toesUp(foot: Foot): void {
+    const tip = foot.sole[2]!;
+    foot.toe.updateWorldMatrix(true, false);
+    foot.toe.getWorldPosition(jointAt);
+    tip.on.localToWorld(soleAt.copy(tip.at)).sub(jointAt);
+    const length = soleAt.length();
+    const rise = groundAt.y - jointAt.y;
+    if (soleAt.y >= rise - 1e-4 || length < 1e-6 || Math.abs(rise) >= length) return;
+    const across = Math.sqrt(length * length - rise * rise) / Math.max(1e-6, Math.hypot(soleAt.x, soleAt.z));
+    tipTo.set(soleAt.x * across, rise, soleAt.z * across);
+    premultiplyWorld(foot.toe, toeTurn.setFromUnitVectors(soleAt.normalize(), tipTo.normalize()));
+    foot.toe.updateWorldMatrix(false, true);
   }
 }
 
@@ -1457,6 +1728,7 @@ const halfTurn = (x: number) => x - Math.round(2 * x) / 2;
 const yawOf = (q: Quaternion) => 2 * Math.atan2(q.y, q.w);
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+const AHEAD_ONLY: Array<[GaitBearing | null, number]> = [[null, 1]];
 const UP = new Vector3(0, 1, 0);
 const vertical: Spring = { x: 0, v: 0 };
 const scratchA = new Vector3();
@@ -1471,6 +1743,11 @@ const toeAt = new Vector3();
 const ankleAt = new Vector3();
 const hipAt = new Vector3();
 const groundAt = new Vector3();
+const soleAt = new Vector3();
+const jointAt = new Vector3();
+const tipTo = new Vector3();
+const toeTurn = new Quaternion();
 const wanted = new Vector3();
 const ahead = new Vector3();
+const onward = new Vector3();
 const axis = new Vector3();

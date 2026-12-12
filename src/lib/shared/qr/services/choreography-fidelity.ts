@@ -333,19 +333,6 @@ export function findChoreographyMismatch(
   return null;
 }
 
-/** Whether two sequences play the same choreography (`expected` testifies). */
-export function playsSameChoreography(
-  expected: SequenceData | LooseSequence,
-  actual: SequenceData | LooseSequence
-): boolean {
-  return (
-    findChoreographyMismatch(
-      projectChoreography(expected),
-      projectChoreography(actual)
-    ) === null
-  );
-}
-
 /** Per-hand prop codes the wire header carries; part of a code's identity. */
 function headerProps(sequence: LooseSequence): { left: string; right: string } {
   const startBeat = startBeatOf(sequence) ?? contentStepsOf(sequence.steps)[0];

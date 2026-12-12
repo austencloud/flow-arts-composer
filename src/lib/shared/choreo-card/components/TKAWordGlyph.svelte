@@ -1,11 +1,7 @@
 <script lang="ts">
   import { getGlyphCache } from "#lib/shared/render/get-glyph-cache.js";
   import { isDashLetter, getBaseLetter } from "#lib/shared/pictograph/tka-glyph/utils/letter-image-getter.js";
-  import {
-    compressWord,
-    parseWordNotation,
-    stripWordNotation,
-  } from "#lib/shared/foundation/utils/word-simplifier.js";
+  import { spellWordHeading } from "#lib/shared/foundation/utils/word-simplifier.js";
   import {
     getSkewBraceInk,
     skewBraceInkFontScale,
@@ -40,12 +36,12 @@
 
   // Glyph images exist for letters only; braces are drawn as text. A word
   // that is one whole skewed span (every rotate-45 fuse) gets a pair around
-  // the row. Partial spans render their letters without braces here.
-  const segments = $derived(word ? compressWord(stripWordNotation(word)) : []);
-  const wholeWordSkewed = $derived.by(() => {
-    const units = parseWordNotation(word ?? "");
-    return units.length > 0 && units.every((unit) => unit.skewed);
-  });
+  // the row. A partly skewed word is spelled out the way WordHeader spells
+  // it, so each pair can sit at its span's real boundaries.
+  // The heading painted on a saved card spells its word with the same rule.
+  const { segments, wholeWordSkewed, partialSpans } = $derived(
+    spellWordHeading(word)
+  );
   const hasGroups = $derived(segments.length > 1 || segments.some((segment) => segment.repeat > 1));
   const neededBaseLetters = $derived.by(() => [
     ...new Set(
@@ -91,6 +87,33 @@
   }
 </script>
 
+{#snippet brace(mark: string, margin = "")}
+  <span class="skew-brace" style="font-size: {height * BRACE_SCALE}px; height: {height}px; top: {-BRACE_DROP}em; {margin}">{mark}</span>
+{/snippet}
+
+{#snippet glyph(token: string)}
+  {@const baseLetter = isDashLetter(token) ? getBaseLetter(token) : token}
+  {@const dataUrl = getGlyphUrl(baseLetter)}
+  {@const isAlpha = baseLetter === 'α'}
+  <span class="glyph" style="gap: {height * DASH_GAP_RATIO}px;">
+    {#if dataUrl}
+      <img src={dataUrl} alt={token} height={height} draggable="false" class:alpha-baseline={isAlpha} />
+    {:else}
+      <span
+        class="glyph-fallback"
+        class:alpha-baseline={isAlpha}
+        style="height: {height}px; font-size: {height}px;"
+      >{baseLetter}</span>
+    {/if}
+    {#if isDashLetter(token)}
+      <span
+        class="dash-bar"
+        style="height: {height * DASH_HEIGHT_RATIO}px; width: {height * DASH_WIDTH_RATIO}px;"
+      ></span>
+    {/if}
+  </span>
+{/snippet}
+
 {#if segments.length > 0}
   <div
     class="tka-word-glyph"
@@ -104,43 +127,36 @@
       style="transform: scale({fitScale}); margin-right: {-fitOverflow}px;"
       bind:offsetWidth={naturalWidth}
     >
-    {#if wholeWordSkewed}
-      <span class="skew-brace" style="font-size: {height * BRACE_SCALE}px; height: {height}px; top: {-BRACE_DROP}em; margin-right: {height * LETTER_GAP_RATIO}px;">&#123;</span>
-    {/if}
-    {#each segments as segment, segIdx}
-      {#if segIdx > 0 && hasGroups}
-        <span
-          class="group-dot"
-          style="width: {height * DOT_SIZE_RATIO}px; height: {height * DOT_SIZE_RATIO}px; margin: 0 {height * GROUP_GAP_RATIO * 0.5}px;"
-        ></span>
-      {/if}
+    {#if partialSpans}
       <span class="token-row" style="gap: {height * LETTER_GAP_RATIO}px;">
-        {#each segment.tokens as token}
-          {@const baseLetter = isDashLetter(token) ? getBaseLetter(token) : token}
-          {@const dataUrl = getGlyphUrl(baseLetter)}
-          {@const isAlpha = baseLetter === 'α'}
-          <span class="glyph" style="gap: {height * DASH_GAP_RATIO}px;">
-            {#if dataUrl}
-              <img src={dataUrl} alt={token} height={height} draggable="false" class:alpha-baseline={isAlpha} />
-            {:else}
-              <span
-                class="glyph-fallback"
-                class:alpha-baseline={isAlpha}
-                style="height: {height}px; font-size: {height}px;"
-              >{baseLetter}</span>
-            {/if}
-            {#if isDashLetter(token)}
-              <span
-                class="dash-bar"
-                style="height: {height * DASH_HEIGHT_RATIO}px; width: {height * DASH_WIDTH_RATIO}px;"
-              ></span>
-            {/if}
-          </span>
+        {#each partialSpans as span}
+          {#if span.skewed}{@render brace("{")}{/if}
+          {#each span.tokens as token}
+            {@render glyph(token)}
+          {/each}
+          {#if span.skewed}{@render brace("}")}{/if}
         {/each}
       </span>
-    {/each}
-    {#if wholeWordSkewed}
-      <span class="skew-brace" style="font-size: {height * BRACE_SCALE}px; height: {height}px; top: {-BRACE_DROP}em; margin-left: {height * LETTER_GAP_RATIO}px;">&#125;</span>
+    {:else}
+      {#if wholeWordSkewed}
+        {@render brace("{", `margin-right: ${height * LETTER_GAP_RATIO}px;`)}
+      {/if}
+      {#each segments as segment, segIdx}
+        {#if segIdx > 0 && hasGroups}
+          <span
+            class="group-dot"
+            style="width: {height * DOT_SIZE_RATIO}px; height: {height * DOT_SIZE_RATIO}px; margin: 0 {height * GROUP_GAP_RATIO * 0.5}px;"
+          ></span>
+        {/if}
+        <span class="token-row" style="gap: {height * LETTER_GAP_RATIO}px;">
+          {#each segment.tokens as token}
+            {@render glyph(token)}
+          {/each}
+        </span>
+      {/each}
+      {#if wholeWordSkewed}
+        {@render brace("}", `margin-left: ${height * LETTER_GAP_RATIO}px;`)}
+      {/if}
     {/if}
     </div>
   </div>

@@ -115,7 +115,7 @@ export const ALL_PLACEMENTS: PlacementName[] = [
 
 export function getPlacementsAtLevel(level: number): PlacementName[] {
   const placements: PlacementName[] = [...FOUNDATION_PLACEMENTS];
-  if (level >= 4) placements.push(...CENTRIC_PLACEMENTS);
   if (level >= 5) placements.push(...SKEWED_PLACEMENTS);
+  if (level >= 6) placements.push(...CENTRIC_PLACEMENTS);
   return placements;
 }

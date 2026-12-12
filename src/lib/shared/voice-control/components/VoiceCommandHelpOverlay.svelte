@@ -183,7 +183,6 @@
           { phrase: "show step numbers", description: "Turn on step numbers" },
           { phrase: "hide reversals", description: "Turn off reversals" },
           { phrase: "toggle TKA glyph", description: "Show/hide TKA glyph" },
-          { phrase: "turn on haptics", description: "Enable haptic feedback" },
         ],
       });
     }

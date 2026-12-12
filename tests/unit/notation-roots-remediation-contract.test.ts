@@ -130,7 +130,7 @@ describe("notation catalog", () => {
       "@tka/shape-engine/app/ShapeMatrixApp.svelte"
     );
     expect(shapeMatrixDestination).toContain(
-      "<ShapeMatrixApp {persistence} />"
+      "<ShapeMatrixApp {persistence} {record} />"
     );
     expect(shapeMatrixApp).toContain("loadShapeMatrix");
     expect(shapeMatrixMatrixPane).toContain(

@@ -74,11 +74,10 @@ export function normalizePersistedGenerationConfig(
   ) {
     delete normalized.loopType;
   }
-  // Level 4 (SKEWED) pictograph data does not exist yet (see
-  // MAX_AVAILABLE_LEVEL in config-mapper.ts). A config saved to localStorage
-  // or Firestore before that gate existed can still carry level 4; clamp it
-  // here so it degrades to the nearest available level instead of silently
-  // asking the generator to build data that isn't there.
+  // The engine refuses anything above Level 3 (see MAX_AVAILABLE_LEVEL in
+  // config-mapper.ts). A config saved to localStorage or Firestore before that
+  // cap existed can still carry level 4; clamp it here so it degrades to the
+  // nearest available level instead of failing to build.
   if (typeof value.level === "number") {
     normalized.level = clampToAvailableLevel(value.level);
   }

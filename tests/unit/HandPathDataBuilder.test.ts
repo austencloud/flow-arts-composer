@@ -10,6 +10,8 @@ import {
   HandPath,
 } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 import { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
+import { handSkew } from "@tka/render-core";
+import type { SkewDirection } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 
 // Standard 9-location trace (8 beats) used across multiple tests.
 // Blue: n→e→e→s→s→w→w→n→n  (clockwise around the diamond, back to start)
@@ -260,6 +262,48 @@ describe("HandPathDataBuilder.buildFromTrace", () => {
     const beats = buildFromTrace(trace);
     for (let i = 0; i < beats.length; i++) {
       expect(beats[i]!.id).toContain(`step-${i + 1}`);
+    }
+  });
+});
+
+// The card builder stores whatever skew a trace hands it. The rule for what
+// that skew is lives in one place, handSkew; this pins the two together.
+describe("HandPathDataBuilder and the shared skew rule", () => {
+  const { NORTH, NORTHEAST, SOUTHEAST, SOUTHWEST, NORTHWEST, EAST, WEST } =
+    GridLocation;
+
+  it.each([
+    ["clockwise past the end", NORTH, SOUTHEAST, HandPath.CLOCKWISE, "+"],
+    ["clockwise short of the end", NORTH, NORTHEAST, HandPath.CLOCKWISE, "-"],
+    ["counter-clockwise past the end", NORTH, SOUTHWEST, HandPath.COUNTER_CLOCKWISE, "+"],
+    ["counter-clockwise short of the end", NORTH, NORTHWEST, HandPath.COUNTER_CLOCKWISE, "-"],
+  ] as const)("stores the shared rule's answer: %s", (_name, start, end, travel, sign) => {
+    const skew = handSkew(start, end, travel);
+    expect(skew).toEqual({ direction: sign, steps: 1 });
+
+    const [beat] = buildFromTrace({
+      left: [start, end],
+      right: [EAST, WEST],
+      skews: [
+        { left: { steps: skew!.steps, direction: skew!.direction as SkewDirection } },
+      ],
+    });
+    const left = beat!.motions[HandSide.LEFT]!;
+    expect(left.handPath).toBe(travel);
+    expect(left.skewDir).toBe(sign);
+    expect(left.skewSteps).toBe(1);
+  });
+
+  it("has an answer for every move the builder can make on the ring", () => {
+    const ring = Object.values(GridLocation).filter(
+      (point) => point !== GridLocation.CENTER
+    );
+    for (const start of ring) {
+      for (const end of ring) {
+        const [beat] = buildFromTrace({ left: [start, end], right: [EAST, WEST] });
+        const path = beat!.motions[HandSide.LEFT]!.handPath!;
+        expect(handSkew(start, end, path), `${start} to ${end} ${path}`).not.toBeNull();
+      }
     }
   });
 });

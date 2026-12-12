@@ -8,7 +8,7 @@ import type { MotionData } from "../../../shared/domain/models/motion-data";
 import { MotionType } from "../../../shared/domain/enums/pictograph-enums";
 import type { ArrowPlacementData } from "../../positioning/placement/domain/arrow-placement-data";
 import { HALF_ASSET_TURNS } from "./half-asset-manifest";
-import { resolveFullArrowAssetPath } from "@tka/render-core";
+import { resolveFullArrowAssetPath, skewArrowArc } from "@tka/render-core";
 
 /**
  * Halved-motion glyphs are TURNS-SPECIFIC, like the regular per-turn arrow
@@ -31,18 +31,12 @@ function halfArrowPath(motionData: MotionData): string {
 }
 
 function fullArrowPath(motionData: MotionData): string {
-  const skewDirection =
-    motionData.skewDir === "+"
-      ? "+"
-      : motionData.skewDir === "-"
-        ? "-"
-        : undefined;
   return `/${resolveFullArrowAssetPath({
     motionType: motionData.motionType,
     startOrientation: motionData.startOrientation,
     turns: motionData.turns,
-    skewSteps: motionData.skewSteps ?? undefined,
-    skewDirection,
+    // Read from the hand's path: steps built in the app carry no skew fields.
+    skewArc: skewArrowArc(motionData),
   })}`;
 }
 

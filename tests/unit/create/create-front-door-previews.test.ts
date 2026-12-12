@@ -76,16 +76,17 @@ const { heldBack } = await import("./FakeMethodPreview.svelte");
 const realCreateElement = Object.getPrototypeOf(document)
   .createElement as typeof document.createElement;
 
-/** Every method, in board order. */
+/** Every method, in the order a first visit's board has them. */
 const ALL = [
+  "assemble",
   "construct",
   "generate",
   "shape-engine",
   "fuse",
   "tunnel",
-  "assemble",
   "loop",
-];
+] as const;
+const [FIRST, SECOND, THIRD] = ALL;
 const WITH_SCENES = ALL.filter((id) =>
   Object.hasOwn(METHOD_PREVIEW_SCENES, id)
 );
@@ -111,7 +112,7 @@ function firstOpenTurnMs(sceneCount = WITH_SCENES.length): number {
 const TURN_CYCLE_MS =
   METHOD_PREVIEW_TIMING.turnMs + METHOD_PREVIEW_TIMING.gapMs;
 
-function methodsFor(ids: string[]): Section[] {
+function methodsFor(ids: readonly string[]): Section[] {
   return ids.map((id) => {
     const tab = CREATE_TABS.find((candidate) => candidate.id === id);
     if (!tab) throw new Error(`Unknown Create tab ${id}`);
@@ -296,6 +297,46 @@ describe("Create front door, method previews", () => {
     }
   });
 
+  function boardOrder(): (string | undefined)[] {
+    return [
+      ...host.querySelectorAll<HTMLElement>(".method-card[data-method-id]"),
+    ].map((button) => button.dataset.methodId);
+  }
+
+  it("gives the wide top card to the first method in the order, whatever it is", () => {
+    render({ lastUsedMode: "tunnel" });
+    setOpen(true);
+    expect(boardOrder()[0]).toBe("tunnel");
+    const wide = [...host.querySelectorAll(".method-item.top-method")];
+    expect(wide).toHaveLength(1);
+    expect(wide[0]?.querySelector(".method-card")).toBe(card("tunnel"));
+  });
+
+  it("moves a method to the top the next time the board opens, never while it shows", () => {
+    render();
+    setOpen(true);
+    expect(boardOrder()).toEqual([...ALL]);
+
+    // Fuse is chosen, its workspace takes over, and the board comes back.
+    frontDoor?.setLastUsed("fuse");
+    flushSync();
+    expect(boardOrder()).toEqual([...ALL]);
+    setOpen(false);
+    expect(boardOrder()).toEqual([...ALL]);
+    setOpen(true);
+    expect(boardOrder()[0]).toBe("fuse");
+    expect(boardOrder()[1]).toBe("construct");
+
+    // Back before an entry has finished: the board never left the screen.
+    frontDoor?.setEntering("loop");
+    setOpen(false);
+    frontDoor?.setLastUsed("loop");
+    setOpen(true);
+    frontDoor?.setEntering(null);
+    flushSync();
+    expect(boardOrder()[0]).toBe("fuse");
+  });
+
   it("starts the turns in board order once the page has settled", () => {
     render();
     setOpen(true);
@@ -304,12 +345,12 @@ describe("Create front door, method previews", () => {
     expect(playingMethod()).toBeNull();
 
     advance(1);
-    expect(playingMethod()).toBe("construct");
-    expect(preview("construct")?.dataset.playing).toBe("true");
+    expect(playingMethod()).toBe(FIRST);
+    expect(preview(FIRST)?.dataset.playing).toBe("true");
 
     advance(TURN_CYCLE_MS);
-    expect(playingMethod()).toBe("generate");
-    expect(preview("construct")?.dataset.playing).toBe("false");
+    expect(playingMethod()).toBe(SECOND);
+    expect(preview(FIRST)?.dataset.playing).toBe("false");
   });
 
   it("brings the cards in together, in board order, before the first turn", () => {
@@ -318,12 +359,12 @@ describe("Create front door, method previews", () => {
 
     // Every stand-in is ready on mount, so the wave starts at once.
     const stagger = METHOD_PREVIEW_TIMING.revealStaggerMs;
-    expect(preview("construct")?.dataset.revealed).toBe("true");
-    expect(preview("generate")?.dataset.revealed).toBe("false");
+    expect(preview(FIRST)?.dataset.revealed).toBe("true");
+    expect(preview(SECOND)?.dataset.revealed).toBe("false");
 
     advance(stagger);
-    expect(preview("generate")?.dataset.revealed).toBe("true");
-    expect(preview("shape-engine")?.dataset.revealed).toBe("false");
+    expect(preview(SECOND)?.dataset.revealed).toBe("true");
+    expect(preview(THIRD)?.dataset.revealed).toBe("false");
 
     advance(stagger * (WITH_SCENES.length - 2));
     for (const id of WITH_SCENES) {
@@ -352,8 +393,8 @@ describe("Create front door, method previews", () => {
     expect(playingMethod()).toBeNull();
 
     advance(1);
-    expect(playingMethod()).toBe("construct");
-    expect(preview("construct")?.dataset.playing).toBe("true");
+    expect(playingMethod()).toBe(FIRST);
+    expect(preview(FIRST)?.dataset.playing).toBe("true");
   });
 
   /** app.html's boot hold registry: which holds are open. */
@@ -453,7 +494,7 @@ describe("Create front door, method previews", () => {
     bootScreen.classList.add("loaded");
     await Promise.resolve();
     advance(FIRST_TURN_MS);
-    expect(playingMethod()).toBe("construct");
+    expect(playingMethod()).toBe(FIRST);
   });
 
   it("brings the ready cards in at once when the screen leaves on its hold cap", async () => {
@@ -497,15 +538,15 @@ describe("Create front door, method previews", () => {
     bootScreen.classList.add("loaded");
     setOpen(true);
     expect(holds.asked).toEqual([]);
-    expect(preview("construct")?.dataset.instant).toBe("false");
-    expect(preview("generate")?.dataset.revealed).toBe("false");
+    expect(preview(FIRST)?.dataset.instant).toBe("false");
+    expect(preview(SECOND)?.dataset.revealed).toBe("false");
   });
 
   it("ends the turns when a method is chosen", () => {
     render();
     setOpen(true);
     advance(firstOpenTurnMs());
-    expect(playingMethod()).toBe("construct");
+    expect(playingMethod()).toBe(FIRST);
 
     card("generate").click();
     flushSync();
@@ -544,22 +585,22 @@ describe("Create front door, method previews", () => {
 
     observer.report(board, true);
     advance(METHOD_PREVIEW_TIMING.gapMs);
-    expect(playingMethod()).toBe("construct");
+    expect(playingMethod()).toBe(FIRST);
 
     // Scrolling away cuts the turn. Nothing plays however long it stays away.
     observer.report(board, false);
     flushSync();
     expect(playingMethod()).toBeNull();
-    expect(preview("construct")?.dataset.playing).toBe("false");
+    expect(preview(FIRST)?.dataset.playing).toBe("false");
     advance(TURN_CYCLE_MS * 3);
     expect(playingMethod()).toBeNull();
 
     // Coming back replays the cut card, then the turns carry on.
     observer.report(board, true);
     advance(METHOD_PREVIEW_TIMING.gapMs);
-    expect(playingMethod()).toBe("construct");
+    expect(playingMethod()).toBe(FIRST);
     advance(TURN_CYCLE_MS);
-    expect(playingMethod()).toBe("generate");
+    expect(playingMethod()).toBe(SECOND);
   });
 
   it("stops the turns when reduced motion is switched on mid-round", () => {
@@ -567,7 +608,7 @@ describe("Create front door, method previews", () => {
     render();
     setOpen(true);
     advance(firstOpenTurnMs());
-    expect(playingMethod()).toBe("construct");
+    expect(playingMethod()).toBe(FIRST);
 
     // vitest-setup.ts stubs matchMedia, and the stub's addEventListener
     // records its calls. The front door listens on the reduced-motion query
@@ -599,7 +640,7 @@ describe("Create front door, method previews", () => {
     render();
     setOpen(true);
     advance(firstOpenTurnMs());
-    expect(playingMethod()).toBe("construct");
+    expect(playingMethod()).toBe(FIRST);
 
     appMotionSetting.set("reducedMotion", true);
     flushSync();
@@ -612,14 +653,14 @@ describe("Create front door, method previews", () => {
     appMotionSetting.set("reducedMotion", false);
     flushSync();
     advance(FIRST_TURN_MS);
-    expect(playingMethod()).toBe("construct");
+    expect(playingMethod()).toBe(FIRST);
   });
 
   it("ends the turns when the board closes and starts over when it opens again", () => {
     render();
     setOpen(true);
     advance(firstOpenTurnMs());
-    expect(playingMethod()).toBe("construct");
+    expect(playingMethod()).toBe(FIRST);
 
     setOpen(false);
     expect(playingMethod()).toBeNull();
@@ -634,7 +675,7 @@ describe("Create front door, method previews", () => {
     advance(FIRST_TURN_MS - 1);
     expect(playingMethod()).toBeNull();
     advance(1);
-    expect(playingMethod()).toBe("construct");
+    expect(playingMethod()).toBe(FIRST);
   });
 
   it("reports the view once and the choice as before", () => {

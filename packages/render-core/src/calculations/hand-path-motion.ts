@@ -33,7 +33,8 @@ export function drawsHandPaths(
 const CW_PAIRS = new Set(["s_w", "w_n", "n_e", "e_s", "ne_se", "se_sw", "sw_nw", "nw_ne"]);
 const CCW_PAIRS = new Set(["w_s", "n_w", "e_n", "s_e", "ne_nw", "nw_sw", "sw_se", "se_ne"]);
 const DASH_PAIRS = new Set(["s_n", "w_e", "n_s", "e_w", "ne_sw", "se_nw", "sw_ne", "nw_se"]);
-const POSITION_ORDER: Record<string, number> = {
+/** The eight perimeter points numbered clockwise from north. */
+export const RING_INDEX: Readonly<Record<string, number>> = {
   n: 0,
   ne: 1,
   e: 2,
@@ -57,8 +58,8 @@ export function deriveShiftHandPath(
   if (CCW_PAIRS.has(key)) return "ccw";
   if (DASH_PAIRS.has(key)) return "dash";
   // Skewed and cross-grid pairs take the shorter arc around the grid.
-  const startIndex = POSITION_ORDER[s];
-  const endIndex = POSITION_ORDER[e];
+  const startIndex = RING_INDEX[s];
+  const endIndex = RING_INDEX[e];
   if (startIndex === undefined || endIndex === undefined) return null;
   const clockwiseSteps = (((endIndex - startIndex) % 8) + 8) % 8;
   if (clockwiseSteps > 0 && clockwiseSteps < 4) return "cw";

@@ -11,6 +11,7 @@
 import { GridLocation, GridMode } from "../domain/enums/grid-enums";
 import type { GridData } from "../domain/models/grid-models";
 import type { MotionData } from "../../shared/domain/models/motion-data";
+import type { PictographData } from "../../shared/domain/models/pictograph-data";
 
 const cardinalLocations: GridLocation[] = [
   GridLocation.NORTH,
@@ -79,6 +80,32 @@ export function deriveGridMode(leftMotion: MotionData, rightMotion: MotionData):
     console.warn(
       "deriveGridMode: Unable to determine grid mode from motions. Defaulting to DIAMOND."
     );
+    return GridMode.DIAMOND;
+  }
+}
+
+/**
+ * The grid one pictograph draws: the mode stamped on it, or else the one its
+ * two hands' locations call for. A hand that is not there leaves the diamond.
+ */
+export function drawnGridMode(
+  pictograph: Pick<PictographData, "gridMode" | "motions">
+): GridMode {
+  if (pictograph.gridMode) {
+    const raw = pictograph.gridMode;
+    const lower = raw.toLowerCase() as GridMode;
+    const validModes: Set<string> = new Set(Object.values(GridMode));
+    return validModes.has(lower) ? lower : raw;
+  }
+
+  const left = pictograph.motions?.left;
+  const right = pictograph.motions?.right;
+  if (!left || !right || left.isVisible === false || right.isVisible === false) {
+    return GridMode.DIAMOND;
+  }
+  try {
+    return deriveGridMode(left, right);
+  } catch {
     return GridMode.DIAMOND;
   }
 }

@@ -6,6 +6,7 @@ import {
   GridLocation,
   GridMode,
 } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
+import { drawnGridMode } from "#lib/shared/pictograph/grid/services/grid-mode-deriver.js";
 import { isBuugengFamilyProp } from "#lib/shared/render/core/constants/prop-classification.js";
 import { Orientation } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 import {
@@ -61,6 +62,7 @@ interface PictographKeyInput {
   propAppearanceRevision?: string;
   turnGlyphRevision?: string;
   gridPointRevision?: string;
+  skewedGridRevision?: string;
   visibility: {
     fanAppearance?: string;
     // Present only when a triangle is drawn with the side grip, so corner-grip
@@ -112,6 +114,12 @@ const GRID_POINT_REVISION = "hand-points-under-props-v1";
 // must miss. A join off the grid's hand-point lines now draws lined up with
 // them ("align"). Single-grid cells keep their key.
 const JOINED_GRID_TINT_REVISION = "align-v1";
+// A skewed cell was drawn on the diamond grid alone, so its box points were
+// missing, and its arrows were the ones made for other paths. It now draws all
+// eight points and the guide's arrows, so every skewed cell kept from before
+// must miss, with the grid hidden too. Diamond and box cells keep their key.
+// Bump when a skewed cell's points or arrows change again.
+const SKEWED_GRID_REVISION = "eight-points-v1";
 const COMPLETED_QUARTER_TURN_VALUES = new Set([0.75, 1.25, 1.75, 2.25, 2.75]);
 const PROP_APPEARANCE_REVISIONS: Readonly<Record<string, string>> = {
   // The original club raster was a single flat silhouette. The regular-club
@@ -350,6 +358,9 @@ export class PictographKeyHasher {
         !visibility.primaryPropColors && {
           gridPointRevision: GRID_POINT_REVISION,
         }),
+      ...(drawnGridMode(data) === GridMode.SKEWED && {
+        skewedGridRevision: SKEWED_GRID_REVISION,
+      }),
       visibility: {
         ...(visibility.fanAppearance &&
           (isFanPropType(resolvedLeftProp) ||

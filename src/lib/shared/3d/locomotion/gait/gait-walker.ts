@@ -34,6 +34,8 @@ export interface BodyPlace {
   groundY: number;
   z: number;
   yaw: number;
+  /** The way it is set on going over the ground, where it may go another way than it faces, as in first person (yaw); else its steps are for where it faces. */
+  heads?: number;
   stopping: boolean;
   crouched?: boolean;
   move?: MoveFrame | null;
@@ -165,7 +167,7 @@ export class GaitWalker {
   }
 
   private update(delta: number): void {
-    const { x, z, yaw, stopping, crouched, move, lift, stairs, floorAt } = this.place;
+    const { x, z, yaw, heads, stopping, crouched, move, lift, stairs, floorAt } = this.place;
     const dx = x - this.lastX;
     const dz = z - this.lastZ;
     const turned = yaw - this.lastYaw;
@@ -184,6 +186,7 @@ export class GaitWalker {
       this.animator.update(dt, { speed: 0, crouched });
       return;
     }
-    this.animator.update(dt, { speed: moved / dt, turnRate: turn / dt, stopping, crouched, move, lift, stairs, floorAt });
+    const goes = heads === undefined ? {} : { bearing: heads - yaw, onward: (dx * Math.sin(heads) + dz * Math.cos(heads)) / dt };
+    this.animator.update(dt, { speed: moved / dt, ...goes, turnRate: turn / dt, stopping, crouched, move, lift, stairs, floorAt });
   }
 }

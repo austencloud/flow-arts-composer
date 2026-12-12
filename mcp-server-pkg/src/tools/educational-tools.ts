@@ -35,15 +35,15 @@ export function registerEducationalTools(server: McpServer): void {
             {
               type: "text" as const,
               text: `TKA Quick Reference:
-- Grid: 8 points (N,E,S,W + NE,SE,SW,NW) + center (Level 4)
+- Grid: 8 points (N,E,S,W + NE,SE,SW,NW) + center (Level 6)
 - Placements: Alpha=opposite, Beta=same, Gamma=right-angle, Zeta=obtuse, Eta=acute, Tau=one-center, Terra=both-center
-- Hand paths: Static=stay, Shift=arc to adjacent, Dash=straight to opposite(180°), Hash=straight to/from center (L4, "half-dash")
+- Hand paths: Static=stay, Shift=arc to adjacent, Dash=straight to opposite(180°), Hash=straight to/from center (L6, "half-dash")
 - Prop rotations: Pro=with hand path (0 turns=isolation, preserves center-relative orientation), Anti=against, Float=holds absolute spatial angle
 - Types: 1=Dual-Shift(A-V), 2=Shift(W-Ω), 3=Cross-Shift(W--Ω-), 4=Dash(Φ,Ψ,Λ), 5=Dual-Dash(Φ-,Ψ-,Λ-), 6=Static(α,β,γ)
 - "[Letter] dash" = Type 3 with "-" suffix (e.g. "Σ dash" = Σ-)
-- Orientations: in, out, clock, counter + Level 6 interradial: clockIn, clockOut, counterIn, counterOut
+- Orientations: in, out, clock, counter + Level 4 interradial: clockIn, clockOut, counterIn, counterOut
 - VTG (Vulcan Tech Gospel): Split-Same, Tog-Same, Split-Opp, Tog-Opp
-- Levels: 1=0 turns, 2=whole turns, 3=half turns+float, 4=centric grid, 5=skewed grid, 6=interradials (2D complete), 7=conjoined grids, 8=atomics (3D), 9=Rubik's cube (3D complete)
+- Levels: 1=0 turns, 2=whole turns, 3=half turns+float, 4=quarter turns+interradials, 5=skewed grid, 6=center point, 7=conjoined grids, 8=atomics (3D), 9=Rubik's cube (3D complete)
 - Compounds: DJ, EK, FL (β↔α cycles), MP, NQ, OR (γ→γ cycles), ΦΨ (dash cycle)`,
             },
           ],
@@ -63,12 +63,12 @@ TKA is a notation system for flow arts with dual wielded props (staff, fans, clu
 Pictographs use a grid with up to 9 points:
 - **Cardinal** (4): North (n), East (e), South (s), West (w)
 - **Intercardinal** (4): Northeast (ne), Southeast (se), Southwest (sw), Northwest (nw)
-- **Center** (1): The center point (Level 4)
+- **Center** (1): The center point (Level 6)
 
 **Grid Modes:**
 - **Diamond**: Cardinal points only (default)
 - **Box**: Intercardinal points only
-- **Centric**: At least one hand at center (Level 4, not yet implemented)
+- **Centric**: At least one hand at center (Level 6, not yet implemented)
 - **Skewed**: One cardinal + one intercardinal (Level 5)
 
 ## Hand Placements
@@ -76,8 +76,8 @@ Pictographs use a grid with up to 9 points:
 - **Alpha (α)**: Hands at opposite points (180°)
 - **Beta (β)**: Hands at the same point (0°)
 - **Gamma (γ)**: Hands form a right angle (90°)
-- **Tau (τ)**: One hand at center, one not (Level 4)
-- **Terra**: Both hands at center (Level 4)
+- **Tau (τ)**: One hand at center, one not (Level 6)
+- **Terra**: Both hands at center (Level 6)
 - **Zeta (ζ)**: Hands form an obtuse angle (~135°, Level 5)
 - **Eta (η)**: Hands form an acute angle (~45°, Level 5)
 
@@ -86,7 +86,7 @@ Pictographs use a grid with up to 9 points:
 - **Static**: Hand stays at current grid point
 - **Shift**: Hand arcs along the perimeter to an adjacent grid point (curved path)
 - **Dash**: Hand moves in a straight line to the opposite grid point (180°)
-- **Hash**: Hand moves in a straight line to or from the center point (Level 4). A "half-dash."
+- **Hash**: Hand moves in a straight line to or from the center point (Level 6). A "half-dash."
 
 ## Prop Rotation Types
 
@@ -98,7 +98,7 @@ Pictographs use a grid with up to 9 points:
 
 The facing direction of a prop relative to the performer's center. Eight values across the level system:
 - **Cardinal** (all levels): in, out, clock, counter
-- **Interradial** (Level 6+): clockIn, clockOut, counterIn, counterOut — at 45° between the cardinal orientations
+- **Interradial** (Level 4+): clockIn, clockOut, counterIn, counterOut — at 45° between the cardinal orientations
 
 ## Turns
 
@@ -736,24 +736,24 @@ ${letterCounts.map(({ letter, count }) => `- **${letter}** (${count} variations)
       name: "Tau (τ)",
       angleDegrees: "variable",
       description:
-        "One hand is at the center grid point, the other at a non-center point. Introduced in Level 4 with centric grid mode. Not yet implemented in Flow Arts Composer.",
+        "One hand is at the center grid point, the other at a non-center point. Introduced in Level 6 with centric grid mode. Not yet implemented in Flow Arts Composer.",
       gridDescription:
         "The center point is the 9th grid location. Tau placements have one hand there and one at any of the 8 outer points.",
       examples: [
         "One hand at center, one at N",
         "One hand at center, one at NE",
       ],
-      level: 4,
+      level: 6,
     },
     terra: {
       name: "Terra",
       angleDegrees: "0° (both at center)",
       description:
-        "Both hands are at the center grid point. Introduced in Level 4 with centric grid mode. Not yet implemented in Flow Arts Composer.",
+        "Both hands are at the center grid point. Introduced in Level 6 with centric grid mode. Not yet implemented in Flow Arts Composer.",
       gridDescription:
         "Both props stacked at the center of the grid. Similar to beta (both at same point) but at the unique center location.",
       examples: ["Both hands at center"],
-      level: 4,
+      level: 6,
     },
   };
 

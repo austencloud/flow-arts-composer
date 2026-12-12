@@ -1,8 +1,15 @@
+import { LOCAL_METAHUMAN_BODIES } from "#lib/shared/3d/domain/local-metahuman-characters.js";
+
 export const CANDIDATE_IDS = ["personal-metaperson"] as const;
 
 export type FixedCandidateId = (typeof CANDIDATE_IDS)[number];
 export type StagedCandidateId = `intake-${string}`;
-export type CandidateId = FixedCandidateId | StagedCandidateId;
+/** A MetaHuman finished on this PC (`local-metahuman-characters.ts`). */
+export type MetaHumanCandidateId = `mh-${string}`;
+export type CandidateId =
+  | FixedCandidateId
+  | StagedCandidateId
+  | MetaHumanCandidateId;
 
 export interface LocalCharacterCandidate {
   id: CandidateId;
@@ -128,11 +135,28 @@ export async function loadStagedIntakeCandidates(
 
 // Local evaluation files can disappear independently of the manifest. Check
 // them before offering a button; the dev server may return HTML for a bad URL.
+/** The site walk's walker and fire performers, offered wherever this PC has their files. */
+function metaHumanCandidates(): LocalCharacterCandidate[] {
+  return LOCAL_METAHUMAN_BODIES.map(({ id, name, modelPath, description }) => ({
+    id: id as MetaHumanCandidateId,
+    label: name,
+    source: "MetaHuman, finished on this PC",
+    modelUrl: modelPath,
+    bytes: null,
+    continuity: "current",
+    note: description ?? "",
+  }));
+}
+
 export async function loadAvailableCandidates(
   fetchImpl: typeof fetch = fetch
 ): Promise<LocalCharacterCandidate[]> {
   const staged = await loadStagedIntakeCandidates(fetchImpl);
-  const candidates = [...Object.values(FIXED_LOCAL_CHARACTERS), ...staged];
+  const candidates = [
+    ...Object.values(FIXED_LOCAL_CHARACTERS),
+    ...metaHumanCandidates(),
+    ...staged,
+  ];
   const available = await Promise.all(
     candidates.map(async (candidate) => {
       try {

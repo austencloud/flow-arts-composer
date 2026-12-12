@@ -80,15 +80,25 @@ The preview replaces the icon box. The board's existing `create-entry`
 container tiers choose the arrangement, so every card in a row gets the same
 one and nothing is measured per card.
 
-| Board tier                                        | Card shape there     | Preview                                                    |
-| ------------------------------------------------- | -------------------- | ---------------------------------------------------------- |
-| Narrow, icon above text (iPhone SE, Fold cover)   | 171–174 wide         | Full-width strip where the icon row is today               |
-| 480–1199 px, portrait board (Fold, tablet)        | 336–392 × 207–315    | Strip on top, text below                                   |
-| 480–1199 px, landscape and 960 px tall or more    | 551×317 at 1197×1167 | Strip on top, text below (2026-10-10; was a 140 px square) |
-| 480–1199 px, landscape board (Fold landscape)     | 394×172              | Square beside the text, up to 18% of the board's height    |
-| Short landscape (existing height rule)            | 427×105              | Square beside the text                                     |
-| 1200 px and up, primary row (Construct, Generate) | 557–790 wide         | Strip four steps wide on top (2026-10-09; was a square)    |
-| 1200 px and up, other rows                        | 306–385 wide         | Strip on top; these cards grow into the spare board height |
+| Board tier                                      | Card shape there     | Preview                                                    |
+| ----------------------------------------------- | -------------------- | ---------------------------------------------------------- |
+| Narrow, icon above text (iPhone SE, Fold cover) | 171–174 wide         | Full-width strip where the icon row is today               |
+| 480–1199 px, portrait board (Fold, tablet)      | 336–392 × 207–315    | Strip on top, text below                                   |
+| 480–1199 px, landscape and 960 px tall or more  | 551×317 at 1197×1167 | Strip on top, text below (2026-10-10; was a 140 px square) |
+| 480–1199 px, landscape board (Fold landscape)   | 394×172              | Square beside the text, up to 18% of the board's height    |
+| Short landscape (existing height rule)          | 427×105              | Square beside the text                                     |
+| 1200 px and up, first two cards                 | 557–790 wide         | Strip four steps wide on top (2026-10-09; was a square)    |
+| 1200 px and up, other rows                      | 306–385 wide         | Strip on top; these cards grow into the spare board height |
+
+The top card (Austen, 2026-12-10: "A now") is the method this visitor used
+last, or Assemble for someone who has not used one. It was Construct for
+everyone. The other methods follow in one order: Construct, Generate, Shape,
+Fuse, Tunnel, Assemble, LOOP (`shared/domain/method-board-order.ts`). The top
+card is the wide one on a phone and a tablet held upright, with its square
+beside its words; on a desktop it is the first of the two larger cards. The
+order is read as the board opens, so no card changes place while the visitor
+looks at it, and a method counts as used when it is picked, not when the board
+opens.
 
 These rules hold everywhere:
 

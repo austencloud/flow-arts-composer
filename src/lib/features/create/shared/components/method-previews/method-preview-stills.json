@@ -1,0 +1,3929 @@
+{
+  "sourceHash": "0b83743d6561c8db",
+  "looks": [
+    "{\"props\":{\"propType\":\"staff\",\"leftPropType\":\"staff\",\"rightPropType\":\"staff\",\"triangleGrip\":\"corner\",\"buugengStyle\":\"classic\",\"triadBuild\":\"pictograph\",\"leftBuugengFlipped\":null,\"rightBuugengFlipped\":null,\"fanAppearance\":{\"build\":\"pictograph\",\"frameColor\":\"black\",\"cover\":\"bare\"},\"primaryPropColors\":null},\"darkMode\":true,\"theme\":{\"--theme-accent\":\"#7a73da\",\"--theme-card-bg\":\"rgba(0, 0, 0, 0.88)\",\"--theme-stroke\":\"rgba(255, 255, 255, 0.08)\",\"--theme-stroke-strong\":\"rgba(255, 255, 255, 0.14)\",\"--theme-text\":\"#ffffff\",\"--theme-text-on-accent\":\"\"}}",
+    "{\"props\":{\"propType\":\"staff\",\"leftPropType\":\"staff\",\"rightPropType\":\"staff\",\"triangleGrip\":\"corner\",\"buugengStyle\":\"classic\",\"triadBuild\":\"pictograph\",\"leftBuugengFlipped\":null,\"rightBuugengFlipped\":null,\"fanAppearance\":{\"build\":\"pictograph\",\"frameColor\":\"black\",\"cover\":\"bare\"},\"primaryPropColors\":null},\"darkMode\":true,\"theme\":{\"--theme-accent\":\"#7a73da\",\"--theme-card-bg\":\"rgba(0, 0, 0, 0.8)\",\"--theme-stroke\":\"rgba(255, 255, 255, 0.08)\",\"--theme-stroke-strong\":\"rgba(255, 255, 255, 0.14)\",\"--theme-text\":\"#ffffff\",\"--theme-text-on-accent\":\"\"}}"
+  ],
+  "references": [
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 360,
+        "height": 620
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 51,
+          "height": 51,
+          "file": "assemble-51x51.webp"
+        },
+        "construct": {
+          "width": 144,
+          "height": 66,
+          "file": "construct-144x66.webp"
+        },
+        "generate": {
+          "width": 144,
+          "height": 66,
+          "file": "generate-144x66.webp"
+        },
+        "shape-engine": {
+          "width": 144,
+          "height": 66,
+          "file": "shape-engine-144x66.webp"
+        },
+        "fuse": {
+          "width": 144,
+          "height": 66,
+          "file": "fuse-144x66.webp"
+        },
+        "tunnel": {
+          "width": 144,
+          "height": 66,
+          "file": "tunnel-144x66.webp"
+        },
+        "loop": {
+          "width": 144,
+          "height": 66,
+          "file": "loop-144x66.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 360,
+        "height": 680
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 57,
+          "height": 57,
+          "file": "assemble-57x57.webp"
+        },
+        "construct": {
+          "width": 144,
+          "height": 40,
+          "file": "construct-144x40.webp"
+        },
+        "generate": {
+          "width": 144,
+          "height": 40,
+          "file": "generate-144x40.webp"
+        },
+        "shape-engine": {
+          "width": 144,
+          "height": 40,
+          "file": "shape-engine-144x40.webp"
+        },
+        "fuse": {
+          "width": 144,
+          "height": 40,
+          "file": "fuse-144x40.webp"
+        },
+        "tunnel": {
+          "width": 144,
+          "height": 40,
+          "file": "tunnel-144x40.webp"
+        },
+        "loop": {
+          "width": 144,
+          "height": 40,
+          "file": "loop-144x40.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 360,
+        "height": 740
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 144,
+          "height": 58,
+          "file": "construct-144x58.webp"
+        },
+        "generate": {
+          "width": 144,
+          "height": 58,
+          "file": "generate-144x58.webp"
+        },
+        "shape-engine": {
+          "width": 144,
+          "height": 58,
+          "file": "shape-engine-144x58.webp"
+        },
+        "fuse": {
+          "width": 144,
+          "height": 58,
+          "file": "fuse-144x58.webp"
+        },
+        "tunnel": {
+          "width": 144,
+          "height": 58,
+          "file": "tunnel-144x58.webp"
+        },
+        "loop": {
+          "width": 144,
+          "height": 58,
+          "file": "loop-144x58.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 360,
+        "height": 800
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 136,
+          "height": 40,
+          "file": "construct-136x40.webp"
+        },
+        "generate": {
+          "width": 136,
+          "height": 40,
+          "file": "generate-136x40.webp"
+        },
+        "shape-engine": {
+          "width": 136,
+          "height": 40,
+          "file": "shape-engine-136x40.webp"
+        },
+        "fuse": {
+          "width": 136,
+          "height": 40,
+          "file": "fuse-136x40.webp"
+        },
+        "tunnel": {
+          "width": 136,
+          "height": 40,
+          "file": "tunnel-136x40.webp"
+        },
+        "loop": {
+          "width": 136,
+          "height": 40,
+          "file": "loop-136x40.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 360,
+        "height": 860
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 136,
+          "height": 41,
+          "file": "construct-136x41.webp"
+        },
+        "generate": {
+          "width": 136,
+          "height": 41,
+          "file": "generate-136x41.webp"
+        },
+        "shape-engine": {
+          "width": 136,
+          "height": 41,
+          "file": "shape-engine-136x41.webp"
+        },
+        "fuse": {
+          "width": 136,
+          "height": 41,
+          "file": "fuse-136x41.webp"
+        },
+        "tunnel": {
+          "width": 136,
+          "height": 41,
+          "file": "tunnel-136x41.webp"
+        },
+        "loop": {
+          "width": 136,
+          "height": 41,
+          "file": "loop-136x41.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 360,
+        "height": 920
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 136,
+          "height": 58,
+          "file": "construct-136x58.webp"
+        },
+        "generate": {
+          "width": 136,
+          "height": 58,
+          "file": "generate-136x58.webp"
+        },
+        "shape-engine": {
+          "width": 136,
+          "height": 58,
+          "file": "shape-engine-136x58.webp"
+        },
+        "fuse": {
+          "width": 136,
+          "height": 58,
+          "file": "fuse-136x58.webp"
+        },
+        "tunnel": {
+          "width": 136,
+          "height": 59,
+          "file": "tunnel-136x59.webp"
+        },
+        "loop": {
+          "width": 136,
+          "height": 59,
+          "file": "loop-136x59.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 375,
+        "height": 620
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 51,
+          "height": 51,
+          "file": "assemble-51x51.webp"
+        },
+        "construct": {
+          "width": 151,
+          "height": 66,
+          "file": "construct-151x66.webp"
+        },
+        "generate": {
+          "width": 151,
+          "height": 66,
+          "file": "generate-151x66.webp"
+        },
+        "shape-engine": {
+          "width": 151,
+          "height": 66,
+          "file": "shape-engine-151x66.webp"
+        },
+        "fuse": {
+          "width": 151,
+          "height": 66,
+          "file": "fuse-151x66.webp"
+        },
+        "tunnel": {
+          "width": 151,
+          "height": 66,
+          "file": "tunnel-151x66.webp"
+        },
+        "loop": {
+          "width": 151,
+          "height": 66,
+          "file": "loop-151x66.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 375,
+        "height": 680
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 57,
+          "height": 57,
+          "file": "assemble-57x57.webp"
+        },
+        "construct": {
+          "width": 151,
+          "height": 40,
+          "file": "construct-151x40.webp"
+        },
+        "generate": {
+          "width": 151,
+          "height": 40,
+          "file": "generate-151x40.webp"
+        },
+        "shape-engine": {
+          "width": 151,
+          "height": 40,
+          "file": "shape-engine-151x40.webp"
+        },
+        "fuse": {
+          "width": 151,
+          "height": 40,
+          "file": "fuse-151x40.webp"
+        },
+        "tunnel": {
+          "width": 151,
+          "height": 40,
+          "file": "tunnel-151x40.webp"
+        },
+        "loop": {
+          "width": 151,
+          "height": 40,
+          "file": "loop-151x40.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 375,
+        "height": 740
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 151,
+          "height": 58,
+          "file": "construct-151x58.webp"
+        },
+        "generate": {
+          "width": 151,
+          "height": 58,
+          "file": "generate-151x58.webp"
+        },
+        "shape-engine": {
+          "width": 151,
+          "height": 58,
+          "file": "shape-engine-151x58.webp"
+        },
+        "fuse": {
+          "width": 151,
+          "height": 58,
+          "file": "fuse-151x58.webp"
+        },
+        "tunnel": {
+          "width": 151,
+          "height": 58,
+          "file": "tunnel-151x58.webp"
+        },
+        "loop": {
+          "width": 151,
+          "height": 58,
+          "file": "loop-151x58.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 375,
+        "height": 800
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 143,
+          "height": 40,
+          "file": "construct-143x40.webp"
+        },
+        "generate": {
+          "width": 143,
+          "height": 40,
+          "file": "generate-143x40.webp"
+        },
+        "shape-engine": {
+          "width": 143,
+          "height": 40,
+          "file": "shape-engine-143x40.webp"
+        },
+        "fuse": {
+          "width": 143,
+          "height": 40,
+          "file": "fuse-143x40.webp"
+        },
+        "tunnel": {
+          "width": 143,
+          "height": 40,
+          "file": "tunnel-143x40.webp"
+        },
+        "loop": {
+          "width": 143,
+          "height": 40,
+          "file": "loop-143x40.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 375,
+        "height": 860
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 143,
+          "height": 47,
+          "file": "construct-143x47.webp"
+        },
+        "generate": {
+          "width": 143,
+          "height": 47,
+          "file": "generate-143x47.webp"
+        },
+        "shape-engine": {
+          "width": 143,
+          "height": 47,
+          "file": "shape-engine-143x47.webp"
+        },
+        "fuse": {
+          "width": 143,
+          "height": 47,
+          "file": "fuse-143x47.webp"
+        },
+        "tunnel": {
+          "width": 143,
+          "height": 47,
+          "file": "tunnel-143x47.webp"
+        },
+        "loop": {
+          "width": 143,
+          "height": 47,
+          "file": "loop-143x47.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 375,
+        "height": 920
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 143,
+          "height": 65,
+          "file": "construct-143x65.webp"
+        },
+        "generate": {
+          "width": 143,
+          "height": 65,
+          "file": "generate-143x65.webp"
+        },
+        "shape-engine": {
+          "width": 143,
+          "height": 65,
+          "file": "shape-engine-143x65.webp"
+        },
+        "fuse": {
+          "width": 143,
+          "height": 65,
+          "file": "fuse-143x65.webp"
+        },
+        "tunnel": {
+          "width": 143,
+          "height": 65,
+          "file": "tunnel-143x65.webp"
+        },
+        "loop": {
+          "width": 143,
+          "height": 65,
+          "file": "loop-143x65.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 393,
+        "height": 620
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 51,
+          "height": 51,
+          "file": "assemble-51x51.webp"
+        },
+        "construct": {
+          "width": 160,
+          "height": 66,
+          "file": "construct-160x66.webp"
+        },
+        "generate": {
+          "width": 160,
+          "height": 66,
+          "file": "generate-160x66.webp"
+        },
+        "shape-engine": {
+          "width": 160,
+          "height": 66,
+          "file": "shape-engine-160x66.webp"
+        },
+        "fuse": {
+          "width": 160,
+          "height": 66,
+          "file": "fuse-160x66.webp"
+        },
+        "tunnel": {
+          "width": 160,
+          "height": 66,
+          "file": "tunnel-160x66.webp"
+        },
+        "loop": {
+          "width": 160,
+          "height": 66,
+          "file": "loop-160x66.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 393,
+        "height": 680
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 57,
+          "height": 57,
+          "file": "assemble-57x57.webp"
+        },
+        "construct": {
+          "width": 160,
+          "height": 40,
+          "file": "construct-160x40.webp"
+        },
+        "generate": {
+          "width": 160,
+          "height": 40,
+          "file": "generate-160x40.webp"
+        },
+        "shape-engine": {
+          "width": 160,
+          "height": 40,
+          "file": "shape-engine-160x40.webp"
+        },
+        "fuse": {
+          "width": 160,
+          "height": 40,
+          "file": "fuse-160x40.webp"
+        },
+        "tunnel": {
+          "width": 160,
+          "height": 40,
+          "file": "tunnel-160x40.webp"
+        },
+        "loop": {
+          "width": 160,
+          "height": 40,
+          "file": "loop-160x40.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 393,
+        "height": 740
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 160,
+          "height": 58,
+          "file": "construct-160x58.webp"
+        },
+        "generate": {
+          "width": 160,
+          "height": 58,
+          "file": "generate-160x58.webp"
+        },
+        "shape-engine": {
+          "width": 160,
+          "height": 58,
+          "file": "shape-engine-160x58.webp"
+        },
+        "fuse": {
+          "width": 160,
+          "height": 58,
+          "file": "fuse-160x58.webp"
+        },
+        "tunnel": {
+          "width": 160,
+          "height": 58,
+          "file": "tunnel-160x58.webp"
+        },
+        "loop": {
+          "width": 160,
+          "height": 58,
+          "file": "loop-160x58.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 393,
+        "height": 800
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 152,
+          "height": 40,
+          "file": "construct-152x40.webp"
+        },
+        "generate": {
+          "width": 152,
+          "height": 40,
+          "file": "generate-152x40.webp"
+        },
+        "shape-engine": {
+          "width": 152,
+          "height": 40,
+          "file": "shape-engine-152x40.webp"
+        },
+        "fuse": {
+          "width": 152,
+          "height": 40,
+          "file": "fuse-152x40.webp"
+        },
+        "tunnel": {
+          "width": 152,
+          "height": 40,
+          "file": "tunnel-152x40.webp"
+        },
+        "loop": {
+          "width": 152,
+          "height": 40,
+          "file": "loop-152x40.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 393,
+        "height": 860
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 152,
+          "height": 47,
+          "file": "construct-152x47.webp"
+        },
+        "generate": {
+          "width": 152,
+          "height": 47,
+          "file": "generate-152x47.webp"
+        },
+        "shape-engine": {
+          "width": 152,
+          "height": 47,
+          "file": "shape-engine-152x47.webp"
+        },
+        "fuse": {
+          "width": 152,
+          "height": 47,
+          "file": "fuse-152x47.webp"
+        },
+        "tunnel": {
+          "width": 152,
+          "height": 47,
+          "file": "tunnel-152x47.webp"
+        },
+        "loop": {
+          "width": 152,
+          "height": 47,
+          "file": "loop-152x47.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 393,
+        "height": 920
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 152,
+          "height": 65,
+          "file": "construct-152x65.webp"
+        },
+        "generate": {
+          "width": 152,
+          "height": 65,
+          "file": "generate-152x65.webp"
+        },
+        "shape-engine": {
+          "width": 152,
+          "height": 65,
+          "file": "shape-engine-152x65.webp"
+        },
+        "fuse": {
+          "width": 152,
+          "height": 65,
+          "file": "fuse-152x65.webp"
+        },
+        "tunnel": {
+          "width": 152,
+          "height": 65,
+          "file": "tunnel-152x65.webp"
+        },
+        "loop": {
+          "width": 152,
+          "height": 65,
+          "file": "loop-152x65.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 412,
+        "height": 620
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 51,
+          "height": 51,
+          "file": "assemble-51x51.webp"
+        },
+        "construct": {
+          "width": 170,
+          "height": 76,
+          "file": "construct-170x76.webp"
+        },
+        "generate": {
+          "width": 170,
+          "height": 76,
+          "file": "generate-170x76.webp"
+        },
+        "shape-engine": {
+          "width": 170,
+          "height": 76,
+          "file": "shape-engine-170x76.webp"
+        },
+        "fuse": {
+          "width": 170,
+          "height": 76,
+          "file": "fuse-170x76.webp"
+        },
+        "tunnel": {
+          "width": 170,
+          "height": 76,
+          "file": "tunnel-170x76.webp"
+        },
+        "loop": {
+          "width": 170,
+          "height": 76,
+          "file": "loop-170x76.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 412,
+        "height": 680
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 57,
+          "height": 57,
+          "file": "assemble-57x57.webp"
+        },
+        "construct": {
+          "width": 170,
+          "height": 49,
+          "file": "construct-170x49.webp"
+        },
+        "generate": {
+          "width": 170,
+          "height": 49,
+          "file": "generate-170x49.webp"
+        },
+        "shape-engine": {
+          "width": 170,
+          "height": 49,
+          "file": "shape-engine-170x49.webp"
+        },
+        "fuse": {
+          "width": 170,
+          "height": 49,
+          "file": "fuse-170x49.webp"
+        },
+        "tunnel": {
+          "width": 170,
+          "height": 49,
+          "file": "tunnel-170x49.webp"
+        },
+        "loop": {
+          "width": 170,
+          "height": 49,
+          "file": "loop-170x49.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 412,
+        "height": 740
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 170,
+          "height": 69,
+          "file": "construct-170x69.webp"
+        },
+        "generate": {
+          "width": 170,
+          "height": 69,
+          "file": "generate-170x69.webp"
+        },
+        "shape-engine": {
+          "width": 170,
+          "height": 69,
+          "file": "shape-engine-170x69.webp"
+        },
+        "fuse": {
+          "width": 170,
+          "height": 69,
+          "file": "fuse-170x69.webp"
+        },
+        "tunnel": {
+          "width": 170,
+          "height": 69,
+          "file": "tunnel-170x69.webp"
+        },
+        "loop": {
+          "width": 170,
+          "height": 69,
+          "file": "loop-170x69.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 412,
+        "height": 800
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 162,
+          "height": 40,
+          "file": "construct-162x40.webp"
+        },
+        "generate": {
+          "width": 162,
+          "height": 40,
+          "file": "generate-162x40.webp"
+        },
+        "shape-engine": {
+          "width": 162,
+          "height": 40,
+          "file": "shape-engine-162x40.webp"
+        },
+        "fuse": {
+          "width": 162,
+          "height": 40,
+          "file": "fuse-162x40.webp"
+        },
+        "tunnel": {
+          "width": 162,
+          "height": 40,
+          "file": "tunnel-162x40.webp"
+        },
+        "loop": {
+          "width": 162,
+          "height": 40,
+          "file": "loop-162x40.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 412,
+        "height": 860
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 162,
+          "height": 58,
+          "file": "construct-162x58.webp"
+        },
+        "generate": {
+          "width": 162,
+          "height": 58,
+          "file": "generate-162x58.webp"
+        },
+        "shape-engine": {
+          "width": 162,
+          "height": 58,
+          "file": "shape-engine-162x58.webp"
+        },
+        "fuse": {
+          "width": 162,
+          "height": 58,
+          "file": "fuse-162x58.webp"
+        },
+        "tunnel": {
+          "width": 162,
+          "height": 58,
+          "file": "tunnel-162x58.webp"
+        },
+        "loop": {
+          "width": 162,
+          "height": 58,
+          "file": "loop-162x58.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 412,
+        "height": 920
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 162,
+          "height": 76,
+          "file": "construct-162x76.webp"
+        },
+        "generate": {
+          "width": 162,
+          "height": 76,
+          "file": "generate-162x76.webp"
+        },
+        "shape-engine": {
+          "width": 162,
+          "height": 76,
+          "file": "shape-engine-162x76.webp"
+        },
+        "fuse": {
+          "width": 162,
+          "height": 76,
+          "file": "fuse-162x76.webp"
+        },
+        "tunnel": {
+          "width": 162,
+          "height": 76,
+          "file": "tunnel-162x76.webp"
+        },
+        "loop": {
+          "width": 162,
+          "height": 76,
+          "file": "loop-162x76.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 430,
+        "height": 620
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 51,
+          "height": 51,
+          "file": "assemble-51x51.webp"
+        },
+        "construct": {
+          "width": 179,
+          "height": 76,
+          "file": "construct-179x76.webp"
+        },
+        "generate": {
+          "width": 179,
+          "height": 76,
+          "file": "generate-179x76.webp"
+        },
+        "shape-engine": {
+          "width": 179,
+          "height": 76,
+          "file": "shape-engine-179x76.webp"
+        },
+        "fuse": {
+          "width": 179,
+          "height": 76,
+          "file": "fuse-179x76.webp"
+        },
+        "tunnel": {
+          "width": 179,
+          "height": 76,
+          "file": "tunnel-179x76.webp"
+        },
+        "loop": {
+          "width": 179,
+          "height": 76,
+          "file": "loop-179x76.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 430,
+        "height": 680
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 57,
+          "height": 57,
+          "file": "assemble-57x57.webp"
+        },
+        "construct": {
+          "width": 179,
+          "height": 49,
+          "file": "construct-179x49.webp"
+        },
+        "generate": {
+          "width": 179,
+          "height": 49,
+          "file": "generate-179x49.webp"
+        },
+        "shape-engine": {
+          "width": 179,
+          "height": 49,
+          "file": "shape-engine-179x49.webp"
+        },
+        "fuse": {
+          "width": 179,
+          "height": 49,
+          "file": "fuse-179x49.webp"
+        },
+        "tunnel": {
+          "width": 179,
+          "height": 49,
+          "file": "tunnel-179x49.webp"
+        },
+        "loop": {
+          "width": 179,
+          "height": 49,
+          "file": "loop-179x49.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 430,
+        "height": 740
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 179,
+          "height": 69,
+          "file": "construct-179x69.webp"
+        },
+        "generate": {
+          "width": 179,
+          "height": 69,
+          "file": "generate-179x69.webp"
+        },
+        "shape-engine": {
+          "width": 179,
+          "height": 69,
+          "file": "shape-engine-179x69.webp"
+        },
+        "fuse": {
+          "width": 179,
+          "height": 69,
+          "file": "fuse-179x69.webp"
+        },
+        "tunnel": {
+          "width": 179,
+          "height": 69,
+          "file": "tunnel-179x69.webp"
+        },
+        "loop": {
+          "width": 179,
+          "height": 69,
+          "file": "loop-179x69.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 171,
+          "height": 40,
+          "file": "construct-171x40.webp"
+        },
+        "generate": {
+          "width": 171,
+          "height": 40,
+          "file": "generate-171x40.webp"
+        },
+        "shape-engine": {
+          "width": 171,
+          "height": 40,
+          "file": "shape-engine-171x40.webp"
+        },
+        "fuse": {
+          "width": 171,
+          "height": 40,
+          "file": "fuse-171x40.webp"
+        },
+        "tunnel": {
+          "width": 171,
+          "height": 40,
+          "file": "tunnel-171x40.webp"
+        },
+        "loop": {
+          "width": 171,
+          "height": 40,
+          "file": "loop-171x40.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 430,
+        "height": 860
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 171,
+          "height": 58,
+          "file": "construct-171x58.webp"
+        },
+        "generate": {
+          "width": 171,
+          "height": 58,
+          "file": "generate-171x58.webp"
+        },
+        "shape-engine": {
+          "width": 171,
+          "height": 58,
+          "file": "shape-engine-171x58.webp"
+        },
+        "fuse": {
+          "width": 171,
+          "height": 58,
+          "file": "fuse-171x58.webp"
+        },
+        "tunnel": {
+          "width": 171,
+          "height": 58,
+          "file": "tunnel-171x58.webp"
+        },
+        "loop": {
+          "width": 171,
+          "height": 58,
+          "file": "loop-171x58.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 430,
+        "height": 920
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "assemble": {
+          "width": 62,
+          "height": 62,
+          "file": "assemble-62x62.webp"
+        },
+        "construct": {
+          "width": 171,
+          "height": 76,
+          "file": "construct-171x76.webp"
+        },
+        "generate": {
+          "width": 171,
+          "height": 76,
+          "file": "generate-171x76.webp"
+        },
+        "shape-engine": {
+          "width": 171,
+          "height": 76,
+          "file": "shape-engine-171x76.webp"
+        },
+        "fuse": {
+          "width": 171,
+          "height": 76,
+          "file": "fuse-171x76.webp"
+        },
+        "tunnel": {
+          "width": 171,
+          "height": 76,
+          "file": "tunnel-171x76.webp"
+        },
+        "loop": {
+          "width": 171,
+          "height": 76,
+          "file": "loop-171x76.webp"
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "density": 1,
+      "look": 1,
+      "boxes": {
+        "assemble": {
+          "width": 298,
+          "height": 74,
+          "file": "assemble-298x74-1x.webp"
+        },
+        "construct": {
+          "width": 298,
+          "height": 79,
+          "file": "construct-298x79-1x.webp"
+        },
+        "shape-engine": {
+          "width": 210,
+          "height": 79,
+          "file": "shape-engine-210x79-1x.webp"
+        },
+        "fuse": {
+          "width": 210,
+          "height": 79,
+          "file": "fuse-210x79-1x.webp"
+        },
+        "tunnel": {
+          "width": 210,
+          "height": 79,
+          "file": "tunnel-210x79-1x.webp"
+        },
+        "loop": {
+          "width": 210,
+          "height": 79,
+          "file": "loop-210x79-1x.webp"
+        },
+        "generate": {
+          "width": 306,
+          "height": 83,
+          "locales": {
+            "en": "generate-306x83-1x-en.webp",
+            "de": "generate-306x83-1x-de.webp",
+            "es": "generate-306x83-1x-es.webp",
+            "fr": "generate-306x83-1x-fr.webp",
+            "it": "generate-306x83-1x-it.webp",
+            "ja": "generate-306x83-1x-ja.webp",
+            "ko": "generate-306x83-1x-ko.webp",
+            "pt": "generate-306x83-1x-pt.webp",
+            "ru": "generate-306x83-1x-ru.webp",
+            "zh": "generate-306x83-1x-zh.webp",
+            "zh-Hant": "generate-306x83-1x-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "density": 2,
+      "look": 1,
+      "boxes": {
+        "assemble": {
+          "width": 298,
+          "height": 74,
+          "file": "assemble-298x74.webp"
+        },
+        "construct": {
+          "width": 298,
+          "height": 79,
+          "file": "construct-298x79.webp"
+        },
+        "shape-engine": {
+          "width": 210,
+          "height": 79,
+          "file": "shape-engine-210x79.webp"
+        },
+        "fuse": {
+          "width": 210,
+          "height": 79,
+          "file": "fuse-210x79.webp"
+        },
+        "tunnel": {
+          "width": 210,
+          "height": 79,
+          "file": "tunnel-210x79.webp"
+        },
+        "loop": {
+          "width": 210,
+          "height": 79,
+          "file": "loop-210x79.webp"
+        },
+        "generate": {
+          "width": 306,
+          "height": 83,
+          "locales": {
+            "en": "generate-306x83-en.webp",
+            "de": "generate-306x83-de.webp",
+            "es": "generate-306x83-es.webp",
+            "fr": "generate-306x83-fr.webp",
+            "it": "generate-306x83-it.webp",
+            "ja": "generate-306x83-ja.webp",
+            "ko": "generate-306x83-ko.webp",
+            "pt": "generate-306x83-pt.webp",
+            "ru": "generate-306x83-ru.webp",
+            "zh": "generate-306x83-zh.webp",
+            "zh-Hant": "generate-306x83-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "density": 1,
+      "look": 1,
+      "boxes": {
+        "assemble": {
+          "width": 325,
+          "height": 81,
+          "file": "assemble-325x81-1x.webp"
+        },
+        "construct": {
+          "width": 325,
+          "height": 84,
+          "file": "construct-325x84-1x.webp"
+        },
+        "shape-engine": {
+          "width": 230,
+          "height": 84,
+          "file": "shape-engine-230x84-1x.webp"
+        },
+        "fuse": {
+          "width": 230,
+          "height": 84,
+          "file": "fuse-230x84-1x.webp"
+        },
+        "tunnel": {
+          "width": 230,
+          "height": 84,
+          "file": "tunnel-230x84-1x.webp"
+        },
+        "loop": {
+          "width": 230,
+          "height": 84,
+          "file": "loop-230x84-1x.webp"
+        },
+        "generate": {
+          "width": 333,
+          "height": 88,
+          "locales": {
+            "en": "generate-333x88-1x-en.webp",
+            "de": "generate-333x88-1x-de.webp",
+            "es": "generate-333x88-1x-es.webp",
+            "fr": "generate-333x88-1x-fr.webp",
+            "it": "generate-333x88-1x-it.webp",
+            "ja": "generate-333x88-1x-ja.webp",
+            "ko": "generate-333x88-1x-ko.webp",
+            "pt": "generate-333x88-1x-pt.webp",
+            "ru": "generate-333x88-1x-ru.webp",
+            "zh": "generate-333x88-1x-zh.webp",
+            "zh-Hant": "generate-333x88-1x-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "density": 2,
+      "look": 1,
+      "boxes": {
+        "assemble": {
+          "width": 325,
+          "height": 81,
+          "file": "assemble-325x81.webp"
+        },
+        "construct": {
+          "width": 325,
+          "height": 84,
+          "file": "construct-325x84.webp"
+        },
+        "shape-engine": {
+          "width": 230,
+          "height": 84,
+          "file": "shape-engine-230x84.webp"
+        },
+        "fuse": {
+          "width": 230,
+          "height": 84,
+          "file": "fuse-230x84.webp"
+        },
+        "tunnel": {
+          "width": 230,
+          "height": 84,
+          "file": "tunnel-230x84.webp"
+        },
+        "loop": {
+          "width": 230,
+          "height": 84,
+          "file": "loop-230x84.webp"
+        },
+        "generate": {
+          "width": 333,
+          "height": 88,
+          "locales": {
+            "en": "generate-333x88-en.webp",
+            "de": "generate-333x88-de.webp",
+            "es": "generate-333x88-es.webp",
+            "fr": "generate-333x88-fr.webp",
+            "it": "generate-333x88-it.webp",
+            "ja": "generate-333x88-ja.webp",
+            "ko": "generate-333x88-ko.webp",
+            "pt": "generate-333x88-pt.webp",
+            "ru": "generate-333x88-ru.webp",
+            "zh": "generate-333x88-zh.webp",
+            "zh-Hant": "generate-333x88-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "density": 1,
+      "look": 1,
+      "boxes": {
+        "assemble": {
+          "width": 348,
+          "height": 87,
+          "file": "assemble-348x87-1x.webp"
+        },
+        "construct": {
+          "width": 348,
+          "height": 99,
+          "file": "construct-348x99-1x.webp"
+        },
+        "shape-engine": {
+          "width": 248,
+          "height": 99,
+          "file": "shape-engine-248x99-1x.webp"
+        },
+        "fuse": {
+          "width": 248,
+          "height": 99,
+          "file": "fuse-248x99-1x.webp"
+        },
+        "tunnel": {
+          "width": 248,
+          "height": 99,
+          "file": "tunnel-248x99-1x.webp"
+        },
+        "loop": {
+          "width": 248,
+          "height": 99,
+          "file": "loop-248x99-1x.webp"
+        },
+        "generate": {
+          "width": 356,
+          "height": 103,
+          "locales": {
+            "en": "generate-356x103-1x-en.webp",
+            "de": "generate-356x103-1x-de.webp",
+            "es": "generate-356x103-1x-es.webp",
+            "fr": "generate-356x103-1x-fr.webp",
+            "it": "generate-356x103-1x-it.webp",
+            "ja": "generate-356x103-1x-ja.webp",
+            "ko": "generate-356x103-1x-ko.webp",
+            "pt": "generate-356x103-1x-pt.webp",
+            "ru": "generate-356x103-1x-ru.webp",
+            "zh": "generate-356x103-1x-zh.webp",
+            "zh-Hant": "generate-356x103-1x-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "density": 2,
+      "look": 1,
+      "boxes": {
+        "assemble": {
+          "width": 348,
+          "height": 87,
+          "file": "assemble-348x87.webp"
+        },
+        "construct": {
+          "width": 348,
+          "height": 99,
+          "file": "construct-348x99.webp"
+        },
+        "shape-engine": {
+          "width": 248,
+          "height": 99,
+          "file": "shape-engine-248x99.webp"
+        },
+        "fuse": {
+          "width": 248,
+          "height": 99,
+          "file": "fuse-248x99.webp"
+        },
+        "tunnel": {
+          "width": 248,
+          "height": 99,
+          "file": "tunnel-248x99.webp"
+        },
+        "loop": {
+          "width": 248,
+          "height": 99,
+          "file": "loop-248x99.webp"
+        },
+        "generate": {
+          "width": 356,
+          "height": 103,
+          "locales": {
+            "en": "generate-356x103-en.webp",
+            "de": "generate-356x103-de.webp",
+            "es": "generate-356x103-es.webp",
+            "fr": "generate-356x103-fr.webp",
+            "it": "generate-356x103-it.webp",
+            "ja": "generate-356x103-ja.webp",
+            "ko": "generate-356x103-ko.webp",
+            "pt": "generate-356x103-pt.webp",
+            "ru": "generate-356x103-ru.webp",
+            "zh": "generate-356x103-zh.webp",
+            "zh-Hant": "generate-356x103-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 1536,
+        "height": 864
+      },
+      "density": 1,
+      "look": 1,
+      "boxes": {
+        "assemble": {
+          "width": 378,
+          "height": 94,
+          "file": "assemble-378x94-1x.webp"
+        },
+        "construct": {
+          "width": 378,
+          "height": 95,
+          "file": "construct-378x95-1x.webp"
+        },
+        "shape-engine": {
+          "width": 270,
+          "height": 95,
+          "file": "shape-engine-270x95-1x.webp"
+        },
+        "fuse": {
+          "width": 270,
+          "height": 95,
+          "file": "fuse-270x95-1x.webp"
+        },
+        "tunnel": {
+          "width": 270,
+          "height": 95,
+          "file": "tunnel-270x95-1x.webp"
+        },
+        "loop": {
+          "width": 270,
+          "height": 95,
+          "file": "loop-270x95-1x.webp"
+        },
+        "generate": {
+          "width": 386,
+          "height": 99,
+          "locales": {
+            "en": "generate-386x99-1x-en.webp",
+            "de": "generate-386x99-1x-de.webp",
+            "es": "generate-386x99-1x-es.webp",
+            "fr": "generate-386x99-1x-fr.webp",
+            "it": "generate-386x99-1x-it.webp",
+            "ja": "generate-386x99-1x-ja.webp",
+            "ko": "generate-386x99-1x-ko.webp",
+            "pt": "generate-386x99-1x-pt.webp",
+            "ru": "generate-386x99-1x-ru.webp",
+            "zh": "generate-386x99-1x-zh.webp",
+            "zh-Hant": "generate-386x99-1x-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 1536,
+        "height": 864
+      },
+      "density": 2,
+      "look": 1,
+      "boxes": {
+        "assemble": {
+          "width": 378,
+          "height": 94,
+          "file": "assemble-378x94.webp"
+        },
+        "construct": {
+          "width": 378,
+          "height": 95,
+          "file": "construct-378x95.webp"
+        },
+        "shape-engine": {
+          "width": 270,
+          "height": 95,
+          "file": "shape-engine-270x95.webp"
+        },
+        "fuse": {
+          "width": 270,
+          "height": 95,
+          "file": "fuse-270x95.webp"
+        },
+        "tunnel": {
+          "width": 270,
+          "height": 95,
+          "file": "tunnel-270x95.webp"
+        },
+        "loop": {
+          "width": 270,
+          "height": 95,
+          "file": "loop-270x95.webp"
+        },
+        "generate": {
+          "width": 386,
+          "height": 99,
+          "locales": {
+            "en": "generate-386x99-en.webp",
+            "de": "generate-386x99-de.webp",
+            "es": "generate-386x99-es.webp",
+            "fr": "generate-386x99-fr.webp",
+            "it": "generate-386x99-it.webp",
+            "ja": "generate-386x99-ja.webp",
+            "ko": "generate-386x99-ko.webp",
+            "pt": "generate-386x99-pt.webp",
+            "ru": "generate-386x99-ru.webp",
+            "zh": "generate-386x99-zh.webp",
+            "zh-Hant": "generate-386x99-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "density": 1,
+      "look": 1,
+      "boxes": {
+        "assemble": {
+          "width": 400,
+          "height": 100,
+          "file": "assemble-400x100-1x.webp"
+        },
+        "construct": {
+          "width": 400,
+          "height": 118,
+          "file": "construct-400x118-1x.webp"
+        },
+        "shape-engine": {
+          "width": 287,
+          "height": 118,
+          "file": "shape-engine-287x118-1x.webp"
+        },
+        "fuse": {
+          "width": 287,
+          "height": 118,
+          "file": "fuse-287x118-1x.webp"
+        },
+        "tunnel": {
+          "width": 286,
+          "height": 118,
+          "file": "tunnel-286x118-1x.webp"
+        },
+        "loop": {
+          "width": 287,
+          "height": 118,
+          "file": "loop-287x118-1x.webp"
+        },
+        "generate": {
+          "width": 408,
+          "height": 122,
+          "locales": {
+            "en": "generate-408x122-1x-en.webp",
+            "de": "generate-408x122-1x-de.webp",
+            "es": "generate-408x122-1x-es.webp",
+            "fr": "generate-408x122-1x-fr.webp",
+            "it": "generate-408x122-1x-it.webp",
+            "ja": "generate-408x122-1x-ja.webp",
+            "ko": "generate-408x122-1x-ko.webp",
+            "pt": "generate-408x122-1x-pt.webp",
+            "ru": "generate-408x122-1x-ru.webp",
+            "zh": "generate-408x122-1x-zh.webp",
+            "zh-Hant": "generate-408x122-1x-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "assemble",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "density": 2,
+      "look": 1,
+      "boxes": {
+        "assemble": {
+          "width": 400,
+          "height": 100,
+          "file": "assemble-400x100.webp"
+        },
+        "construct": {
+          "width": 400,
+          "height": 118,
+          "file": "construct-400x118.webp"
+        },
+        "shape-engine": {
+          "width": 287,
+          "height": 118,
+          "file": "shape-engine-287x118.webp"
+        },
+        "fuse": {
+          "width": 287,
+          "height": 118,
+          "file": "fuse-287x118.webp"
+        },
+        "tunnel": {
+          "width": 286,
+          "height": 118,
+          "file": "tunnel-286x118.webp"
+        },
+        "loop": {
+          "width": 287,
+          "height": 118,
+          "file": "loop-287x118.webp"
+        },
+        "generate": {
+          "width": 408,
+          "height": 122,
+          "locales": {
+            "en": "generate-408x122-en.webp",
+            "de": "generate-408x122-de.webp",
+            "es": "generate-408x122-es.webp",
+            "fr": "generate-408x122-fr.webp",
+            "it": "generate-408x122-it.webp",
+            "ja": "generate-408x122-ja.webp",
+            "ko": "generate-408x122-ko.webp",
+            "pt": "generate-408x122-pt.webp",
+            "ru": "generate-408x122-ru.webp",
+            "zh": "generate-408x122-zh.webp",
+            "zh-Hant": "generate-408x122-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 360,
+        "height": 620
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 51,
+          "height": 51,
+          "file": "construct-51x51.webp"
+        },
+        "generate": {
+          "width": 144,
+          "height": 66,
+          "file": "generate-144x66.webp"
+        },
+        "shape-engine": {
+          "width": 144,
+          "height": 66,
+          "file": "shape-engine-144x66.webp"
+        },
+        "fuse": {
+          "width": 144,
+          "height": 66,
+          "file": "fuse-144x66.webp"
+        },
+        "tunnel": {
+          "width": 144,
+          "height": 66,
+          "file": "tunnel-144x66.webp"
+        },
+        "assemble": {
+          "width": 144,
+          "height": 66,
+          "file": "assemble-144x66.webp"
+        },
+        "loop": {
+          "width": 144,
+          "height": 66,
+          "file": "loop-144x66.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 360,
+        "height": 680
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 57,
+          "height": 57,
+          "file": "construct-57x57.webp"
+        },
+        "generate": {
+          "width": 144,
+          "height": 40,
+          "file": "generate-144x40.webp"
+        },
+        "shape-engine": {
+          "width": 144,
+          "height": 40,
+          "file": "shape-engine-144x40.webp"
+        },
+        "fuse": {
+          "width": 144,
+          "height": 40,
+          "file": "fuse-144x40.webp"
+        },
+        "tunnel": {
+          "width": 144,
+          "height": 40,
+          "file": "tunnel-144x40.webp"
+        },
+        "assemble": {
+          "width": 144,
+          "height": 40,
+          "file": "assemble-144x40.webp"
+        },
+        "loop": {
+          "width": 144,
+          "height": 40,
+          "file": "loop-144x40.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 360,
+        "height": 740
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 144,
+          "height": 58,
+          "file": "generate-144x58.webp"
+        },
+        "shape-engine": {
+          "width": 144,
+          "height": 58,
+          "file": "shape-engine-144x58.webp"
+        },
+        "fuse": {
+          "width": 144,
+          "height": 58,
+          "file": "fuse-144x58.webp"
+        },
+        "tunnel": {
+          "width": 144,
+          "height": 58,
+          "file": "tunnel-144x58.webp"
+        },
+        "assemble": {
+          "width": 144,
+          "height": 58,
+          "file": "assemble-144x58.webp"
+        },
+        "loop": {
+          "width": 144,
+          "height": 58,
+          "file": "loop-144x58.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 360,
+        "height": 800
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 136,
+          "height": 40,
+          "file": "generate-136x40.webp"
+        },
+        "shape-engine": {
+          "width": 136,
+          "height": 40,
+          "file": "shape-engine-136x40.webp"
+        },
+        "fuse": {
+          "width": 136,
+          "height": 40,
+          "file": "fuse-136x40.webp"
+        },
+        "tunnel": {
+          "width": 136,
+          "height": 40,
+          "file": "tunnel-136x40.webp"
+        },
+        "assemble": {
+          "width": 136,
+          "height": 40,
+          "file": "assemble-136x40.webp"
+        },
+        "loop": {
+          "width": 136,
+          "height": 40,
+          "file": "loop-136x40.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 360,
+        "height": 860
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 136,
+          "height": 41,
+          "file": "generate-136x41.webp"
+        },
+        "shape-engine": {
+          "width": 136,
+          "height": 41,
+          "file": "shape-engine-136x41.webp"
+        },
+        "fuse": {
+          "width": 136,
+          "height": 41,
+          "file": "fuse-136x41.webp"
+        },
+        "tunnel": {
+          "width": 136,
+          "height": 41,
+          "file": "tunnel-136x41.webp"
+        },
+        "assemble": {
+          "width": 136,
+          "height": 41,
+          "file": "assemble-136x41.webp"
+        },
+        "loop": {
+          "width": 136,
+          "height": 41,
+          "file": "loop-136x41.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 360,
+        "height": 920
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 136,
+          "height": 58,
+          "file": "generate-136x58.webp"
+        },
+        "shape-engine": {
+          "width": 136,
+          "height": 58,
+          "file": "shape-engine-136x58.webp"
+        },
+        "fuse": {
+          "width": 136,
+          "height": 58,
+          "file": "fuse-136x58.webp"
+        },
+        "tunnel": {
+          "width": 136,
+          "height": 58,
+          "file": "tunnel-136x58.webp"
+        },
+        "assemble": {
+          "width": 136,
+          "height": 59,
+          "file": "assemble-136x59.webp"
+        },
+        "loop": {
+          "width": 136,
+          "height": 59,
+          "file": "loop-136x59.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 375,
+        "height": 620
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 51,
+          "height": 51,
+          "file": "construct-51x51.webp"
+        },
+        "generate": {
+          "width": 151,
+          "height": 66,
+          "file": "generate-151x66.webp"
+        },
+        "shape-engine": {
+          "width": 151,
+          "height": 66,
+          "file": "shape-engine-151x66.webp"
+        },
+        "fuse": {
+          "width": 151,
+          "height": 66,
+          "file": "fuse-151x66.webp"
+        },
+        "tunnel": {
+          "width": 151,
+          "height": 66,
+          "file": "tunnel-151x66.webp"
+        },
+        "assemble": {
+          "width": 151,
+          "height": 66,
+          "file": "assemble-151x66.webp"
+        },
+        "loop": {
+          "width": 151,
+          "height": 66,
+          "file": "loop-151x66.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 375,
+        "height": 680
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 57,
+          "height": 57,
+          "file": "construct-57x57.webp"
+        },
+        "generate": {
+          "width": 151,
+          "height": 40,
+          "file": "generate-151x40.webp"
+        },
+        "shape-engine": {
+          "width": 151,
+          "height": 40,
+          "file": "shape-engine-151x40.webp"
+        },
+        "fuse": {
+          "width": 151,
+          "height": 40,
+          "file": "fuse-151x40.webp"
+        },
+        "tunnel": {
+          "width": 151,
+          "height": 40,
+          "file": "tunnel-151x40.webp"
+        },
+        "assemble": {
+          "width": 151,
+          "height": 40,
+          "file": "assemble-151x40.webp"
+        },
+        "loop": {
+          "width": 151,
+          "height": 40,
+          "file": "loop-151x40.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 375,
+        "height": 740
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 151,
+          "height": 58,
+          "file": "generate-151x58.webp"
+        },
+        "shape-engine": {
+          "width": 151,
+          "height": 58,
+          "file": "shape-engine-151x58.webp"
+        },
+        "fuse": {
+          "width": 151,
+          "height": 58,
+          "file": "fuse-151x58.webp"
+        },
+        "tunnel": {
+          "width": 151,
+          "height": 58,
+          "file": "tunnel-151x58.webp"
+        },
+        "assemble": {
+          "width": 151,
+          "height": 58,
+          "file": "assemble-151x58.webp"
+        },
+        "loop": {
+          "width": 151,
+          "height": 58,
+          "file": "loop-151x58.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 375,
+        "height": 800
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 143,
+          "height": 40,
+          "file": "generate-143x40.webp"
+        },
+        "shape-engine": {
+          "width": 143,
+          "height": 40,
+          "file": "shape-engine-143x40.webp"
+        },
+        "fuse": {
+          "width": 143,
+          "height": 40,
+          "file": "fuse-143x40.webp"
+        },
+        "tunnel": {
+          "width": 143,
+          "height": 40,
+          "file": "tunnel-143x40.webp"
+        },
+        "assemble": {
+          "width": 143,
+          "height": 40,
+          "file": "assemble-143x40.webp"
+        },
+        "loop": {
+          "width": 143,
+          "height": 40,
+          "file": "loop-143x40.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 375,
+        "height": 860
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 143,
+          "height": 41,
+          "file": "generate-143x41.webp"
+        },
+        "shape-engine": {
+          "width": 143,
+          "height": 41,
+          "file": "shape-engine-143x41.webp"
+        },
+        "fuse": {
+          "width": 143,
+          "height": 41,
+          "file": "fuse-143x41.webp"
+        },
+        "tunnel": {
+          "width": 143,
+          "height": 41,
+          "file": "tunnel-143x41.webp"
+        },
+        "assemble": {
+          "width": 143,
+          "height": 41,
+          "file": "assemble-143x41.webp"
+        },
+        "loop": {
+          "width": 143,
+          "height": 41,
+          "file": "loop-143x41.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 375,
+        "height": 920
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 143,
+          "height": 58,
+          "file": "generate-143x58.webp"
+        },
+        "shape-engine": {
+          "width": 143,
+          "height": 58,
+          "file": "shape-engine-143x58.webp"
+        },
+        "fuse": {
+          "width": 143,
+          "height": 58,
+          "file": "fuse-143x58.webp"
+        },
+        "tunnel": {
+          "width": 143,
+          "height": 58,
+          "file": "tunnel-143x58.webp"
+        },
+        "assemble": {
+          "width": 143,
+          "height": 59,
+          "file": "assemble-143x59.webp"
+        },
+        "loop": {
+          "width": 143,
+          "height": 59,
+          "file": "loop-143x59.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 393,
+        "height": 620
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 51,
+          "height": 51,
+          "file": "construct-51x51.webp"
+        },
+        "generate": {
+          "width": 160,
+          "height": 66,
+          "file": "generate-160x66.webp"
+        },
+        "shape-engine": {
+          "width": 160,
+          "height": 66,
+          "file": "shape-engine-160x66.webp"
+        },
+        "fuse": {
+          "width": 160,
+          "height": 66,
+          "file": "fuse-160x66.webp"
+        },
+        "tunnel": {
+          "width": 160,
+          "height": 66,
+          "file": "tunnel-160x66.webp"
+        },
+        "assemble": {
+          "width": 160,
+          "height": 66,
+          "file": "assemble-160x66.webp"
+        },
+        "loop": {
+          "width": 160,
+          "height": 66,
+          "file": "loop-160x66.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 393,
+        "height": 680
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 57,
+          "height": 57,
+          "file": "construct-57x57.webp"
+        },
+        "generate": {
+          "width": 160,
+          "height": 40,
+          "file": "generate-160x40.webp"
+        },
+        "shape-engine": {
+          "width": 160,
+          "height": 40,
+          "file": "shape-engine-160x40.webp"
+        },
+        "fuse": {
+          "width": 160,
+          "height": 40,
+          "file": "fuse-160x40.webp"
+        },
+        "tunnel": {
+          "width": 160,
+          "height": 40,
+          "file": "tunnel-160x40.webp"
+        },
+        "assemble": {
+          "width": 160,
+          "height": 40,
+          "file": "assemble-160x40.webp"
+        },
+        "loop": {
+          "width": 160,
+          "height": 40,
+          "file": "loop-160x40.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 393,
+        "height": 740
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 160,
+          "height": 60,
+          "file": "generate-160x60.webp"
+        },
+        "shape-engine": {
+          "width": 160,
+          "height": 60,
+          "file": "shape-engine-160x60.webp"
+        },
+        "fuse": {
+          "width": 160,
+          "height": 60,
+          "file": "fuse-160x60.webp"
+        },
+        "tunnel": {
+          "width": 160,
+          "height": 60,
+          "file": "tunnel-160x60.webp"
+        },
+        "assemble": {
+          "width": 160,
+          "height": 60,
+          "file": "assemble-160x60.webp"
+        },
+        "loop": {
+          "width": 160,
+          "height": 60,
+          "file": "loop-160x60.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 393,
+        "height": 800
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 152,
+          "height": 40,
+          "file": "generate-152x40.webp"
+        },
+        "shape-engine": {
+          "width": 152,
+          "height": 40,
+          "file": "shape-engine-152x40.webp"
+        },
+        "fuse": {
+          "width": 152,
+          "height": 40,
+          "file": "fuse-152x40.webp"
+        },
+        "tunnel": {
+          "width": 152,
+          "height": 40,
+          "file": "tunnel-152x40.webp"
+        },
+        "assemble": {
+          "width": 152,
+          "height": 40,
+          "file": "assemble-152x40.webp"
+        },
+        "loop": {
+          "width": 152,
+          "height": 40,
+          "file": "loop-152x40.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 393,
+        "height": 860
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 152,
+          "height": 42,
+          "file": "generate-152x42.webp"
+        },
+        "shape-engine": {
+          "width": 152,
+          "height": 42,
+          "file": "shape-engine-152x42.webp"
+        },
+        "fuse": {
+          "width": 152,
+          "height": 42,
+          "file": "fuse-152x42.webp"
+        },
+        "tunnel": {
+          "width": 152,
+          "height": 42,
+          "file": "tunnel-152x42.webp"
+        },
+        "assemble": {
+          "width": 152,
+          "height": 42,
+          "file": "assemble-152x42.webp"
+        },
+        "loop": {
+          "width": 152,
+          "height": 42,
+          "file": "loop-152x42.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 393,
+        "height": 920
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 152,
+          "height": 60,
+          "file": "generate-152x60.webp"
+        },
+        "shape-engine": {
+          "width": 152,
+          "height": 60,
+          "file": "shape-engine-152x60.webp"
+        },
+        "fuse": {
+          "width": 152,
+          "height": 60,
+          "file": "fuse-152x60.webp"
+        },
+        "tunnel": {
+          "width": 152,
+          "height": 60,
+          "file": "tunnel-152x60.webp"
+        },
+        "assemble": {
+          "width": 152,
+          "height": 60,
+          "file": "assemble-152x60.webp"
+        },
+        "loop": {
+          "width": 152,
+          "height": 60,
+          "file": "loop-152x60.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 412,
+        "height": 620
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 51,
+          "height": 51,
+          "file": "construct-51x51.webp"
+        },
+        "generate": {
+          "width": 170,
+          "height": 76,
+          "file": "generate-170x76.webp"
+        },
+        "shape-engine": {
+          "width": 170,
+          "height": 76,
+          "file": "shape-engine-170x76.webp"
+        },
+        "fuse": {
+          "width": 170,
+          "height": 76,
+          "file": "fuse-170x76.webp"
+        },
+        "tunnel": {
+          "width": 170,
+          "height": 76,
+          "file": "tunnel-170x76.webp"
+        },
+        "assemble": {
+          "width": 170,
+          "height": 76,
+          "file": "assemble-170x76.webp"
+        },
+        "loop": {
+          "width": 170,
+          "height": 76,
+          "file": "loop-170x76.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 412,
+        "height": 680
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 57,
+          "height": 57,
+          "file": "construct-57x57.webp"
+        },
+        "generate": {
+          "width": 170,
+          "height": 51,
+          "file": "generate-170x51.webp"
+        },
+        "shape-engine": {
+          "width": 170,
+          "height": 51,
+          "file": "shape-engine-170x51.webp"
+        },
+        "fuse": {
+          "width": 170,
+          "height": 51,
+          "file": "fuse-170x51.webp"
+        },
+        "tunnel": {
+          "width": 170,
+          "height": 51,
+          "file": "tunnel-170x51.webp"
+        },
+        "assemble": {
+          "width": 170,
+          "height": 51,
+          "file": "assemble-170x51.webp"
+        },
+        "loop": {
+          "width": 170,
+          "height": 51,
+          "file": "loop-170x51.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 412,
+        "height": 740
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 170,
+          "height": 71,
+          "file": "generate-170x71.webp"
+        },
+        "shape-engine": {
+          "width": 170,
+          "height": 71,
+          "file": "shape-engine-170x71.webp"
+        },
+        "fuse": {
+          "width": 170,
+          "height": 71,
+          "file": "fuse-170x71.webp"
+        },
+        "tunnel": {
+          "width": 170,
+          "height": 71,
+          "file": "tunnel-170x71.webp"
+        },
+        "assemble": {
+          "width": 170,
+          "height": 71,
+          "file": "assemble-170x71.webp"
+        },
+        "loop": {
+          "width": 170,
+          "height": 71,
+          "file": "loop-170x71.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 412,
+        "height": 800
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 162,
+          "height": 40,
+          "file": "generate-162x40.webp"
+        },
+        "shape-engine": {
+          "width": 162,
+          "height": 40,
+          "file": "shape-engine-162x40.webp"
+        },
+        "fuse": {
+          "width": 162,
+          "height": 40,
+          "file": "fuse-162x40.webp"
+        },
+        "tunnel": {
+          "width": 162,
+          "height": 40,
+          "file": "tunnel-162x40.webp"
+        },
+        "assemble": {
+          "width": 162,
+          "height": 40,
+          "file": "assemble-162x40.webp"
+        },
+        "loop": {
+          "width": 162,
+          "height": 40,
+          "file": "loop-162x40.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 412,
+        "height": 860
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 162,
+          "height": 53,
+          "file": "generate-162x53.webp"
+        },
+        "shape-engine": {
+          "width": 162,
+          "height": 53,
+          "file": "shape-engine-162x53.webp"
+        },
+        "fuse": {
+          "width": 162,
+          "height": 53,
+          "file": "fuse-162x53.webp"
+        },
+        "tunnel": {
+          "width": 162,
+          "height": 53,
+          "file": "tunnel-162x53.webp"
+        },
+        "assemble": {
+          "width": 162,
+          "height": 53,
+          "file": "assemble-162x53.webp"
+        },
+        "loop": {
+          "width": 162,
+          "height": 53,
+          "file": "loop-162x53.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 412,
+        "height": 920
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 162,
+          "height": 71,
+          "file": "generate-162x71.webp"
+        },
+        "shape-engine": {
+          "width": 162,
+          "height": 71,
+          "file": "shape-engine-162x71.webp"
+        },
+        "fuse": {
+          "width": 162,
+          "height": 71,
+          "file": "fuse-162x71.webp"
+        },
+        "tunnel": {
+          "width": 162,
+          "height": 71,
+          "file": "tunnel-162x71.webp"
+        },
+        "assemble": {
+          "width": 162,
+          "height": 71,
+          "file": "assemble-162x71.webp"
+        },
+        "loop": {
+          "width": 162,
+          "height": 71,
+          "file": "loop-162x71.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 430,
+        "height": 620
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 51,
+          "height": 51,
+          "file": "construct-51x51.webp"
+        },
+        "generate": {
+          "width": 179,
+          "height": 76,
+          "file": "generate-179x76.webp"
+        },
+        "shape-engine": {
+          "width": 179,
+          "height": 76,
+          "file": "shape-engine-179x76.webp"
+        },
+        "fuse": {
+          "width": 179,
+          "height": 76,
+          "file": "fuse-179x76.webp"
+        },
+        "tunnel": {
+          "width": 179,
+          "height": 76,
+          "file": "tunnel-179x76.webp"
+        },
+        "assemble": {
+          "width": 179,
+          "height": 76,
+          "file": "assemble-179x76.webp"
+        },
+        "loop": {
+          "width": 179,
+          "height": 76,
+          "file": "loop-179x76.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 430,
+        "height": 680
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 57,
+          "height": 57,
+          "file": "construct-57x57.webp"
+        },
+        "generate": {
+          "width": 179,
+          "height": 51,
+          "file": "generate-179x51.webp"
+        },
+        "shape-engine": {
+          "width": 179,
+          "height": 51,
+          "file": "shape-engine-179x51.webp"
+        },
+        "fuse": {
+          "width": 179,
+          "height": 51,
+          "file": "fuse-179x51.webp"
+        },
+        "tunnel": {
+          "width": 179,
+          "height": 51,
+          "file": "tunnel-179x51.webp"
+        },
+        "assemble": {
+          "width": 179,
+          "height": 51,
+          "file": "assemble-179x51.webp"
+        },
+        "loop": {
+          "width": 179,
+          "height": 51,
+          "file": "loop-179x51.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 430,
+        "height": 740
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 179,
+          "height": 71,
+          "file": "generate-179x71.webp"
+        },
+        "shape-engine": {
+          "width": 179,
+          "height": 71,
+          "file": "shape-engine-179x71.webp"
+        },
+        "fuse": {
+          "width": 179,
+          "height": 71,
+          "file": "fuse-179x71.webp"
+        },
+        "tunnel": {
+          "width": 179,
+          "height": 71,
+          "file": "tunnel-179x71.webp"
+        },
+        "assemble": {
+          "width": 179,
+          "height": 71,
+          "file": "assemble-179x71.webp"
+        },
+        "loop": {
+          "width": 179,
+          "height": 71,
+          "file": "loop-179x71.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 171,
+          "height": 42,
+          "file": "generate-171x42.webp"
+        },
+        "shape-engine": {
+          "width": 171,
+          "height": 42,
+          "file": "shape-engine-171x42.webp"
+        },
+        "fuse": {
+          "width": 171,
+          "height": 42,
+          "file": "fuse-171x42.webp"
+        },
+        "tunnel": {
+          "width": 171,
+          "height": 42,
+          "file": "tunnel-171x42.webp"
+        },
+        "assemble": {
+          "width": 171,
+          "height": 42,
+          "file": "assemble-171x42.webp"
+        },
+        "loop": {
+          "width": 171,
+          "height": 42,
+          "file": "loop-171x42.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 430,
+        "height": 860
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 171,
+          "height": 59,
+          "file": "generate-171x59.webp"
+        },
+        "shape-engine": {
+          "width": 171,
+          "height": 59,
+          "file": "shape-engine-171x59.webp"
+        },
+        "fuse": {
+          "width": 171,
+          "height": 60,
+          "file": "fuse-171x60.webp"
+        },
+        "tunnel": {
+          "width": 171,
+          "height": 60,
+          "file": "tunnel-171x60.webp"
+        },
+        "assemble": {
+          "width": 171,
+          "height": 59,
+          "file": "assemble-171x59.webp"
+        },
+        "loop": {
+          "width": 171,
+          "height": 59,
+          "file": "loop-171x59.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 430,
+        "height": 920
+      },
+      "density": 3,
+      "look": 0,
+      "boxes": {
+        "construct": {
+          "width": 62,
+          "height": 62,
+          "file": "construct-62x62.webp"
+        },
+        "generate": {
+          "width": 171,
+          "height": 77,
+          "file": "generate-171x77.webp"
+        },
+        "shape-engine": {
+          "width": 171,
+          "height": 77,
+          "file": "shape-engine-171x77.webp"
+        },
+        "fuse": {
+          "width": 171,
+          "height": 77,
+          "file": "fuse-171x77.webp"
+        },
+        "tunnel": {
+          "width": 171,
+          "height": 77,
+          "file": "tunnel-171x77.webp"
+        },
+        "assemble": {
+          "width": 171,
+          "height": 77,
+          "file": "assemble-171x77.webp"
+        },
+        "loop": {
+          "width": 171,
+          "height": 77,
+          "file": "loop-171x77.webp"
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "density": 1,
+      "look": 1,
+      "boxes": {
+        "construct": {
+          "width": 298,
+          "height": 74,
+          "file": "construct-298x74-1x.webp"
+        },
+        "shape-engine": {
+          "width": 306,
+          "height": 83,
+          "file": "shape-engine-306x83-1x.webp"
+        },
+        "fuse": {
+          "width": 210,
+          "height": 79,
+          "file": "fuse-210x79-1x.webp"
+        },
+        "tunnel": {
+          "width": 210,
+          "height": 79,
+          "file": "tunnel-210x79-1x.webp"
+        },
+        "assemble": {
+          "width": 210,
+          "height": 79,
+          "file": "assemble-210x79-1x.webp"
+        },
+        "loop": {
+          "width": 210,
+          "height": 79,
+          "file": "loop-210x79-1x.webp"
+        },
+        "generate": {
+          "width": 298,
+          "height": 79,
+          "locales": {
+            "en": "generate-298x79-1x-en.webp",
+            "de": "generate-298x79-1x-de.webp",
+            "es": "generate-298x79-1x-es.webp",
+            "fr": "generate-298x79-1x-fr.webp",
+            "it": "generate-298x79-1x-it.webp",
+            "ja": "generate-298x79-1x-ja.webp",
+            "ko": "generate-298x79-1x-ko.webp",
+            "pt": "generate-298x79-1x-pt.webp",
+            "ru": "generate-298x79-1x-ru.webp",
+            "zh": "generate-298x79-1x-zh.webp",
+            "zh-Hant": "generate-298x79-1x-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "density": 2,
+      "look": 1,
+      "boxes": {
+        "construct": {
+          "width": 298,
+          "height": 74,
+          "file": "construct-298x74.webp"
+        },
+        "shape-engine": {
+          "width": 306,
+          "height": 83,
+          "file": "shape-engine-306x83.webp"
+        },
+        "fuse": {
+          "width": 210,
+          "height": 79,
+          "file": "fuse-210x79.webp"
+        },
+        "tunnel": {
+          "width": 210,
+          "height": 79,
+          "file": "tunnel-210x79.webp"
+        },
+        "assemble": {
+          "width": 210,
+          "height": 79,
+          "file": "assemble-210x79.webp"
+        },
+        "loop": {
+          "width": 210,
+          "height": 79,
+          "file": "loop-210x79.webp"
+        },
+        "generate": {
+          "width": 298,
+          "height": 79,
+          "locales": {
+            "en": "generate-298x79-en.webp",
+            "de": "generate-298x79-de.webp",
+            "es": "generate-298x79-es.webp",
+            "fr": "generate-298x79-fr.webp",
+            "it": "generate-298x79-it.webp",
+            "ja": "generate-298x79-ja.webp",
+            "ko": "generate-298x79-ko.webp",
+            "pt": "generate-298x79-pt.webp",
+            "ru": "generate-298x79-ru.webp",
+            "zh": "generate-298x79-zh.webp",
+            "zh-Hant": "generate-298x79-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "density": 1,
+      "look": 1,
+      "boxes": {
+        "construct": {
+          "width": 325,
+          "height": 81,
+          "file": "construct-325x81-1x.webp"
+        },
+        "shape-engine": {
+          "width": 333,
+          "height": 88,
+          "file": "shape-engine-333x88-1x.webp"
+        },
+        "fuse": {
+          "width": 230,
+          "height": 84,
+          "file": "fuse-230x84-1x.webp"
+        },
+        "tunnel": {
+          "width": 230,
+          "height": 84,
+          "file": "tunnel-230x84-1x.webp"
+        },
+        "assemble": {
+          "width": 230,
+          "height": 84,
+          "file": "assemble-230x84-1x.webp"
+        },
+        "loop": {
+          "width": 230,
+          "height": 84,
+          "file": "loop-230x84-1x.webp"
+        },
+        "generate": {
+          "width": 325,
+          "height": 84,
+          "locales": {
+            "en": "generate-325x84-1x-en.webp",
+            "de": "generate-325x84-1x-de.webp",
+            "es": "generate-325x84-1x-es.webp",
+            "fr": "generate-325x84-1x-fr.webp",
+            "it": "generate-325x84-1x-it.webp",
+            "ja": "generate-325x84-1x-ja.webp",
+            "ko": "generate-325x84-1x-ko.webp",
+            "pt": "generate-325x84-1x-pt.webp",
+            "ru": "generate-325x84-1x-ru.webp",
+            "zh": "generate-325x84-1x-zh.webp",
+            "zh-Hant": "generate-325x84-1x-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "density": 2,
+      "look": 1,
+      "boxes": {
+        "construct": {
+          "width": 325,
+          "height": 81,
+          "file": "construct-325x81.webp"
+        },
+        "shape-engine": {
+          "width": 333,
+          "height": 88,
+          "file": "shape-engine-333x88.webp"
+        },
+        "fuse": {
+          "width": 230,
+          "height": 84,
+          "file": "fuse-230x84.webp"
+        },
+        "tunnel": {
+          "width": 230,
+          "height": 84,
+          "file": "tunnel-230x84.webp"
+        },
+        "assemble": {
+          "width": 230,
+          "height": 84,
+          "file": "assemble-230x84.webp"
+        },
+        "loop": {
+          "width": 230,
+          "height": 84,
+          "file": "loop-230x84.webp"
+        },
+        "generate": {
+          "width": 325,
+          "height": 84,
+          "locales": {
+            "en": "generate-325x84-en.webp",
+            "de": "generate-325x84-de.webp",
+            "es": "generate-325x84-es.webp",
+            "fr": "generate-325x84-fr.webp",
+            "it": "generate-325x84-it.webp",
+            "ja": "generate-325x84-ja.webp",
+            "ko": "generate-325x84-ko.webp",
+            "pt": "generate-325x84-pt.webp",
+            "ru": "generate-325x84-ru.webp",
+            "zh": "generate-325x84-zh.webp",
+            "zh-Hant": "generate-325x84-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "density": 1,
+      "look": 1,
+      "boxes": {
+        "construct": {
+          "width": 348,
+          "height": 87,
+          "file": "construct-348x87-1x.webp"
+        },
+        "shape-engine": {
+          "width": 356,
+          "height": 103,
+          "file": "shape-engine-356x103-1x.webp"
+        },
+        "fuse": {
+          "width": 248,
+          "height": 99,
+          "file": "fuse-248x99-1x.webp"
+        },
+        "tunnel": {
+          "width": 248,
+          "height": 99,
+          "file": "tunnel-248x99-1x.webp"
+        },
+        "assemble": {
+          "width": 248,
+          "height": 99,
+          "file": "assemble-248x99-1x.webp"
+        },
+        "loop": {
+          "width": 248,
+          "height": 99,
+          "file": "loop-248x99-1x.webp"
+        },
+        "generate": {
+          "width": 348,
+          "height": 99,
+          "locales": {
+            "en": "generate-348x99-1x-en.webp",
+            "de": "generate-348x99-1x-de.webp",
+            "es": "generate-348x99-1x-es.webp",
+            "fr": "generate-348x99-1x-fr.webp",
+            "it": "generate-348x99-1x-it.webp",
+            "ja": "generate-348x99-1x-ja.webp",
+            "ko": "generate-348x99-1x-ko.webp",
+            "pt": "generate-348x99-1x-pt.webp",
+            "ru": "generate-348x99-1x-ru.webp",
+            "zh": "generate-348x99-1x-zh.webp",
+            "zh-Hant": "generate-348x99-1x-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "density": 2,
+      "look": 1,
+      "boxes": {
+        "construct": {
+          "width": 348,
+          "height": 87,
+          "file": "construct-348x87.webp"
+        },
+        "shape-engine": {
+          "width": 356,
+          "height": 103,
+          "file": "shape-engine-356x103.webp"
+        },
+        "fuse": {
+          "width": 248,
+          "height": 99,
+          "file": "fuse-248x99.webp"
+        },
+        "tunnel": {
+          "width": 248,
+          "height": 99,
+          "file": "tunnel-248x99.webp"
+        },
+        "assemble": {
+          "width": 248,
+          "height": 99,
+          "file": "assemble-248x99.webp"
+        },
+        "loop": {
+          "width": 248,
+          "height": 99,
+          "file": "loop-248x99.webp"
+        },
+        "generate": {
+          "width": 348,
+          "height": 99,
+          "locales": {
+            "en": "generate-348x99-en.webp",
+            "de": "generate-348x99-de.webp",
+            "es": "generate-348x99-es.webp",
+            "fr": "generate-348x99-fr.webp",
+            "it": "generate-348x99-it.webp",
+            "ja": "generate-348x99-ja.webp",
+            "ko": "generate-348x99-ko.webp",
+            "pt": "generate-348x99-pt.webp",
+            "ru": "generate-348x99-ru.webp",
+            "zh": "generate-348x99-zh.webp",
+            "zh-Hant": "generate-348x99-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 1536,
+        "height": 864
+      },
+      "density": 1,
+      "look": 1,
+      "boxes": {
+        "construct": {
+          "width": 378,
+          "height": 94,
+          "file": "construct-378x94-1x.webp"
+        },
+        "shape-engine": {
+          "width": 386,
+          "height": 99,
+          "file": "shape-engine-386x99-1x.webp"
+        },
+        "fuse": {
+          "width": 270,
+          "height": 95,
+          "file": "fuse-270x95-1x.webp"
+        },
+        "tunnel": {
+          "width": 270,
+          "height": 95,
+          "file": "tunnel-270x95-1x.webp"
+        },
+        "assemble": {
+          "width": 270,
+          "height": 95,
+          "file": "assemble-270x95-1x.webp"
+        },
+        "loop": {
+          "width": 270,
+          "height": 95,
+          "file": "loop-270x95-1x.webp"
+        },
+        "generate": {
+          "width": 378,
+          "height": 95,
+          "locales": {
+            "en": "generate-378x95-1x-en.webp",
+            "de": "generate-378x95-1x-de.webp",
+            "es": "generate-378x95-1x-es.webp",
+            "fr": "generate-378x95-1x-fr.webp",
+            "it": "generate-378x95-1x-it.webp",
+            "ja": "generate-378x95-1x-ja.webp",
+            "ko": "generate-378x95-1x-ko.webp",
+            "pt": "generate-378x95-1x-pt.webp",
+            "ru": "generate-378x95-1x-ru.webp",
+            "zh": "generate-378x95-1x-zh.webp",
+            "zh-Hant": "generate-378x95-1x-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 1536,
+        "height": 864
+      },
+      "density": 2,
+      "look": 1,
+      "boxes": {
+        "construct": {
+          "width": 378,
+          "height": 94,
+          "file": "construct-378x94.webp"
+        },
+        "shape-engine": {
+          "width": 386,
+          "height": 99,
+          "file": "shape-engine-386x99.webp"
+        },
+        "fuse": {
+          "width": 270,
+          "height": 95,
+          "file": "fuse-270x95.webp"
+        },
+        "tunnel": {
+          "width": 270,
+          "height": 95,
+          "file": "tunnel-270x95.webp"
+        },
+        "assemble": {
+          "width": 270,
+          "height": 95,
+          "file": "assemble-270x95.webp"
+        },
+        "loop": {
+          "width": 270,
+          "height": 95,
+          "file": "loop-270x95.webp"
+        },
+        "generate": {
+          "width": 378,
+          "height": 95,
+          "locales": {
+            "en": "generate-378x95-en.webp",
+            "de": "generate-378x95-de.webp",
+            "es": "generate-378x95-es.webp",
+            "fr": "generate-378x95-fr.webp",
+            "it": "generate-378x95-it.webp",
+            "ja": "generate-378x95-ja.webp",
+            "ko": "generate-378x95-ko.webp",
+            "pt": "generate-378x95-pt.webp",
+            "ru": "generate-378x95-ru.webp",
+            "zh": "generate-378x95-zh.webp",
+            "zh-Hant": "generate-378x95-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "density": 1,
+      "look": 1,
+      "boxes": {
+        "construct": {
+          "width": 400,
+          "height": 100,
+          "file": "construct-400x100-1x.webp"
+        },
+        "shape-engine": {
+          "width": 408,
+          "height": 122,
+          "file": "shape-engine-408x122-1x.webp"
+        },
+        "fuse": {
+          "width": 287,
+          "height": 118,
+          "file": "fuse-287x118-1x.webp"
+        },
+        "tunnel": {
+          "width": 287,
+          "height": 118,
+          "file": "tunnel-287x118-1x.webp"
+        },
+        "assemble": {
+          "width": 286,
+          "height": 118,
+          "file": "assemble-286x118-1x.webp"
+        },
+        "loop": {
+          "width": 287,
+          "height": 118,
+          "file": "loop-287x118-1x.webp"
+        },
+        "generate": {
+          "width": 400,
+          "height": 118,
+          "locales": {
+            "en": "generate-400x118-1x-en.webp",
+            "de": "generate-400x118-1x-de.webp",
+            "es": "generate-400x118-1x-es.webp",
+            "fr": "generate-400x118-1x-fr.webp",
+            "it": "generate-400x118-1x-it.webp",
+            "ja": "generate-400x118-1x-ja.webp",
+            "ko": "generate-400x118-1x-ko.webp",
+            "pt": "generate-400x118-1x-pt.webp",
+            "ru": "generate-400x118-1x-ru.webp",
+            "zh": "generate-400x118-1x-zh.webp",
+            "zh-Hant": "generate-400x118-1x-zh-Hant.webp"
+          }
+        }
+      }
+    },
+    {
+      "top": "construct",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "density": 2,
+      "look": 1,
+      "boxes": {
+        "construct": {
+          "width": 400,
+          "height": 100,
+          "file": "construct-400x100.webp"
+        },
+        "shape-engine": {
+          "width": 408,
+          "height": 122,
+          "file": "shape-engine-408x122.webp"
+        },
+        "fuse": {
+          "width": 287,
+          "height": 118,
+          "file": "fuse-287x118.webp"
+        },
+        "tunnel": {
+          "width": 287,
+          "height": 118,
+          "file": "tunnel-287x118.webp"
+        },
+        "assemble": {
+          "width": 286,
+          "height": 118,
+          "file": "assemble-286x118.webp"
+        },
+        "loop": {
+          "width": 287,
+          "height": 118,
+          "file": "loop-287x118.webp"
+        },
+        "generate": {
+          "width": 400,
+          "height": 118,
+          "locales": {
+            "en": "generate-400x118-en.webp",
+            "de": "generate-400x118-de.webp",
+            "es": "generate-400x118-es.webp",
+            "fr": "generate-400x118-fr.webp",
+            "it": "generate-400x118-it.webp",
+            "ja": "generate-400x118-ja.webp",
+            "ko": "generate-400x118-ko.webp",
+            "pt": "generate-400x118-pt.webp",
+            "ru": "generate-400x118-ru.webp",
+            "zh": "generate-400x118-zh.webp",
+            "zh-Hant": "generate-400x118-zh-Hant.webp"
+          }
+        }
+      }
+    }
+  ]
+}

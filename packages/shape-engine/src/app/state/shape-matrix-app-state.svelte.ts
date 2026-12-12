@@ -41,7 +41,16 @@ import {
   DEFAULT_THEORY_RATIO,
   THEORY_RATIO_MAX_PART,
   theoryRatioFromParts,
+  theoryRatioLabel,
 } from "@tka/shape-domain";
+import type { ModeRealization } from "../../services/build-mode-realizations.js";
+import {
+  createShapeEngineMadeTracker,
+  SHAPE_STILL_BUILDING,
+  type ShapeEngineMade,
+  type ShapeEngineMadeSurface,
+  type ShapeEngineNow,
+} from "../services/shape-engine-made.js";
 
 /** A part of the About modal a reader can be sent straight to. */
 export type ShapeMatrixAboutFocus = "levels" | null;
@@ -157,6 +166,11 @@ interface ShapeMatrixAppDependencies {
    * and a superseded load never fires this at all.
    */
   onPropPairChange?: (pair: ShapeMatrixPropPair, catDog: boolean) => void;
+  /**
+   * A shape the visitor's own choice produced, once the choice has settled.
+   * Never for what opening or restoring shows. Absent, nothing is counted.
+   */
+  onMade?: (made: ShapeEngineMade) => void;
 }
 
 const LEVEL_LANDING_TURN: Record<TurnLevel, TurnValue> = {
@@ -361,6 +375,11 @@ export function createShapeMatrixAppState(
    * it, so the animation belongs to the roll and never to an ordinary edit.
    */
   let revealToken = $state(0);
+  /**
+   * The sequence the Levels stage plays, as the drill reports it: what a
+   * visitor's Levels pick made once it has built. Only the count reads it.
+   */
+  let shownRealization: ModeRealization | null = null;
 
   const availableTurns = $derived(matrixTurnsForLevel(level));
   const theoryRowAxis = $derived(buildTheoryAxis(theoryLeftRatio));
@@ -895,6 +914,67 @@ export function createShapeMatrixAppState(
   function dispose(): void {
     loadToken += 1;
     loading = false;
+    made?.dispose();
+  }
+
+  /** What each surface shows now, for the count of what visitors make. */
+  function shownOn(on: ShapeEngineMadeSurface): ShapeEngineNow {
+    if (on === "ratios") {
+      if (!theoryPair) return null;
+      return {
+        key: [
+          theoryFlowerKey(theoryPair.left),
+          theoryFlowerKey(theoryPair.right),
+          theoryMode,
+          theorySoloHand ?? "both",
+        ].join("|"),
+        made: {
+          mode: "ratios",
+          leftRatio: theoryRatioLabel(theoryLeftRatio),
+          rightRatio: theoryRatioLabel(theoryRightRatio),
+          relationship: theoryMode,
+        },
+      };
+    }
+    if (!selectedPair) return null;
+    const realization = shownRealization;
+    if (!realization) return SHAPE_STILL_BUILDING;
+    return {
+      key: `${realization.seq.id}|${realization.propMode ?? "auto"}`,
+      made: {
+        mode: "levels",
+        level,
+        relationship: realization.mode,
+        word: realization.word,
+        sequenceId: realization.seq.id,
+        sequenceLength: realization.seq.steps.length,
+      },
+    };
+  }
+
+  const made = dependencies.onMade
+    ? createShapeEngineMadeTracker(dependencies.onMade, shownOn)
+    : null;
+
+  /**
+   * One of the visitor's own choices that can change a surface's shape. Only
+   * the actions handed out below are wrapped, so a restore, or one action
+   * calling another, is never taken for a choice.
+   */
+  function chosen<Args extends unknown[], Result>(
+    on: ShapeEngineMadeSurface | (() => ShapeEngineMadeSurface),
+    act: (...args: Args) => Result
+  ): (...args: Args) => Result {
+    return (...args) => {
+      made?.chose(typeof on === "function" ? on() : on);
+      return act(...args);
+    };
+  }
+
+  /** The drill's report of the sequence the Levels stage now plays. */
+  function showRealization(realization: ModeRealization | null): void {
+    shownRealization = realization;
+    made?.changed();
   }
 
   function restoreState(
@@ -1271,31 +1351,45 @@ export function createShapeMatrixAppState(
     },
     load,
     restoreState,
-    setLevel,
-    setTurn,
-    setTurnFor,
+    setLevel: chosen("levels", setLevel),
+    setTurn: chosen("levels", setTurn),
+    setTurnFor: chosen("levels", setTurnFor),
     setActiveAxis,
     setLabelMode,
     setSurface,
-    setTheoryRatioFor,
-    setTheoryRatios,
-    linkTheoryRatios,
+    setTheoryRatioFor: chosen("ratios", setTheoryRatioFor),
+    setTheoryRatios: chosen("ratios", setTheoryRatios),
+    linkTheoryRatios: chosen("ratios", linkTheoryRatios),
     unlinkTheoryRatios,
-    setTheoryMode,
-    selectTheoryPair,
-    selectTheorySolo,
+    setTheoryMode: chosen("ratios", setTheoryMode),
+    selectTheoryPair: chosen("ratios", selectTheoryPair),
+    selectTheorySolo: chosen("ratios", selectTheorySolo),
     showTheoryHands,
-    surpriseMe,
+    surpriseMe: chosen(
+      () => (surface === "theory" ? "ratios" : "levels"),
+      surpriseMe
+    ),
     setPropType,
     setPropHand,
     toggleCatDog,
     adoptPropPair,
     dispose,
-    selectPair,
-    setMode,
-    setPropMode,
-    selectSolo,
+    selectPair: chosen("levels", selectPair),
+    /**
+     * `settle` is the drill matching the selection to what it could build,
+     * not the visitor choosing; it is not counted as a choice.
+     */
+    setMode: (mode: VtgMode | null, how: "pick" | "settle" = "pick") => {
+      if (how === "pick") made?.chose("levels");
+      setMode(mode);
+    },
+    setPropMode: (mode: VtgMode | null, how: "pick" | "settle" = "pick") => {
+      if (how === "pick") made?.chose("levels");
+      setPropMode(mode);
+    },
+    selectSolo: chosen("levels", selectSolo),
     showHands,
+    showRealization,
     showMatrix,
     showDetail,
     setCompact,

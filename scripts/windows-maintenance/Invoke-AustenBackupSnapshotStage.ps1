@@ -192,6 +192,11 @@ try {
         'C:\Users\Austen\Videos',
         'C:\Users\Austen\Saved Games',
         'C:\Users\Austen\.cache',
+        # Secrets folders are locked to Austen alone, so SYSTEM cannot read them,
+        # and they do not belong in a plain-file archive anyway. The Composer's
+        # .composer-secrets (created 2026-12-03) failed every run from 2026-12-03
+        # to 2026-12-11 with access denied on web-credential.xml.
+        'C:\Users\Austen\.composer-secrets',
         'C:\Users\Austen\.anaconda',
         'C:\Users\Austen\.bun',
         'C:\Users\Austen\.cargo',

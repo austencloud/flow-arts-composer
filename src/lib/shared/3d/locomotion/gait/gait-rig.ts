@@ -3,18 +3,21 @@
  * onto its bones, how big it is, where its feet rest, and where each clip puts
  * those feet on it.
  */
-import { Matrix4, Object3D, Quaternion, Vector3 } from "three";
+import { Matrix4, Object3D, Quaternion, Vector3, type Bone, type SkinnedMesh } from "three";
 import { within, type GaitClip, type GaitSide, type GaitSkeleton } from "./gait-clips";
-import { samplePlace, sampleTurn, type Pose, type Track } from "./gait-pose";
+import { samplePlace, sampleTurn, turnAbout, type Pose, type Track } from "./gait-pose";
 
 /** A leg is never drawn straighter than this share of its length. */
 const REACH = 0.9992;
 /** Samples a step is measured at. */
 const STEP_SAMPLES = 96;
 const STANDING_SHARE = 0.08;
-/** From the ankle back to the heel, and from the ball of the foot on to the toes' tip (m). */
+/** From the ankle back to the heel, and from the ball of the foot on to the toes' tip, at the clips' size (m): the least a foot is taken to reach. */
 const HEEL_BACK = 0.05;
 const TOES_ON = 0.07;
+// No further than this, at the clips' size, whatever a stray weight in the skin says (m): a long boot reaches 0.11 past the ball.
+const HEEL_BACK_MOST = 0.12;
+const TOES_ON_MOST = 0.15;
 
 export interface Leg {
   side: GaitSide;
@@ -67,9 +70,13 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 const wrap01 = (x: number) => x - Math.floor(x);
 
 export class GaitRig {
-  /** Where the body is and faces, in metres: its root without the root's scale. */
+  /** Where the body is, in metres, and which way it goes: its root without the root's scale, turned by `bearing`. */
   readonly frame = new Matrix4();
   readonly frameTurn = new Quaternion();
+  /** Which way it goes from the way it faces (rad, positive to its left). */
+  bearing = 0;
+  /** How far its feet are apart at rest (m). */
+  readonly apart: number;
   readonly legs: [Leg, Leg];
   readonly spine: Object3D[];
   readonly scale: number;
@@ -148,13 +155,15 @@ export class GaitRig {
     this.scale = ourLeg / theirLeg;
     for (const node of named.values()) this.rest.set(node, { q: node.quaternion.clone(), p: node.position.clone() });
     this.hips = named.get("Hips")!;
+    this.apart = part("LeftFoot").x - part("RightFoot").x;
     this.hipsRest.copy(part("Hips"));
+    const reach = this.soleReach(named, toRoot);
     this.legs = (["left", "right"] as const).map((side): Leg => {
       const S = side === "left" ? "Left" : "Right";
       const under = (bone: string, z: number) => {
         const on = named.get(S + bone)!;
         const p = part(S + bone);
-        return { on, at: on.worldToLocal(p.set(p.x, 0, p.z + z * this.scale).applyMatrix4(this.frame)) };
+        return { on, at: on.worldToLocal(p.set(p.x, 0, p.z + z).applyMatrix4(this.frame)) };
       };
       const middle = part(`${S}ToeBase`).sub(part(`${S}Foot`)).divideScalar(2);
       return {
@@ -167,7 +176,7 @@ export class GaitRig {
         turnRest: turnOf(named.get(`${S}Foot`)!),
         middle,
         tip: middle.z + TOES_ON * this.scale,
-        sole: [under("Foot", -HEEL_BACK), under("ToeBase", 0), under("ToeBase", TOES_ON)],
+        sole: [under("Foot", -reach[side].back), under("ToeBase", 0), under("ToeBase", reach[side].ahead)],
         ankleRest: part(`${S}Foot`).y,
         toeRest: part(`${S}ToeBase`).y,
         legLength: length(part(`${S}UpLeg`), part(`${S}Leg`), part(`${S}Foot`)),
@@ -189,10 +198,53 @@ export class GaitRig {
     }
   }
 
+  /**
+   * How far each foot reaches behind its ankle and past its ball, at rest (m): its skin's own reach below the ankle, a
+   * boot's or a bare foot's, and never less than a bare foot's. A body with no skin has the bare foot's.
+   */
+  private soleReach(named: Map<string, Object3D>, toRoot: Matrix4): Record<GaitSide, { back: number; ahead: number }> {
+    const place = (node: Object3D) => node.getWorldPosition(new Vector3()).applyMatrix4(toRoot);
+    const feet = (["left", "right"] as const).map((side) => {
+      const S = side === "left" ? "Left" : "Right";
+      const foot = named.get(`${S}Foot`)!;
+      const toe = named.get(`${S}ToeBase`)!;
+      return { side, foot, toe, ankle: place(foot), ball: place(toe), back: HEEL_BACK * this.scale, ahead: TOES_ON * this.scale };
+    });
+    this.root.traverse((node) => {
+      const mesh = node as SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const carriers = feet.flatMap((f) => [mesh.skeleton.bones.indexOf(f.foot as Bone), mesh.skeleton.bones.indexOf(f.toe as Bone)]);
+      if (carriers.every((i) => i < 0)) return;
+      const index = mesh.geometry.getAttribute("skinIndex");
+      const weight = mesh.geometry.getAttribute("skinWeight");
+      if (!index || !weight) return;
+      // A body set down since it was last drawn has its skin's frame behind it: only this brings that up to date.
+      mesh.updateMatrixWorld();
+      for (let i = 0; i < index.count; i++) {
+        // The bone that carries most of it.
+        let most = weight.getX(i);
+        let by = index.getX(i);
+        for (const [w, b] of [[weight.getY(i), index.getY(i)], [weight.getZ(i), index.getZ(i)], [weight.getW(i), index.getW(i)]] as const) {
+          if (w > most) [most, by] = [w, b];
+        }
+        const k = carriers.indexOf(by);
+        if (k < 0) continue;
+        const f = feet[k >> 1]!;
+        const p = mesh.getVertexPosition(i, skinAt).applyMatrix4(mesh.matrixWorld).applyMatrix4(toRoot);
+        if (p.y > f.ankle.y) continue;
+        if (k & 1) f.ahead = Math.max(f.ahead, p.z - f.ball.z);
+        else f.back = Math.max(f.back, f.ankle.z - p.z);
+      }
+    });
+    const [left, right] = feet.map(({ back, ahead }) => ({ back: Math.min(back, HEEL_BACK_MOST * this.scale), ahead: Math.min(ahead, TOES_ON_MOST * this.scale) }));
+    return { left: left!, right: right! };
+  }
+
   /** Look where the body is now. */
   see(): void {
     this.root.updateWorldMatrix(true, true);
     this.root.matrixWorld.decompose(seenAt, this.frameTurn, seenScale);
+    if (this.bearing !== 0) this.frameTurn.multiply(turn.setFromAxisAngle(UP, this.bearing));
     this.frame.compose(seenAt, this.frameTurn, ONE);
   }
 
@@ -208,7 +260,9 @@ export class GaitRig {
   /** Draw a pose, the hips `sink` lower than it says. */
   write(pose: Pose, sink: number): void {
     this.bones.forEach((bone, i) => {
-      if (bone) bone.node.quaternion.copy(bone.pre).multiply(pose.q[i]!).multiply(bone.post);
+      if (!bone) return;
+      const turned = this.skeleton.parents[i]! < 0 ? turnAbout(sampled.copy(pose.q[i]!), this.bearing) : pose.q[i]!;
+      bone.node.quaternion.copy(bone.pre).multiply(turned).multiply(bone.post);
     });
     hipsAt.copy(pose.hips);
     hipsAt.y -= sink;
@@ -224,13 +278,16 @@ export class GaitRig {
   fit(clip: GaitClip, floor?: number): ClipFit {
     const known = this.fits.get(clip);
     if (known) return known;
+    const { bearing } = this;
+    this.bearing = 0;
     this.see();
     const kept = this.bones.map((b) => b && b.node.quaternion.clone());
     const hipsKept = this.hips.position.clone();
     const made = this.measure(clip, floor);
     this.bones.forEach((b, i) => b?.node.quaternion.copy(kept[i]!));
     this.hips.position.copy(hipsKept);
-    this.root.updateWorldMatrix(true, true);
+    this.bearing = bearing;
+    this.see();
     this.fits.set(clip, made);
     return made;
   }
@@ -284,15 +341,15 @@ export class GaitRig {
       });
       if (spans > 0 && back > 0.05) stride = back / spans;
       if (spans > 0 && clip.rise) rise = sunk / spans;
-      // The feet pass where the two are side by side: one standing, one in the air.
+      // The feet pass where the two are as they stand, side by side on the way the body faces: one standing, one in the air.
+      const apart = this.apart * Math.sin(clip.bearing ?? 0);
       for (const side of ["left", "right"] as const) {
-        const stand = side === "left" ? 0 : 1;
         const from = side === "left" ? 0.1 : 0.6;
         let best = Infinity;
         for (let i = 0; i < N * 0.35; i++) {
           const phase = from + i / N;
           const s = seen[Math.round(phase * N) % N]!;
-          const gap = Math.abs(s[stand]!.toe.z - s[1 - stand]!.toe.z);
+          const gap = Math.abs(s[0]!.toe.z - s[1]!.toe.z - apart);
           if (gap < best) {
             best = gap;
             passing[side] = wrap01(phase);
@@ -358,6 +415,8 @@ export function premultiplyWorld(bone: Object3D, world: Quaternion): void {
 }
 
 const ONE = new Vector3(1, 1, 1);
+const skinAt = new Vector3();
+const UP = new Vector3(0, 1, 0);
 const seenAt = new Vector3();
 const seenScale = new Vector3();
 const hipsAt = new Vector3();

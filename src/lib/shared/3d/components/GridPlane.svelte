@@ -12,7 +12,7 @@
     CENTER_POINT_SIZE,
     HAND_POINT_SIZE,
     OUTER_POINT_SIZE,
-    type GridMode,
+    type FloorGrid,
     getHandPoints,
     getOuterPoints,
   } from "../domain/constants/grid-layout";
@@ -33,7 +33,7 @@
     size?: number;
     handRadius?: number;
     outerRadius?: number;
-    gridMode?: GridMode;
+    gridMode?: FloorGrid;
     /** Joined grids share point ownership; a missing key is not drawn. */
     pointColors?: ReadonlyMap<string, string>;
     handDistance?: HandDistance;
@@ -161,7 +161,7 @@
 </T.Group>
 
 <!-- Hand point markers (medium size, at hand radius) -->
-{#each handPoints as location}
+{#each handPoints as location (location)}
   {@const pos = getGridPointPosition(
     location,
     handDistance?.toward(plane, LOCATION_ANGLES[location]) ?? handPointRadius
@@ -177,7 +177,7 @@
 {/each}
 
 <!-- Outer point markers (smaller, at outer radius) -->
-{#each outerPoints as location}
+{#each outerPoints as location (location)}
   {@const pos = getGridPointPosition(location, outerPointRadius)}
   <T.Mesh
     geometry={outerMarkerGeometry}

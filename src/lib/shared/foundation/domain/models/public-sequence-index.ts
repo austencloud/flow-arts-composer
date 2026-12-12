@@ -58,7 +58,7 @@ export interface PublicSequenceIndex {
   /** Difficulty level (e.g., "beginner", "intermediate", "advanced") */
   readonly difficultyLevel?: string;
 
-  /** Numeric difficulty level (1-5). Preferred over difficultyLevel string. */
+  /** Level on the ladder, 1 to 5. Center and joined grids are not counted yet. Preferred over difficultyLevel string. */
   readonly level?: number;
 
   /** Grid used by the sequence's placements. */

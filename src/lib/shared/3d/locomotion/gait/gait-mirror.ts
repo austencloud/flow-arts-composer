@@ -42,6 +42,8 @@ export function mirrorClip({ bones, parents, restQ }: GaitSkeleton, clip: GaitCl
   };
 }
 
+const opposite = (angle?: number) => (angle === undefined ? undefined : -angle);
+
 /** A step cycle with left and right exchanged and half a cycle on, so its left foot still comes down at phase 0. */
 export function mirrorCycle(skeleton: GaitSkeleton, clip: GaitClip): GaitClip {
   const twin = mirrorClip(skeleton, clip);
@@ -55,5 +57,5 @@ export function mirrorCycle(skeleton: GaitSkeleton, clip: GaitClip): GaitClip {
   };
   const back = ([start, end]: PhaseSpan): PhaseSpan => (start >= 0.5 ? [start - 0.5, end - 0.5] : [start + 0.5, end + 0.5]);
   const side = (c?: GaitContact): GaitContact | undefined => c && { grip: back(c.grip), ball: back(c.ball) };
-  return { ...twin, left: side(twin.left), right: side(twin.right), turns: clip.turns === undefined ? undefined : -clip.turns, q: on(twin.q), p: on(twin.p) };
+  return { ...twin, left: side(twin.left), right: side(twin.right), turns: opposite(clip.turns), bearing: opposite(clip.bearing), q: on(twin.q), p: on(twin.p) };
 }

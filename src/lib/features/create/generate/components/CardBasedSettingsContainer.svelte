@@ -151,8 +151,8 @@ Delegates ALL logic to services (SRP compliant)
   let currentLevel = $derived(
     loopParamProvider?.numberToDifficulty(config.level) ?? null
   );
-  // Level 4 (SKEWED) pictograph data does not exist yet, so a config.level
-  // that predates the gate (old localStorage/Firestore state, a stale prop)
+  // The engine refuses anything above Level 3, so a config.level that
+  // predates the cap (old localStorage/Firestore state, a stale prop)
   // must never surface past MAX_AVAILABLE_LEVEL here.
   let selectedLevel = $derived(
     Math.min(

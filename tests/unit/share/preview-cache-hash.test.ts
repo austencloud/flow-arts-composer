@@ -37,6 +37,17 @@ describe("hashSequenceForPreview", () => {
     );
   });
 
+  // Skewed steps used to be drawn on the diamond grid alone, so a preview kept
+  // from then must miss. The pinned hash is the one a diamond sequence had
+  // before, so its kept preview is still found.
+  it("changes only for a sequence with a skewed step", () => {
+    const step = (gridMode: string) => ({ letter: "A", gridMode, motions: {} });
+    const withSteps = (...modes: string[]) =>
+      hashSequenceForPreview(seq({ steps: modes.map(step) as never }));
+    expect(withSteps("diamond", "box")).toBe("1hj1yqn");
+    expect(withSteps("diamond", "skewed")).not.toBe("1jfhl41");
+  });
+
   it("treats a malformed stored join as one grid", () => {
     expect(
       hashSequenceForPreview(seq({ conjoined: { toward: "up", steps: 7 } as never }))

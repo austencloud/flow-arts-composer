@@ -651,13 +651,6 @@ export function getFirebaseHMRManager(): FirebaseHMRManager {
 }
 
 /**
- * Check if Firebase HMR rotation is in progress
- */
-export function isFirebaseRotating(): boolean {
-  return getFirebaseHMRManager().isRotating();
-}
-
-/**
  * Wait for Firebase to be ready after HMR
  */
 export async function waitForFirebaseReady(): Promise<void> {

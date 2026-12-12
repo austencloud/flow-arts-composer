@@ -1,6 +1,6 @@
 <!--
 LevelFilterChip.svelte - Dropdown chip for difficulty level filtering.
-Options: All, Level 1, Level 2, Level 3. Each shows contextual count.
+Options: All, then each level the host offers. Each shows contextual count.
 -->
 <script lang="ts">
   import { getHapticFeedback } from "#lib/shared/application/get-haptic-feedback.js";
@@ -14,6 +14,8 @@ Options: All, Level 1, Level 2, Level 3. Each shows contextual count.
 
   interface Props {
     activeLevel: number | null;
+    /** The engine's `availableLevels`. */
+    availableLevels: readonly number[];
     onSelect: (level: number | null) => void;
     getFilteredCount?: (
       candidateType: BrowseFilterType,
@@ -21,7 +23,8 @@ Options: All, Level 1, Level 2, Level 3. Each shows contextual count.
     ) => number;
   }
 
-  let { activeLevel, onSelect, getFilteredCount }: Props = $props();
+  let { activeLevel, availableLevels, onSelect, getFilteredCount }: Props =
+    $props();
 
   let isOpen = $state(false);
   let hapticService: HapticFeedback | null = null;
@@ -40,19 +43,21 @@ Options: All, Level 1, Level 2, Level 3. Each shows contextual count.
   // Compute counts lazily when dropdown is open
   const levelCounts = $derived.by(() => {
     if (!isOpen || !getFilteredCount) return null;
-    return {
-      1: getFilteredCount(BrowseFilterType.DIFFICULTY, 1),
-      2: getFilteredCount(BrowseFilterType.DIFFICULTY, 2),
-      3: getFilteredCount(BrowseFilterType.DIFFICULTY, 3),
-    };
+    return new Map(
+      availableLevels.map((level) => [
+        level,
+        getFilteredCount(BrowseFilterType.DIFFICULTY, level),
+      ])
+    );
   });
 
-  const levels: { value: number | null; label: string }[] = [
+  const levels = $derived<{ value: number | null; label: string }[]>([
     { value: null, label: t("browse_all_levels") },
-    { value: 1, label: t("browse_level_n", { n: "1" }) },
-    { value: 2, label: t("browse_level_n", { n: "2" }) },
-    { value: 3, label: t("browse_level_n", { n: "3" }) },
-  ];
+    ...availableLevels.map((level) => ({
+      value: level,
+      label: t("browse_level_n", { n: String(level) }),
+    })),
+  ]);
 
   function handleToggle() {
     isOpen = !isOpen;
@@ -100,8 +105,8 @@ Options: All, Level 1, Level 2, Level 3. Each shows contextual count.
         <ChipPopoverOption
           label={level.label}
           selected={activeLevel === level.value}
-          count={level.value !== null && levelCounts
-            ? levelCounts[level.value as 1 | 2 | 3]
+          count={level.value !== null
+            ? (levelCounts?.get(level.value) ?? null)
             : null}
           ghostKind="filter-option"
           onclick={() => handleSelect(level.value)}

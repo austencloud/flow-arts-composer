@@ -11,13 +11,33 @@ import { sortSequencesByKineticAlphabet } from "#lib/shared/browse/utils/kinetic
 import { calculateDifficultyLevel } from "#lib/shared/browse/services/sequence-difficulty-calculator.js";
 import { resolveBrowseDate } from "#lib/shared/browse/services/browse-date.js";
 import { sortByTodaysMix } from "#lib/shared/browse/services/browse-todays-mix.js";
+import {
+  ACTIVE_DIFFICULTY_LEVELS,
+  DIFFICULTY_LEVELS,
+} from "#lib/shared/config/difficulty-styles.js";
 import { resolveMandalaSignature } from "#lib/shared/browse/services/sequence-density.js";
 
-/** Numeric difficulty (1–3). Prefers stored `level`, else computes from steps. */
+/** Level on the ladder. Prefers stored `level`, else computes from steps. */
 export function resolveDifficultyLevel(sequence: SequenceData): number {
   if (typeof sequence.level === "number") return sequence.level;
   if (sequence.steps?.length) return calculateDifficultyLevel([...sequence.steps]);
   return 1;
+}
+
+/**
+ * The levels a menu offers over this pool. 1 to 3 are always there. A higher
+ * one joins once the pool holds a sequence at that level; before that it would
+ * be a dead end. Levels without a badge style are never offered.
+ */
+export function offeredLevels(pool: readonly SequenceData[]): number[] {
+  const present = new Set(pool.map(resolveDifficultyLevel));
+  return Object.keys(DIFFICULTY_LEVELS)
+    .map(Number)
+    .filter(
+      (level) =>
+        (ACTIVE_DIFFICULTY_LEVELS as readonly number[]).includes(level) ||
+        present.has(level)
+    );
 }
 
 /**

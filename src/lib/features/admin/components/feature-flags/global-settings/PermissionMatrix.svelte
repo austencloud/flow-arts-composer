@@ -77,7 +77,7 @@
   }
 
   // Get flags from service - explicitly track flagsVersion for reactivity
-  // when flags are changed from ModuleQuickToggle (Manage Modules modal)
+  // when flags change elsewhere
   const featureFlags = $derived.by(() => {
     const _version = featureFlagState.flagsVersion;
     return featureFlagService.featureConfigs;

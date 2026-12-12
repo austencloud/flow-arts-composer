@@ -160,6 +160,15 @@ export interface IAnimationRenderer {
   ): Promise<void>;
 
   /**
+   * Decode the grids a sequence will switch between while it plays, so each
+   * `loadGridTexture` shows its grid on the very next frame.
+   */
+  preloadGridTextures?(
+    gridModes: readonly string[],
+    showNonRadialPoints?: boolean
+  ): Promise<void>;
+
+  /**
    * Load glyph image for rendering letter + turns
    * @param svgString - SVG string of the complete glyph
    * @param width - SVG width

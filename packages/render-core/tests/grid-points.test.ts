@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   GRID_POINT_RADIUS,
@@ -95,9 +96,47 @@ describe("getGridPoints", () => {
     });
   });
 
-  it("draws the diamond grid for skewed and missing modes", () => {
-    expect(getGridPoints("skewed")).toBe(getGridPoints("diamond"));
+  it("draws the diamond grid when the mode is missing", () => {
     expect(getGridPoints(undefined)).toBe(getGridPoints("diamond"));
+    expect(getGridPoints(null)).toBe(getGridPoints("diamond"));
+  });
+
+  it("draws skewed_grid.svg's points for the skewed grid", () => {
+    const art = readFileSync(
+      new URL("../../../static/images/grid/skewed_grid.svg", import.meta.url),
+      "utf8"
+    );
+    const drawn = [...art.matchAll(/<circle ([^>]*)\/>/g)].map(([, attrs]) => ({
+      x: Number(/cx="([\d.]+)"/.exec(attrs!)![1]),
+      y: Number(/cy="([\d.]+)"/.exec(attrs!)![1]),
+      radius: Number(/ r="([\d.]+)"/.exec(attrs!)![1]),
+      ring: attrs!.includes('fill="none"'),
+    }));
+    const order = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+      a.x - b.x || a.y - b.y;
+    expect(
+      getGridPoints("skewed")
+        .map((point) => ({
+          x: point.x,
+          y: point.y,
+          radius: GRID_POINT_RADIUS[point.kind],
+          ring: point.ring === true,
+        }))
+        .sort(order)
+    ).toEqual(drawn.sort(order));
+    expect(drawn).toHaveLength(17);
+  });
+
+  it("puts all eight of the skewed grid's hand points where props are placed", () => {
+    const hands = byKind(getGridPoints("skewed"), "hand");
+    expect(hands.map((point) => point.location).sort()).toEqual(
+      ["e", "n", "ne", "nw", "s", "se", "sw", "w"]
+    );
+    for (const point of hands) {
+      expect({ x: point.x, y: point.y }).toEqual(
+        getNormalHandPointCoordinates(point.location, "skewed")
+      );
+    }
   });
 
   it("sits on the same points a joined grid's own grid draws", () => {
@@ -135,6 +174,16 @@ describe("gridPointsSvg", () => {
     expect(svg).toContain(
       `<circle cx="576.2" cy="373.8" r="${GRID_POINT_RADIUS.hand}" fill="#000000"/>`
     );
+  });
+
+  it("rings only the box family's outer points on the skewed grid", () => {
+    const svg = gridPointsSvg(getGridPoints("skewed"), false, "#000000");
+    expect(svg.match(/<circle/g)).toHaveLength(17);
+    expect(
+      [...svg.matchAll(/cx="([\d.]+)" cy="([\d.]+)" r="25" fill="none"/g)].map(
+        ([, x, y]) => `${x},${y}`
+      )
+    ).toEqual(["687.1,262.9", "687.1,687.1", "262.9,687.1", "262.9,262.9"]);
   });
 
   it("fills every diamond point", () => {

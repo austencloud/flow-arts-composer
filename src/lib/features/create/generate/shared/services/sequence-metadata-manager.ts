@@ -32,7 +32,7 @@ export function calculateWordFromBeats(steps: Step[]): string {
 export function mapDifficultyToLevel(difficulty: DifficultyLevel): number {
   // Single source of truth for difficulty<->level lives in config-mapper.ts
   // (DIFFICULTY_TO_LEVEL). This used to be a hand-maintained switch that never
-  // learned about SKEWED, so a Level 4 request silently built at Level 2.
+  // learned about SKEWED, so a SKEWED request silently built at Level 2.
   //
   // DIFFICULTY_TO_LEVEL is keyed by the shared/foundation DifficultyLevel
   // enum; this module's DifficultyLevel is a separate, module-local enum with

@@ -469,6 +469,17 @@ export class Canvas2DAnimationRenderer {
     );
   }
 
+  async preloadGridTextures(
+    gridModes: readonly string[],
+    showNonRadialPoints: boolean = true
+  ): Promise<void> {
+    await this.imageLoader.preloadGridImages(
+      gridModes,
+      this.appManager.getCurrentSize(),
+      showNonRadialPoints
+    );
+  }
+
   /**
    * Set Dark Mode for dark background
    * @param animate - Whether to animate the transition (default: true)

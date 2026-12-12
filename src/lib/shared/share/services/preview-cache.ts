@@ -9,6 +9,8 @@ import { browser } from "$app/env";
 import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
 import type { ShareOptions } from "../domain/models/share-options";
 import { sequenceGridJoin } from "#lib/shared/grid-join/sequence-grid-join.js";
+import { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
+import { drawnGridMode } from "#lib/shared/pictograph/grid/services/grid-mode-deriver.js";
 import { createComponentLogger } from "#lib/shared/utils/debug-logger.js";
 
 const debug = createComponentLogger("PreviewCache");
@@ -27,6 +29,18 @@ const MAX_CACHE_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 // Bump whenever card pixels change so retired footer content cannot survive in
 // IndexedDB after the renderer has stopped producing it.
 const SHARE_PREVIEW_RENDERER_VERSION = 2;
+/**
+ * Bump when a skewed step or a skewed word's heading is drawn differently; see
+ * `hashSequenceForPreview`. 1: all eight points. 2: braces in the heading.
+ */
+const SKEWED_GRID_REVISION = 2;
+
+function drawsSkewedGrid(sequence: SequenceData): boolean {
+  return [
+    sequence.startPlacement ?? sequence.startingPlacement,
+    ...(sequence.steps ?? []),
+  ].some((cell) => !!cell && drawnGridMode(cell) === GridMode.SKEWED);
+}
 
 /**
  * Stable hash of what a share preview draws from the sequence: the steps, the
@@ -42,6 +56,10 @@ export function hashSequenceForPreview(sequence: SequenceData): string {
     // The join redraws every cell, so a join change must miss the cache.
     // Absent for one grid, which keeps one-grid hashes as they were.
     ...(join ? { conjoined: join } : {}),
+    // Skewed steps used to draw the diamond grid alone, under a heading with no
+    // braces. Only a sequence that has one changes its hash, so every other
+    // preview is kept.
+    ...(drawsSkewedGrid(sequence) ? { skewedGrid: SKEWED_GRID_REVISION } : {}),
   });
 
   // FNV-1a hash (Math.imul keeps the multiply overflow-correct in 32-bit)

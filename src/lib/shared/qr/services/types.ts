@@ -140,18 +140,6 @@ export interface QRCodeResult {
   shortCode?: string;
 }
 
-/**
- * Default TKA-branded style
- */
-export const DEFAULT_QR_STYLE: QRCodeStyle = {
-  dotsType: "rounded",
-  cornersSquareType: "extra-rounded",
-  cornersDotType: "dot",
-  color: "#1a1a2e",
-  backgroundColor: "#ffffff",
-  errorCorrectionLevel: "M",
-};
-
 /** Shape of a short-code record from Firestore or the static snapshot. */
 export interface ShortCodeData {
   sequence: string;

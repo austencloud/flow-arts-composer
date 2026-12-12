@@ -36,6 +36,11 @@ export const CHARACTER_PRESENTATION: Readonly<
   "renderpeople-sophia": "feminine",
   "renderpeople-manuel": "masculine",
   "rocketbox-male-adult-08": "masculine",
+  // MetaHuman bodies made on this PC (local-metahuman-characters.ts).
+  "mh-walker": "masculine",
+  "mh-performer-a": "feminine",
+  "mh-performer-b": "masculine",
+  "mh-performer-c": "feminine",
 };
 
 export function charactersWithPresentation(

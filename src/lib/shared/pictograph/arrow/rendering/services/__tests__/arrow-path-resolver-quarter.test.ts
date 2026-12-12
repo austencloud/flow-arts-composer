@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,6 +15,7 @@ import {
   RotationDirection,
   SkewDirection,
 } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
+import { GridLocation } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
 import { createMotionData } from "#lib/shared/pictograph/shared/domain/models/motion-data.js";
 
 const quarterOrientations = [
@@ -91,23 +92,47 @@ describe("full quarter-turn arrow asset resolution", () => {
     }
   );
 
-  it.each([SkewDirection.PLUS, SkewDirection.MINUS])(
-    "does not request an absent skew%s quarter asset",
-    (skewDir) => {
+  // Only zero-turn arcs are drawn, so they stand in at every turn count. Asking
+  // for a file nobody has drawn leaves the step with no arrow at all.
+  it.each([0.25, 0.5, 0.75, 1, 2.5])(
+    "draws the long arc on a skewed step with %s turns",
+    (turns) => {
       const motion = createMotionData({
         motionType: MotionType.PRO,
         rotationDirection: RotationDirection.CLOCKWISE,
-        startOrientation: Orientation.CLOCK_IN,
-        turns: 0.25,
+        startLocation: GridLocation.NORTH,
+        endLocation: GridLocation.SOUTHEAST,
+        startOrientation: Orientation.IN,
+        turns,
         skewSteps: 1,
-        skewDir,
+        skewDir: SkewDirection.PLUS,
       });
 
-      expect(getArrowSvgPath(motion)).toBe(
-        "/images/arrows/pro/from_interradial_clock_in/pro_0.25.svg"
-      );
+      const path = getArrowSvgPath(motion);
+      expect(path).toBe("/images/arrows/pro/from_radial/pro_0.0_arc135.svg");
+      expect(existsSync(resolve(`static${path}`))).toBe(true);
     }
   );
+
+  it("draws the long arc from the hand's path, with or without skew fields", () => {
+    const base = {
+      motionType: MotionType.ANTI,
+      rotationDirection: RotationDirection.COUNTER_CLOCKWISE,
+      startLocation: GridLocation.NORTH,
+      endLocation: GridLocation.SOUTHEAST,
+      startOrientation: Orientation.IN,
+      turns: 0,
+    };
+    const expected = "/images/arrows/anti/from_radial/anti_0.0_arc135.svg";
+
+    expect(getArrowSvgPath(createMotionData(base))).toBe(expected);
+    expect(
+      getArrowSvgPath(
+        createMotionData({ ...base, skewSteps: 1, skewDir: SkewDirection.PLUS })
+      )
+    ).toBe(expected);
+    expect(existsSync(resolve(`static${expected}`))).toBe(true);
+  });
 
   it("preserves interradial identity when a renderer supplies lowercase camel-case tokens", () => {
     const motion = createMotionData({

@@ -35,7 +35,7 @@ export function applyJoinedGridFit(
  * Paint `points`, each at its kind's radius: in its entry of `colors` when
  * given (in point order), else in the current fill and stroke style. Box
  * grids draw their outer points as rings; a point that says so itself
- * (`ring`, as joined points do) is a ring whatever the grid.
+ * (`ring`, as joined and skewed points do) is a ring whatever the grid.
  */
 export function paintGridPoints(
   ctx: RenderContext2D,

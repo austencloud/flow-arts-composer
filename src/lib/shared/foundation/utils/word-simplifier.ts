@@ -186,6 +186,48 @@ export function compressWord(word: string): CompressedSegment[] {
   return compressPortableWord(word);
 }
 
+/** A run of letters in a heading, inside one brace pair or outside any. */
+export interface WordHeadingSpan {
+  skewed: boolean;
+  tokens: string[];
+}
+
+export interface WordHeading {
+  /** The letters with their repeats folded, braces left out. */
+  segments: CompressedSegment[];
+  /** Every letter is skewed: one brace pair goes around the folded letters. */
+  wholeWordSkewed: boolean;
+  /**
+   * Only part of the word is skewed: the word spelled out, folded only where
+   * the whole word repeats, so each pair sits at its span's real boundaries.
+   * Null for any other word.
+   */
+  partialSpans: WordHeadingSpan[] | null;
+}
+
+/**
+ * How a card's heading spells a word. The one rule for the heading in the
+ * viewer (TKAWordGlyph) and the heading painted on a saved card.
+ */
+export function spellWordHeading(word: string | null | undefined): WordHeading {
+  const segments = word ? compressWord(stripWordNotation(word)) : [];
+  const units = parseWordNotation(word);
+  const wholeWordSkewed =
+    units.length > 0 && units.every((unit) => unit.skewed);
+  if (!word || wholeWordSkewed || !units.some((unit) => unit.skewed)) {
+    return { segments, wholeWordSkewed, partialSpans: null };
+  }
+  const partialSpans: WordHeadingSpan[] = [];
+  for (const { letter, skewed } of parseWordNotation(
+    simplifyRepeatedWord(word)
+  )) {
+    const last = partialSpans.at(-1);
+    if (last?.skewed === skewed) last.tokens.push(letter);
+    else partialSpans.push({ skewed, tokens: [letter] });
+  }
+  return { segments, wholeWordSkewed, partialSpans };
+}
+
 /**
  * Render compressed segments back to a flat display string.
  * Repeated segments get (tokens)×N notation.

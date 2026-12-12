@@ -51,13 +51,14 @@
   let modalOpen = $state(page.url.searchParams.get("modal") === "1");
   // Measuring states without the sign-in service: `?view=password` opens that
   // view, `?kb=1` shows the keyboard-open frame, `?scenario=none` is the plain
-  // Sign in with no gate.
+  // Sign in with no gate, `?onetap=1` asks Google for one-tap.
   const requestedView = page.url.searchParams.get("view");
   const initialView: SignInView =
     requestedView === "password" || requestedView === "phone"
       ? requestedView
       : "code";
   const forceKeyboardFrame = page.url.searchParams.get("kb") === "1";
+  const googleOneTap = page.url.searchParams.get("onetap") === "1" || undefined;
   const plain = requestedScenario === "none";
   const selected = $derived(scenarios[selectedKey]);
   const selectedContent = $derived(
@@ -139,6 +140,7 @@
   reason={plain ? null : selected.reason}
   {initialView}
   {forceKeyboardFrame}
+  {googleOneTap}
   onClose={() => (modalOpen = false)}
 />
 

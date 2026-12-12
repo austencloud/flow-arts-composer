@@ -449,7 +449,10 @@ export function createNavigationState() {
 
       const tab = getActiveTab();
       if (moduleId === "create") {
-        setCreateMode(tab);
+        // Opening the chooser is not using a method: until one has been, the
+        // tab behind the chooser is not saved as the method used last.
+        if (hasRememberedCreateMode) setCreateMode(tab);
+        else currentCreateMode = tab;
       } else if (moduleId === "learn") {
         setLearnMode(tab);
       }
@@ -492,6 +495,8 @@ export function createNavigationState() {
 
     if (currentModule === "create") {
       hasRememberedCreateMode = true;
+      // Saved here too: the tab behind the chooser may be the one picked.
+      setCreateMode(normalizedTabId);
     }
 
     const previousTab = activeTab;

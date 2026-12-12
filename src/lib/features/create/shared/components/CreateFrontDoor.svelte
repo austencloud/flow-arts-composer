@@ -23,7 +23,9 @@
     FIRST_VIEW_WAIT_MS,
     holdBootScreen,
     runAfterBootScreen,
+    runOnceBootScreenLifts,
   } from "#lib/shared/application/services/boot-screen.js";
+  import { yieldToScheduler } from "#lib/shared/foundation/utils/background-scheduling.js";
   import { methodPreviewHold } from "./method-previews/method-preview-hold";
   import { holdBackgroundFor } from "#lib/shared/background/shared/state/background-hold.svelte.js";
   import {
@@ -34,16 +36,12 @@
     METHOD_PREVIEW_SCENES,
     warmMethodPreviewScenes,
   } from "./method-previews/method-preview-scenes";
-
-  const METHOD_ORDER = new Map([
-    ["construct", 0],
-    ["generate", 1],
-    ["shape-engine", 2],
-    ["fuse", 3],
-    ["tunnel", 4],
-    ["loop", 6],
-    ["assemble", 5],
-  ]);
+  import {
+    decodeStill,
+    stillsForBoard,
+  } from "./method-previews/method-preview-stills";
+  import { createMethodPreviewStartup } from "../state/method-preview-startup.svelte";
+  import { orderMethodBoard } from "../domain/method-board-order";
 
   let {
     methods,
@@ -69,13 +67,19 @@
     onSelect: (methodId: string, card: HTMLElement) => void;
   } = $props();
 
-  const orderedMethods = $derived(
-    [...methods].sort(
-      (a, b) =>
-        (METHOD_ORDER.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
-        (METHOD_ORDER.get(b.id) ?? Number.MAX_SAFE_INTEGER)
-    )
-  );
+  // The method used last takes the top card. It is read as the board opens,
+  // so no card changes place in front of the visitor: a method chosen here
+  // takes the top card the next time the board opens. Coming back before an
+  // entry has finished finds the board still partly on screen, and it stays
+  // as it was.
+  let topMethod = $state<string | null>(untrack(() => lastUsedMode));
+  $effect.pre(() => {
+    if (!active) return;
+    untrack(() => {
+      if (enteringMethodId === null) topMethod = lastUsedMode;
+    });
+  });
+  const orderedMethods = $derived(orderMethodBoard(methods, topMethod));
   let wasActive = false;
   let haptics: ReturnType<typeof getHapticFeedback> | null = null;
 
@@ -122,48 +126,66 @@
   });
 
   // When the board opens while the boot screen still covers the page (the
-  // board is the visit's first view), the screen stays up until every card
-  // has drawn its first picture or failed to load, so no card is an empty
-  // tint when it leaves. The cards are prepared behind it; the turns still
-  // wait for it to go. A visit that lands on a workspace never opens the
-  // board behind it, so it does not hold.
-  // The hold may run to FIRST_VIEW_WAIT_MS after `ready`, the limit Browse's
-  // first view uses; the default limit timed out on a slow phone every run.
-  // The scene code is requested as the hold is taken, and the cards load it
-  // without the idle wait (loadBehindBootScreen). Opened later from inside
-  // Create, none of this applies and the board loads as before.
-  // If the hold runs out first, the ready cards arrive as the screen leaves.
-  let previewHoldTaken = false;
-  let releasePreviewHold = (): void => {};
+  // board is the visit's first view), the screen stays up until the board is
+  // whole, so no card is an empty tint when it leaves (Austen, 2026-10-31).
+  // A board that can show stills of its scenes' finished pictures waits
+  // only for those, and its scenes load one at a time after the screen
+  // lifts; any other board waits for every card's scene to draw or fail
+  // (method-preview-startup.svelte.ts, spec:
+  // docs/superpowers/specs/2026-12-09-create-stills-design.md). A visit that
+  // lands on a workspace never opens the board behind it, so it does not
+  // hold. The hold may run to FIRST_VIEW_WAIT_MS after `ready`, the limit
+  // Browse's first view uses. Opened later from inside Create, none of this
+  // applies and the board loads as before. If the hold runs out first, the
+  // ready cards arrive as the screen leaves.
+  let boardEl = $state<HTMLElement | null>(null);
   let cancelLeavingReveal = (): void => {};
-  const settledPreviews = new Set<string>();
+
+  const startup = createMethodPreviewStartup({
+    order: sceneOrder,
+    covered: bootScreenCovers,
+    hold: () => holdBootScreen("create-previews", FIRST_VIEW_WAIT_MS),
+    chooseStills: () =>
+      boardEl ? stillsForBoard(boardEl, sceneOrder()) : null,
+    decode: decodeStill,
+    warm: (ids) => warmMethodPreviewScenes(ids),
+    afterLift: runOnceBootScreenLifts,
+    yieldToMain: yieldToScheduler,
+    // After the cards' instant reveal reaches the page, so the screen
+    // starts to leave on a whole board.
+    afterUpdate: (go) => void tick().then(go),
+    mark: (name) => {
+      try {
+        performance.mark(name);
+      } catch {
+        // Marks are timing only.
+      }
+    },
+  });
+
+  /** A method was chosen: its entry runs, and the scene loads stay paused. */
+  let chosen = false;
 
   function holdForPreviews(): void {
-    if (previewHoldTaken) return;
-    previewHoldTaken = true;
-    if (sceneOrder().length === 0 || !bootScreenCovers()) return;
-    warmMethodPreviewScenes(sceneOrder());
-    releasePreviewHold = holdBootScreen("create-previews", FIRST_VIEW_WAIT_MS);
-    cancelLeavingReveal = runAfterBootScreen(() => reveal.revealNow());
-  }
-
-  function settlePreview(methodId: string): void {
-    settledPreviews.add(methodId);
-    if (sceneOrder().every((id) => settledPreviews.has(id))) {
-      // After the cards' instant reveal reaches the page, so the screen
-      // starts to leave on a whole board.
-      void tick().then(() => releasePreviewHold());
+    if (startup.mode !== "idle") {
+      chosen = false;
+      startup.resume();
+      return;
+    }
+    startup.open();
+    if (startup.mode === "scenes" && bootScreenCovers()) {
+      cancelLeavingReveal = runAfterBootScreen(() => reveal.revealNow());
     }
   }
 
   function handleReady(methodId: string): void {
     reveal.notifyReady(methodId);
-    settlePreview(methodId);
+    startup.settle(methodId);
   }
 
   function handleFailed(methodId: string): void {
     reveal.notifyFailed(methodId);
-    settlePreview(methodId);
+    startup.settle(methodId);
   }
 
   // Turns pause while the page is hidden or the board is off screen.
@@ -198,7 +220,7 @@
     );
 
     return () => {
-      releasePreviewHold();
+      startup.dispose();
       cancelLeavingReveal();
       motionQuery.removeEventListener("change", onMotionChange);
       unsubscribe();
@@ -217,7 +239,7 @@
     void appReducedMotion;
     untrack(() => {
       if (!open) {
-        releasePreviewHold();
+        startup.release();
         turns.stop();
         return;
       }
@@ -245,8 +267,11 @@
       isLastUsed: methodId === lastUsedMode,
     });
     trigger.blur();
-    // Choosing a method ends the turns.
+    // Choosing a method ends the turns, and no further scene starts loading
+    // behind the entry.
     turns.stop();
+    chosen = true;
+    startup.pause();
     onSelect(methodId, trigger);
   }
 
@@ -268,6 +293,7 @@
 
 <section
   class="front-door"
+  bind:this={boardEl}
   class:departing
   aria-labelledby="create-front-door-title"
 >
@@ -286,15 +312,14 @@
       data-playing-method={turns.playingId}
       use:renderGateTarget={previewGate}
     >
-      {#each orderedMethods as method (method.id)}
-        <!-- On the two-column phone board Construct leads with its own row
-             only when that leaves the rest in even pairs. -->
+      {#each orderedMethods as method, index (method.id)}
+        <!-- On the two-column phone board the top card gets its own row only
+             when that leaves the rest in even pairs. The first two cards are
+             the larger ones on a desktop. -->
         <div
           class="method-item"
-          class:primary-method={method.id === "construct" ||
-            method.id === "generate"}
-          class:default-method={method.id === "construct" &&
-            orderedMethods.length % 2 === 1}
+          class:primary-method={index < 2}
+          class:top-method={index === 0 && orderedMethods.length % 2 === 1}
           role="listitem"
         >
           <button
@@ -307,10 +332,22 @@
             onclick={(event) => selectMethod(method.id, event.currentTarget)}
             onpointerenter={() => warmMethod(method.id)}
             onpointerdown={() => {
+              // A press is a tap on its way: the next scene waits.
+              startup.pause();
               // The backdrop's frames would sit between the press and its
               // release; the entry holds it from there on.
               holdBackgroundFor(PRESS_BACKDROP_KEY, PRESS_BACKDROP_MS);
               warmMethod(method.id);
+            }}
+            onpointerup={() => {
+              // A press that ends in no tap (the pointer left the card) lets
+              // the loads carry on. The tap's click comes before this runs.
+              setTimeout(() => {
+                if (!chosen) startup.resume();
+              }, 0);
+            }}
+            onpointercancel={() => {
+              if (!chosen) startup.resume();
             }}
             onfocus={() => warmMethod(method.id)}
             use:methodPreviewHold={{ turns, id: method.id }}
@@ -326,8 +363,13 @@
                     methodId={method.id}
                     color={method.color ?? "var(--theme-accent)"}
                     open={active}
-                    revealed={reveal.isRevealed(method.id)}
-                    instant={reveal.isInstant(method.id)}
+                    still={startup.stillFor(method.id)}
+                    loadAllowed={startup.mayLoad(method.id)}
+                    loadNow={startup.mode === "stills"}
+                    revealed={startup.stillFor(method.id) !== null ||
+                      reveal.isRevealed(method.id)}
+                    instant={startup.stillFor(method.id) !== null ||
+                      reveal.isInstant(method.id)}
                     playing={turns.playingId === method.id}
                     turn={turns.turn}
                     onready={handleReady}
@@ -428,7 +470,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .method-item.default-method {
+  .method-item.top-method {
     grid-column: 1 / -1;
   }
 
@@ -463,8 +505,8 @@
       transform var(--duration-instant) var(--ease-standard);
   }
 
-  /* Construct, alone on its row, sets its square beside its words. */
-  .method-item.default-method .method-card {
+  /* The top card, alone on its row, sets its square beside its words. */
+  .method-item.top-method .method-card {
     min-height: 92px;
     grid-template-rows: none;
     grid-template-columns: var(--preview-side) minmax(0, 1fr);
@@ -518,7 +560,7 @@
     border-radius: var(--radius-2026-sm, 10px);
   }
 
-  .method-item.default-method .method-stage {
+  .method-item.top-method .method-stage {
     width: var(--preview-side);
     aspect-ratio: 1;
     min-height: 0;
@@ -553,7 +595,7 @@
     gap: 6px;
   }
 
-  .method-item.default-method .method-copy {
+  .method-item.top-method .method-copy {
     grid-row: 1;
     grid-column: 2;
   }
@@ -596,7 +638,7 @@
       padding: 14px;
     }
 
-    .method-item.default-method .method-card {
+    .method-item.top-method .method-card {
       min-height: 132px;
     }
 
@@ -632,7 +674,7 @@
     }
 
     .method-card,
-    .method-item.default-method .method-card {
+    .method-item.top-method .method-card {
       min-height: 132px;
       grid-template-rows: none;
       grid-template-columns: var(--preview-side) minmax(0, 1fr);
@@ -640,7 +682,7 @@
     }
 
     .method-stage,
-    .method-item.default-method .method-stage {
+    .method-item.top-method .method-stage {
       width: var(--preview-side);
       aspect-ratio: 1;
       min-height: 0;
@@ -648,13 +690,13 @@
     }
 
     .method-copy,
-    .method-item.default-method .method-copy {
+    .method-item.top-method .method-copy {
       grid-row: 1;
       grid-column: 2;
     }
   }
 
-  /* Seven methods at tablet width: Construct on its own row, then two rows of
+  /* Seven methods at tablet width: the top card on its own row, then two rows of
      three, so the board keeps its three rows and never scrolls. */
   @container create-entry (min-width: 620px) and (max-width: 1199px) {
     .method-index[data-method-count="7"] {
@@ -686,7 +728,7 @@
     }
 
     .two-methods .method-card,
-    .two-methods .method-item.default-method .method-card {
+    .two-methods .method-item.top-method .method-card {
       min-height: 112px;
       grid-template-rows: none;
       grid-template-columns: var(--preview-side) minmax(0, 1fr);
@@ -696,7 +738,7 @@
     }
 
     .two-methods .method-stage,
-    .two-methods .method-item.default-method .method-stage {
+    .two-methods .method-item.top-method .method-stage {
       width: var(--preview-side);
       aspect-ratio: 1;
       min-height: 0;
@@ -704,7 +746,7 @@
     }
 
     .two-methods .method-copy,
-    .two-methods .method-item.default-method .method-copy {
+    .two-methods .method-item.top-method .method-copy {
       grid-row: 1;
       grid-column: 2;
     }
@@ -730,17 +772,17 @@
       grid-auto-rows: minmax(0, 1fr) auto;
     }
 
-    /* Construct alone on the first row keeps the height its card needs; an
+    /* The top card alone on the first row keeps the height its card needs; an
        equal share of the board was 10px short on a 375 x 812 phone, so the
        next row drew over its bottom edge. The rows below share the rest. */
     .front-door-inner:not(.two-methods)
-      .method-index:has(> .method-item.default-method:first-child) {
+      .method-index:has(> .method-item.top-method:first-child) {
       grid-template-rows: auto auto;
     }
 
-    .front-door-inner:not(.two-methods) .method-item:not(.default-method),
+    .front-door-inner:not(.two-methods) .method-item:not(.top-method),
     .front-door-inner:not(.two-methods)
-      .method-item:not(.default-method)
+      .method-item:not(.top-method)
       .method-card {
       min-height: 0;
     }
@@ -759,6 +801,16 @@
     }
   }
 
+  /* On all but the tallest phones the rows under the top card have no height
+     to spare: a third line in the top card pushed their previews over their
+     names. */
+  @container create-entry (max-width: 619px) and (orientation: portrait) and (max-height: 800px) {
+    .front-door-inner:not(.two-methods) .top-method .method-description {
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
+  }
+
   @container create-entry (max-width: 619px) and (orientation: portrait) and (max-height: 700px) {
     .front-door-inner:not(.two-methods) {
       padding-block: 12px;
@@ -770,7 +822,7 @@
     }
 
     .front-door-inner:not(.two-methods)
-      .method-item:not(.default-method)
+      .method-item:not(.top-method)
       .method-card {
       row-gap: 8px;
       padding: 10px;
@@ -853,9 +905,9 @@
     }
 
     /* Primary cards set a strip four steps wide above their words, so the
-       two methods most people start with show their steps the largest. A
+       first two methods show their steps the largest. A
        square beside the words left them smaller than the strips below.
-       These rules also undo Construct's own-row square on an odd board. */
+       These rules also undo the top card's own-row square on an odd board. */
     .method-item.primary-method .method-card {
       --settings-method-icon-size: 72px;
       min-height: 0;
@@ -969,7 +1021,7 @@
 
     .method-card,
     .method-item.primary-method .method-card,
-    .method-item.default-method .method-card,
+    .method-item.top-method .method-card,
     .method-index[data-method-count="3"] .method-card {
       min-height: 104px;
       grid-template-rows: none;
@@ -981,7 +1033,7 @@
 
     .method-stage,
     .method-item.primary-method .method-stage,
-    .method-item.default-method .method-stage,
+    .method-item.top-method .method-stage,
     .method-index[data-method-count="3"] .method-stage {
       width: var(--preview-side);
       aspect-ratio: 1;
@@ -991,7 +1043,7 @@
 
     .method-copy,
     .method-item.primary-method .method-copy,
-    .method-item.default-method .method-copy,
+    .method-item.top-method .method-copy,
     .method-index[data-method-count="3"] .method-copy {
       grid-row: 1;
       grid-column: 2;
@@ -1048,7 +1100,7 @@
 
     .method-index .method-item,
     .method-index .method-item.primary-method,
-    .method-index .method-item.default-method,
+    .method-index .method-item.top-method,
     .method-index[data-method-count] .method-item:not(.primary-method) {
       grid-column: span 2;
     }
@@ -1088,7 +1140,7 @@
 
     .method-card,
     .method-item.primary-method .method-card,
-    .method-item.default-method .method-card,
+    .method-item.top-method .method-card,
     .method-index[data-method-count="3"] .method-card {
       min-height: 0;
       align-items: center;

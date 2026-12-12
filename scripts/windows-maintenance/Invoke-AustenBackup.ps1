@@ -316,7 +316,11 @@ try {
         'D:\System Volume Information',
         'D:\.tmp.drivedownload',
         'D:\.tmp.driveupload',
-        'D:\PICTURES2\iCloud Photos'
+        'D:\PICTURES2\iCloud Photos',
+        # Downloads grew to 454 GB on F: (a game download still growing), filled
+        # the archive, and both runs on 2026-12-12 failed with disk full. Austen
+        # chose to skip it. Preserved Media inside it is copied on its own below.
+        'D:\Downloads'
     )
 
     Add-CopyResult (Invoke-AustenRobocopy `
@@ -324,6 +328,13 @@ try {
         -Destination (Join-Path $localBackupRoot 'D') `
         -LogPath $logPath `
         -ExcludeDirectories $driveDExclusions)
+
+    # The one Downloads folder kept on purpose; the Sunday verification checks it.
+    Add-CopyResult (Invoke-AustenRobocopy `
+        -Source 'D:\Downloads\_organized\Preserved Media' `
+        -Destination (Join-Path $localBackupRoot 'D\Downloads\_organized\Preserved Media') `
+        -LogPath $logPath `
+        -Optional)
 
     $protectedPrepResultPath = Join-Path $localBackupRoot "D\_DOCUMENTS\Computer Backup\$computerName\latest-backup-prep.json"
     if (-not (Test-Path -LiteralPath $protectedPrepResultPath -PathType Leaf)) {

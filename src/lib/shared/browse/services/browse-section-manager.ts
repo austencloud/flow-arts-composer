@@ -26,7 +26,7 @@ import {
 } from "#lib/shared/browse/services/sequence-density.js";
 import { compareByMandala } from "#lib/shared/browse/services/browse-sorter.js";
 
-/** Numeric difficulty (1–3). Prefers the stored `level`, else computes from steps. */
+/** Level on the ladder. Prefers the stored `level`, else computes from steps. */
 function resolveLevel(sequence: SequenceData): number {
   if (typeof sequence.level === "number") return sequence.level;
   if (sequence.steps?.length) return calculateDifficultyLevel([...sequence.steps]);

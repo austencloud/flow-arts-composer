@@ -59,7 +59,8 @@ describe("Shape Matrix app boundary", () => {
 
     expect(pageSource).toContain("@tka/shape-engine/app/ShapeMatrixApp.svelte");
     expect(pageSource).toContain("mutateCurrentUrl");
-    expect(pageSource).toContain("<ShapeMatrixApp {persistence} />");
+    expect(pageSource).toContain("<ShapeMatrixApp {persistence} {record} />");
+    expect(pageSource).toContain('createShapeEngineRecord("standalone")');
   });
 
   it("reuses the canonical animation menu and pictograph carousel", () => {

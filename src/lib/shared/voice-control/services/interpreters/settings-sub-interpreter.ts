@@ -48,9 +48,6 @@ const SETTING_ALIASES: Record<string, string> = {
   "red motion": "rightMotion",
 
   // App settings
-  "musician mode": "musicianMode",
-  "haptic feedback": "hapticFeedback",
-  haptics: "hapticFeedback",
   "reduced motion": "reducedMotion",
   "shortcut hints": "showShortcutHints",
 };

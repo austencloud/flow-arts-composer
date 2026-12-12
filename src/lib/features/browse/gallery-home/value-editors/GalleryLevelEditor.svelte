@@ -63,6 +63,7 @@
       <button
         class="level-tile"
         class:value-applied={levelApplied}
+        data-level={v.value}
         type="button"
         style:background={style?.cssBg}
         style:color={style?.text ?? "#000"}
@@ -76,13 +77,19 @@
           <span class="value-label"
             >{t("browse_audit_level_number", { level: v.value })}</span
           >
-          <span class="value-desc on-gradient"
-            >{v.value === 1
-              ? t("browse_audit_level_1_description")
-              : v.value === 2
-                ? t("browse_audit_level_2_description")
-                : t("browse_audit_level_3_description")}</span
-          >
+          {#if v.value <= 5}
+            <span class="value-desc on-gradient"
+              >{v.value === 1
+                ? t("browse_audit_level_1_description")
+                : v.value === 2
+                  ? t("browse_audit_level_2_description")
+                  : v.value === 3
+                    ? t("browse_audit_level_3_description")
+                    : v.value === 4
+                      ? t("browse_audit_level_4_description")
+                      : t("browse_audit_level_5_description")}</span
+            >
+          {/if}
           <span class="density-bar on-gradient">
             <span
               class="density-fill"

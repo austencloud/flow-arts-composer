@@ -49,19 +49,6 @@ export interface DeepLinkData {
   returnPath?: string;
 }
 
-export interface URLSyncOptions {
-  /** Milliseconds to debounce (default: 500) */
-  debounce?: number;
-  /** Skip debouncing and update immediately */
-  immediate?: boolean;
-  /** Allow clearing URL when sequence is empty (default: true) */
-  allowClear?: boolean;
-}
-export interface DebouncedUrlSync {
-  (sequence: SequenceData | null): void;
-  cancel: () => void;
-}
-
 export interface CompressionResult {
   encoded: string;
   compressed: boolean;

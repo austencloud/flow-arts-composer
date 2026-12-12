@@ -29,9 +29,13 @@ export * from "./difficulty-config.js";
 export {
   analyzeDifficultyMotions,
   calculateDifficultyLevelFromMotions,
+  isInterradial,
+  isQuarterTurn,
   type DifficultyAnalysis,
   type DifficultyMotion,
+  type DifficultyPlaces,
   type DifficultyTrigger,
+  type SequenceLevel,
 } from "./difficulty-analysis.js";
 export {
   drawSvgPath,
@@ -129,6 +133,7 @@ export {
   calculateHeaderWordSideInset,
   HEADER_GLYPH_HEIGHT_RATIO,
   renderHeader,
+  type HeaderBracePainter,
   type HeaderOptions,
   type HeaderWordSideInsetOptions,
 } from "./header-renderer.js";

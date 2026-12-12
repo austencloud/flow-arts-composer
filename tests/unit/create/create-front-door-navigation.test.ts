@@ -68,6 +68,24 @@ describe("Create front-door navigation intent", () => {
     expect(state.isCreateFrontDoorOpen).toBe(false);
   });
 
+  it("saves no last-used method until one is picked", async () => {
+    const state = await createStateAt("/create");
+    // The app opens the module again as it starts.
+    state.setCurrentModule("create");
+    expect(state.hasRememberedCreateMode).toBe(false);
+    expect(localStorage.getItem("tka-current-create-mode")).toBeNull();
+
+    const secondVisit = await createStateAt("/create");
+    expect(secondVisit.hasRememberedCreateMode).toBe(false);
+
+    // Construct is the tab behind the chooser, and picking it still counts.
+    secondVisit.setActiveTab("construct");
+    expect(localStorage.getItem("tka-current-create-mode")).toBe("construct");
+    const thirdVisit = await createStateAt("/create");
+    expect(thirdVisit.hasRememberedCreateMode).toBe(true);
+    expect(thirdVisit.currentCreateMode).toBe("construct");
+  });
+
   it("preserves a remembered backing method on bare Create", async () => {
     localStorage.setItem("tka-current-create-mode", "tunnel");
     const state = await createStateAt("/create");

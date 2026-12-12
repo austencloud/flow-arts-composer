@@ -38,6 +38,27 @@ import {
   type ReversalGlyphData,
 } from "./pattern-glyphs.js";
 
+type HeaderBraceMark = "{" | "}";
+
+/**
+ * Paints the braces of a skewed word. The caller supplies it because the
+ * brace's face and size are the pictograph's, not this package's.
+ */
+export interface HeaderBracePainter {
+  /** Room one brace takes beside letters `letterHeight` tall. */
+  width(
+    ctx: CanvasRenderingContext2D,
+    mark: HeaderBraceMark,
+    letterHeight: number
+  ): number;
+  /** Draws one brace from `x`, its ink centred on `centerY`. */
+  draw(
+    ctx: CanvasRenderingContext2D,
+    mark: HeaderBraceMark,
+    at: { x: number; centerY: number; letterHeight: number; color: string }
+  ): void;
+}
+
 export interface HeaderOptions {
   canvasWidth: number;
   headerHeight: number;
@@ -78,6 +99,11 @@ export interface HeaderOptions {
   glyphImagesAreThemeColored?: boolean;
   /** When present, renders compressed segments with bracket notation */
   compressedSegments?: CompressedSegment[];
+  /**
+   * Draws the "{" and "}" tokens of `compressedSegments`. Without it a brace
+   * token paints nothing and takes no room.
+   */
+  skewBrace?: HeaderBracePainter;
 }
 
 const LETTER_GAP_RATIO = 0.04; // gap between letters as fraction of headerHeight
@@ -159,6 +185,23 @@ function isAlphaToken(token: string): boolean {
   return token === "α";
 }
 
+function isBraceMark(token: string): token is HeaderBraceMark {
+  return token === "{" || token === "}";
+}
+
+/** Segments say more than the flat word when they fold, group or brace it. */
+function segmentsShapeWord(
+  segments: CompressedSegment[] | undefined
+): segments is CompressedSegment[] {
+  return (
+    !!segments &&
+    (segments.length > 1 ||
+      segments.some(
+        (segment) => segment.repeat > 1 || segment.tokens.some(isBraceMark)
+      ))
+  );
+}
+
 function measureGlyphWordWidth(
   word: string,
   glyphImages: Map<string, GlyphImageData>,
@@ -179,9 +222,11 @@ function measureGlyphWordWidth(
 }
 
 function measureCompressedGlyphWordWidth(
+  ctx: CanvasRenderingContext2D,
   segments: CompressedSegment[],
   glyphImages: Map<string, GlyphImageData>,
-  headerHeight: number
+  headerHeight: number,
+  skewBrace: HeaderBracePainter | undefined
 ): number {
   const availableH = headerHeight * HEADER_GLYPH_HEIGHT_RATIO;
   const letterGap = headerHeight * LETTER_GAP_RATIO;
@@ -190,6 +235,10 @@ function measureCompressedGlyphWordWidth(
     const seg = segments[si]!;
     if (si > 0) width += headerHeight * GROUP_GAP_SCALE;
     for (const token of seg.tokens) {
+      if (skewBrace && isBraceMark(token)) {
+        width += skewBrace.width(ctx, token, availableH) + letterGap;
+        continue;
+      }
       const data = glyphImages.get(token);
       if (!data) continue;
       const scale = availableH / data.naturalHeight;
@@ -279,7 +328,8 @@ function renderCompressedGlyphWord(
   headerHeight: number,
   horizontalBounds: WordHorizontalBounds,
   darkMode: boolean,
-  glyphImagesAreThemeColored: boolean
+  glyphImagesAreThemeColored: boolean,
+  skewBrace: HeaderBracePainter | undefined
 ): void {
   const availableH = headerHeight * HEADER_GLYPH_HEIGHT_RATIO;
   const letterGap = headerHeight * LETTER_GAP_RATIO;
@@ -290,9 +340,11 @@ function renderCompressedGlyphWord(
   const groupGap = headerHeight * GROUP_GAP_SCALE;
 
   const totalWidth = measureCompressedGlyphWordWidth(
+    ctx,
     segments,
     glyphImages,
-    headerHeight
+    headerHeight,
+    skewBrace
   );
 
   // Second pass: draw
@@ -320,6 +372,17 @@ function renderCompressedGlyphWord(
 
     for (let ti = 0; ti < seg.tokens.length; ti++) {
       const token = seg.tokens[ti]!;
+      if (skewBrace && isBraceMark(token)) {
+        skewBrace.draw(ctx, token, {
+          x: cursorX,
+          centerY: verticalCenter,
+          letterHeight: fittedGlyphHeight,
+          color: dashColor,
+        });
+        cursorX += skewBrace.width(ctx, token, fittedGlyphHeight);
+        if (ti < seg.tokens.length - 1) cursorX += fittedLetterGap;
+        continue;
+      }
       const data = glyphImages.get(token);
       if (!data) continue;
       const scale = (availableH / data.naturalHeight) * widthFit.scale;
@@ -387,6 +450,7 @@ export function renderHeader(
     glyphImages,
     glyphImagesAreThemeColored = false,
     compressedSegments,
+    skewBrace,
   } = options;
 
   const accent = !backgroundColor && !darkMode ? accentColor : undefined;
@@ -486,16 +550,13 @@ export function renderHeader(
       Math.floor(headerHeight * HEADER_WORD_FONT_SCALE)
     );
     let naturalWordWidth: number;
-    if (
-      glyphImages?.size &&
-      compressedSegments &&
-      (compressedSegments.length > 1 ||
-        compressedSegments.some((segment) => segment.repeat > 1))
-    ) {
+    if (glyphImages?.size && segmentsShapeWord(compressedSegments)) {
       naturalWordWidth = measureCompressedGlyphWordWidth(
+        ctx,
         compressedSegments,
         glyphImages,
-        headerHeight
+        headerHeight,
+        skewBrace
       );
     } else if (glyphImages?.size) {
       naturalWordWidth = measureGlyphWordWidth(word, glyphImages, headerHeight);
@@ -576,21 +637,20 @@ export function renderHeader(
   // Word: compressed glyphs → flat glyphs → styled text → plain text
   if (word?.trim()) {
     if (
-      compressedSegments &&
-      (compressedSegments.length > 1 ||
-        compressedSegments.some((s) => s.repeat > 1)) &&
+      segmentsShapeWord(compressedSegments) &&
       glyphImages &&
       glyphImages.size > 0
     ) {
       renderCompressedGlyphWord(
         ctx,
-        compressedSegments!,
+        compressedSegments,
         glyphImages,
         canvasWidth,
         headerHeight,
         wordHorizontalBounds,
         darkMode,
-        glyphImagesAreThemeColored
+        glyphImagesAreThemeColored,
+        skewBrace
       );
     } else if (glyphImages && glyphImages.size > 0) {
       renderGlyphWord(

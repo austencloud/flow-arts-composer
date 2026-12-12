@@ -13,20 +13,6 @@ export interface GlobalFlagOverrides {
 }
 
 /**
- * Impersonation Service Interface
- *
- * Provides admin "View As" functionality for support/debugging.
- */
-
-export interface ImpersonatedUser {
-  uid: string;
-  email: string | null;
-  displayName: string | null;
-  photoURL: string | null;
-  role: UserRole;
-}
-
-/**
  * ProfilePictureManager
  *
  * Contract for managing user profile pictures from OAuth providers.

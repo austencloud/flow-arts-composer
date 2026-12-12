@@ -56,7 +56,10 @@ import {
   BLUE_COLOR_LIGHT,
   RED_COLOR_DARK,
   RED_COLOR_LIGHT,
+  placeGuideArrow,
   resolveFullArrowAssetPath,
+  skewArrowArc,
+  type SkewArc,
   getGridPoints,
   gridPointsSvg,
   isBoxGrid,
@@ -301,7 +304,7 @@ export interface MotionInput {
   startOrientation?: string;
   endOrientation?: string;
   hand: HandSide;
-  turns?: number | "fl"; // Includes Level 6 quarter turns such as 0.25, plus "fl" (float)
+  turns?: number | "fl"; // Includes Level 4 quarter turns such as 0.25, plus "fl" (float)
 }
 
 export interface PictographInput {
@@ -1340,15 +1343,29 @@ ${svgParts.join("\n")}
       frameRotation
     );
 
+    // A skewed step's arrows sit where the skew guide puts them, as in the app.
+    const guidePlacement = placeGuideArrow(
+      motion,
+      joinOffset
+        ? undefined
+        : motion.hand === "left"
+          ? pictograph.rightMotion
+          : pictograph.leftMotion
+    );
+
     // Apply adjustment to placement
-    const finalX = position.x + adjustment.x + (joinOffset?.x ?? 0);
-    const finalY = position.y + adjustment.y + (joinOffset?.y ?? 0);
+    const finalX =
+      (guidePlacement?.x ?? position.x + adjustment.x) + (joinOffset?.x ?? 0);
+    const finalY =
+      (guidePlacement?.y ?? position.y + adjustment.y) + (joinOffset?.y ?? 0);
+    const finalRotation = guidePlacement?.rotation ?? rotation;
 
     // Determine arrow file path based on motion type and start orientation
     const arrowPath = this.getArrowPath(
       motionType,
       startOrientation,
-      motion.turns
+      motion.turns,
+      skewArrowArc(motion)
     );
     if (!arrowPath || !existsSync(arrowPath)) {
       console.error("[Renderer] Arrow file not found:", arrowPath);
@@ -1397,7 +1414,7 @@ ${svgParts.join("\n")}
       // Canvas2D renderer transform order:
       // translate to position → rotate → mirror (if needed) → translate by -center
       const mirrorTransform = shouldMirror ? " scale(-1, 1)" : "";
-      return `<g filter="url(#arrow-halo)" transform="translate(${finalX}, ${finalY}) rotate(${rotation})${mirrorTransform} translate(${-centerX}, ${-centerY})">
+      return `<g filter="url(#arrow-halo)" transform="translate(${finalX}, ${finalY}) rotate(${finalRotation})${mirrorTransform} translate(${-centerX}, ${-centerY})">
   ${innerContent}
 </g>`;
     } catch (error) {
@@ -1409,7 +1426,8 @@ ${svgParts.join("\n")}
   private getArrowPath(
     motionType: string,
     startOrientation: Orientation | undefined,
-    turns: number | "fl" | undefined
+    turns: number | "fl" | undefined,
+    skewArc: SkewArc | null
   ): string {
     // Float turns use a special arrow that's the same regardless of motion type
     // Located at static/images/arrows/float.svg
@@ -1424,6 +1442,7 @@ ${svgParts.join("\n")}
         motionType: motionType as RenderMotionType,
         startOrientation: startOrientation as RenderOrientation | undefined,
         turns,
+        skewArc,
       })
     );
   }

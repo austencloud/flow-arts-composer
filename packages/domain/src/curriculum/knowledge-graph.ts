@@ -249,8 +249,8 @@ export const KNOWLEDGE_GRAPH: KnowledgeConcept[] = [
     subLevel: 1,
     name: "Center Point",
     prerequisites: ["5.4"],
-    terms: ["center", "center point", "5-point grid", "centric"],
-    description: "The 5th grid location at the center of the grid",
+    terms: ["center", "center point", "9-point grid", "centric"],
+    description: "The 9th grid location, at the center of the grid",
   },
   {
     id: "6.2",

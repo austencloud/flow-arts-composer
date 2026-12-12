@@ -54,6 +54,15 @@ function rememberGridSprite(key: string, image: HTMLImageElement): void {
   }
 }
 
+function gridSvgKey(
+  gridMode: string,
+  showNonRadialPoints: boolean,
+  gridJoin: GridJoin | null,
+  paint: JoinedGridPaint | null
+): string {
+  return `${gridMode}|${showNonRadialPoints}|${animationGridJoinKey(gridJoin)}|${gridJoin ? joinedGridPaintKey(paint) : ""}`;
+}
+
 /**
  * A grid's decoded raster at one size, from the shared caches. The grid is
  * the one image reloaded on every resize, and it is also the most expensive:
@@ -69,7 +78,7 @@ async function loadGridSprite(
   gridJoin: GridJoin | null,
   paint: JoinedGridPaint | null
 ): Promise<HTMLImageElement> {
-  const svgKey = `${gridMode}|${showNonRadialPoints}|${animationGridJoinKey(gridJoin)}|${gridJoin ? joinedGridPaintKey(paint) : ""}`;
+  const svgKey = gridSvgKey(gridMode, showNonRadialPoints, gridJoin, paint);
   const spriteKey = `${svgKey}|${canvasSize}`;
   const cachedSprite = GRID_SPRITE_CACHE.get(spriteKey);
   if (cachedSprite) return cachedSprite;
@@ -486,6 +495,17 @@ export class Canvas2DImageLoader {
   ): Promise<HTMLImageElement> {
     const loadSeq = ++this.gridLoadSeq;
     this.gridRequest = { gridMode, canvasSize, showNonRadialPoints, gridJoin };
+    // A grid already decoded at this size shows in the same call. Where the
+    // grid follows the beat, waiting even a tick would draw one frame of the
+    // new beat over the old beat's points.
+    const ready = GRID_SPRITE_CACHE.get(
+      `${gridSvgKey(gridMode, showNonRadialPoints, gridJoin, null)}|${canvasSize}`
+    );
+    if (ready) {
+      this.gridImage = ready;
+      this.gridImageSeq = loadSeq;
+      return ready;
+    }
     try {
       const newImage = await loadGridSprite(
         gridMode,
@@ -504,6 +524,19 @@ export class Canvas2DImageLoader {
       console.error("[Canvas2DImageLoader] Failed to load grid image:", error);
       throw error;
     }
+  }
+
+  /** Decode grids a sequence will switch to, without changing the one shown. */
+  async preloadGridImages(
+    gridModes: readonly string[],
+    canvasSize: number,
+    showNonRadialPoints: boolean
+  ): Promise<void> {
+    await Promise.all(
+      gridModes.map((gridMode) =>
+        loadGridSprite(gridMode, canvasSize, showNonRadialPoints, null, null)
+      )
+    );
   }
 
   /**

@@ -19,7 +19,10 @@ import { ACTIVE_DIFFICULTY_LEVELS } from "#lib/shared/config/difficulty-styles.j
 import { TND_ELEMENTS } from "#lib/features/choreo-card/domain/tnd-element.js";
 import { LOOPComponent } from "#lib/shared/foundation/domain/models/generation/generate-models.js";
 import { LOOP_COMPONENT_MAP } from "#lib/shared/browse/domain/constants/loop-constants.js";
-import { resolveStepCount } from "#lib/shared/browse/services/browse-sorter.js";
+import {
+  offeredLevels,
+  resolveStepCount,
+} from "#lib/shared/browse/services/browse-sorter.js";
 import {
   applyFilter,
   getSequenceMaxTurn,
@@ -91,6 +94,7 @@ export const SCREEN_CLASS: Record<Section, string> = {
   collection: "screen-collections",
 };
 
+/** The three levels the By level door fans out. The Level screen can offer more. */
 export const LEVELS = ACTIVE_DIFFICULTY_LEVELS;
 
 // Legacy desktop app's level descriptions, verbatim (filter_by_level_section).
@@ -98,6 +102,8 @@ export const LEVEL_DESCRIPTIONS: Record<number, string> = {
   1: "Base letters with no turns.",
   2: "Turns added with only radial orientations.",
   3: "Non-radial orientations.",
+  4: "Interradial orientations and quarter turns.",
+  5: "Skewed placements, Zeta and Eta.",
 };
 
 // Legacy starting_position_section values + descriptions, verbatim.
@@ -345,8 +351,10 @@ export interface GalleryCatalogDeps {
 }
 
 export function createGalleryCatalog(deps: GalleryCatalogDeps) {
+  // Levels 4 and 5 join once the pool holds one, like the joined-grid category.
+  const levels = $derived(offeredLevels(deps.pool));
   const levelValues = $derived(
-    LEVELS.map((lvl) => ({
+    levels.map((lvl) => ({
       value: lvl,
       label: `Level ${lvl}`,
       count: deps.getCount(BrowseFilterType.DIFFICULTY, lvl),
@@ -621,7 +629,7 @@ export function createGalleryCatalog(deps: GalleryCatalogDeps) {
   );
 
   // Deterministic content peeks — same real sequences every visit.
-  const levelReps = $derived(pickLevelRepresentatives(deps.pool, LEVELS));
+  const levelReps = $derived(pickLevelRepresentatives(deps.pool, levels));
   const lengthPair = $derived(pickLengthPair(deps.pool));
   const collage = $derived(pickCollage(deps.pool, 4));
   const collageSlots = $derived([0, 1, 2, 3].map((i) => collage[i]));

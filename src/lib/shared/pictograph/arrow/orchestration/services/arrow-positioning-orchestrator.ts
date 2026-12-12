@@ -11,7 +11,9 @@ import {
   type MotionData,
 } from "../../../shared/domain/models/motion-data";
 import type { PictographData } from "../../../shared/domain/models/pictograph-data";
+import { HandSide } from "../../../shared/domain/enums/pictograph-enums";
 import { GridMode } from "../../../grid/domain/enums/grid-enums";
+import { placeGuideArrow } from "@tka/render-core";
 import { getInitialPosition, getSceneCenter } from "./arrow-grid-coordinator";
 import {
   ensureValidPosition,
@@ -30,6 +32,17 @@ import {
   rotatePlacementVectorToDisplayed,
 } from "../../positioning/calculation/services/canonical-placement-frame";
 
+function otherVisibleMotion(
+  pictographData: PictographData,
+  motion: MotionData
+): MotionData | undefined {
+  const other =
+    motion.hand === HandSide.LEFT
+      ? pictographData.motions?.right
+      : pictographData.motions?.left;
+  return isVisibleMotion(other) ? other : undefined;
+}
+
 export async function calculateArrowPoint(
   pictographData: PictographData,
   motionData: MotionData,
@@ -44,6 +57,16 @@ export async function calculateArrowPoint(
       );
       const center = getSceneCenter();
       return [center.x, center.y, 0];
+    }
+
+    const guidePlacement = motion.segment
+      ? null
+      : placeGuideArrow(
+          motion,
+          soloMode ? undefined : otherVisibleMotion(pictographData, motion)
+        );
+    if (guidePlacement) {
+      return [guidePlacement.x, guidePlacement.y, guidePlacement.rotation];
     }
 
     const location = arrowLocationCalculator.calculateLocation(

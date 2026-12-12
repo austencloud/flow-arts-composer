@@ -70,14 +70,16 @@ export function difficultyToLevel(difficulty: DifficultyLevel): number {
 }
 
 /**
- * Highest generate-UI level currently backed by real pictograph data.
+ * Highest level the generate UI offers. Every stepper and selector reads it.
  *
- * Level 4 (SKEWED) is a real difficulty already wired through
- * LEVEL_TO_DIFFICULTY / DIFFICULTY_TO_LEVEL and the generation engine, but
- * Level 4 pictograph data does not exist yet — nothing may offer it as a
- * selectable option or build against it. This is the one place that gate
- * lives: bump it to 4 when the data ships and every UI stepper/selector that
- * reads it unlocks automatically.
+ * Do not raise this on its own. Two things are missing above Level 3:
+ * - The engine refuses Level 4 and up (getTurnPool in TurnAllocator.ts). The
+ *   skewed pictograph table itself exists.
+ * - The tables above number SKEWED 4, while the ladder in
+ *   packages/domain/src/curriculum/level-constraints.ts has quarter turns and
+ *   interradial orientations at 4 and the skewed grid at 5. Level 4 has no
+ *   DifficultyLevel of its own yet. The 4 stays until it does, because a saved
+ *   4 would otherwise fall through to the INTERMEDIATE default.
  */
 export const MAX_AVAILABLE_LEVEL = 3;
 
@@ -85,7 +87,7 @@ export const MAX_AVAILABLE_LEVEL = 3;
  * Clamp a level number (fresh input, persisted localStorage/Firestore state,
  * or anything in between) into the range the UI can currently offer. Use
  * this anywhere a level value re-enters the app from outside the current
- * session so a value saved before the Level 4 gate existed degrades to the
+ * session so a value saved before this cap existed degrades to the
  * nearest available level instead of round-tripping into a build request the
  * generator can't fulfill.
  */

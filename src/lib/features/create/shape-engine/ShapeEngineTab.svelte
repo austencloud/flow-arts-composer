@@ -14,6 +14,7 @@
   } from "#lib/shared/application/state/app-state.svelte.js";
   import { createShapeEnginePersistence } from "./shape-engine-persistence";
   import { createShapeEnginePropSource } from "./shape-engine-prop-source";
+  import { createShapeEngineRecord } from "./shape-engine-record";
 
   const persistence = createShapeEnginePersistence(localStorage);
   // The prop pair is the app's, not the tab's: settings win over the stored
@@ -22,10 +23,11 @@
     getSettings,
     updateSettings,
   });
+  const record = createShapeEngineRecord("embedded");
 </script>
 
 <div class="shape-engine-tab">
-  <ShapeMatrixApp {persistence} {propSource} variant="embedded" />
+  <ShapeMatrixApp {persistence} {propSource} {record} variant="embedded" />
 </div>
 
 <style>

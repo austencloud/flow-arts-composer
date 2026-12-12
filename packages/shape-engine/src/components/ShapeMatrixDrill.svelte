@@ -132,8 +132,14 @@
     /** Optional externally-owned mode for URL-restored app state. */
     selectedMode?: VtgMode | null;
     selectedPropMode?: VtgMode | null;
-    onmodechange?: (mode: VtgMode | null) => void;
-    onpropmodechange?: (mode: VtgMode | null) => void;
+    /**
+     * `how` is "settle" when the drill matches the selection to what it could
+     * build rather than the visitor choosing; a visitor's pick sends "pick".
+     */
+    onmodechange?: (mode: VtgMode | null, how?: "pick" | "settle") => void;
+    onpropmodechange?: (mode: VtgMode | null, how?: "pick" | "settle") => void;
+    /** The realization the stage plays, each time it changes; null for none. */
+    onshown?: (realization: ModeRealization | null) => void;
     /**
      * The prop the Props pill addresses. The pair itself arrives with `data`;
      * this is only which hand a pick lands on. Defaults to the left hand.
@@ -174,6 +180,7 @@
     selectedPropMode = $bindable(null),
     onmodechange,
     onpropmodechange,
+    onshown,
     selectedPropType,
     onproptypechange,
     handProps,
@@ -474,11 +481,11 @@
   ): void {
     if (realization.mode !== requestedMode) {
       selectedMode = realization.mode;
-      onmodechange?.(realization.mode);
+      onmodechange?.(realization.mode, "settle");
     }
     if (realization.propMode !== requestedPropMode) {
       selectedPropMode = realization.propMode;
-      onpropmodechange?.(realization.propMode);
+      onpropmodechange?.(realization.propMode, "settle");
     }
   }
 
@@ -631,6 +638,12 @@
   });
 
   const activeReal = $derived(activeBuiltRealization);
+  $effect(() => {
+    const shown = activeReal;
+    untrack(() => onshown?.(shown));
+  });
+  // A stage that goes away plays nothing.
+  onDestroy(() => onshown?.(null));
   function propElementalTypeOf(
     realization: ModeRealization | null
   ): ElementalType | null {
@@ -1162,7 +1175,7 @@
       );
     }
     selectedMode = mode;
-    onmodechange?.(mode);
+    onmodechange?.(mode, "pick");
   }
 
   function selectHandMode(mode: VtgMode | null): void {
@@ -1175,7 +1188,7 @@
       `props:${mode}:hand:${selectedMode ?? "none"}:${pairKey ?? "unknown"}`
     );
     selectedPropMode = mode;
-    onpropmodechange?.(mode);
+    onpropmodechange?.(mode, "pick");
   }
 </script>
 

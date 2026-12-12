@@ -27,7 +27,11 @@ import {
 } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 import { isVisibleMotion } from "#lib/shared/pictograph/shared/domain/models/motion-data.js";
 import { RADIAL_CYCLE } from "#lib/shared/render/core/calculations/orientation-angle.js";
-import { handArcDirection } from "@tka/sequence-engine/analysis";
+import {
+	handArcDirection,
+	shiftPropTurn,
+	type TurnSign,
+} from "@tka/sequence-engine/analysis";
 import {
 	BASE_SAMPLES_PER_BEAT,
 	MANDALA_GRID_RADIUS,
@@ -117,7 +121,7 @@ function resolveOrientationAngle(
 }
 
 
-function parseDirection(rotDir: string): number {
+function parseDirection(rotDir: string): TurnSign {
 	if (rotDir === "ccw" || rotDir === "counter_clockwise") return -1;
 	// "cw", "clockwise", "noRotation", or anything else
 	return 1;
@@ -154,8 +158,7 @@ function resolveCenterRotationDelta(
 
 
 // Replicates EndpointCalculator.ts logic per motion type.
-// PRO: staffDelta = centerMovement + (dir * turns * PI)
-// ANTI: staffDelta = -centerMovement + (dir * turns * PI)
+// PRO and ANTI: shiftPropTurn, the rule the animation reads too
 // STATIC with turns: staffDelta = dir * turns * PI
 // STATIC no turns: staffDelta = shortest path to target staff angle
 // DASH with turns: staffDelta = dir * turns * PI
@@ -195,14 +198,14 @@ function calculateMotionEndpoints(motion: {
 	let staffRotationDelta: number;
 
 	switch (motion.motionType) {
-		case "pro": {
-			const propRotation = dir * turns * PI;
-			staffRotationDelta = centerRotationDelta + propRotation;
-			break;
-		}
+		case "pro":
 		case "anti": {
-			const propRotation = dir * turns * PI;
-			staffRotationDelta = -centerRotationDelta + propRotation;
+			staffRotationDelta = shiftPropTurn(
+				motion.motionType,
+				centerRotationDelta,
+				turns,
+				dir
+			);
 			break;
 		}
 		case "static": {
@@ -535,22 +538,9 @@ function generateTipTrace(
 			// delta stays 0 regardless of chaining.
 			if (motion.motionType === "float") {
 				endpoints.staffRotationDelta = 0;
-			} else if (motion.turns > 0 && !isNoRotation(motion.rotDir)) {
-				const dir = parseDirection(motion.rotDir);
-				const turnsRotation = dir * motion.turns * PI;
-
-				if (motion.motionType === "pro") {
-					endpoints.staffRotationDelta =
-						endpoints.centerRotationDelta + turnsRotation;
-				} else if (motion.motionType === "anti") {
-					endpoints.staffRotationDelta =
-						-endpoints.centerRotationDelta + turnsRotation;
-				} else {
-					// static, dash with turns
-					endpoints.staffRotationDelta = turnsRotation;
-				}
-			} else {
-				// No turns: shortest path to orientation-derived end angle
+			} else if (motion.turns === 0 || isNoRotation(motion.rotDir)) {
+				// No turns: shortest path to orientation-derived end angle. With
+				// turns the amount is already settled, wherever the prop starts.
 				endpoints.staffRotationDelta = normalizeAngleSigned(
 					originalEndStaffAngle - prevEndStaffAngle
 				);

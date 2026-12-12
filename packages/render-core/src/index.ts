@@ -87,6 +87,14 @@ export type {
   HandPathMotionOverrides,
 } from "./calculations/hand-path-motion.js";
 
+export { handSkew } from "./calculations/hand-skew.js";
+export type { HandPathSkew } from "./calculations/hand-skew.js";
+export {
+  beatUsesSkewedGrid,
+  beatTouchesCenter,
+} from "./calculations/skewed-beat.js";
+export type { BeatHand } from "./calculations/skewed-beat.js";
+
 export {
   propArtworkStem,
   PICTOGRAPH_PROP_ARTWORK_DIR,
@@ -309,6 +317,12 @@ export type {
 
 // Arrow asset paths
 export { resolveFullArrowAssetPath } from "./calculations/arrow-asset-path.js";
+export { placeGuideArrow, skewArrowArc } from "./calculations/skewed-arrow.js";
+export type {
+  GuideArrowMotion,
+  GuideArrowPlacement,
+  SkewArc,
+} from "./calculations/skewed-arrow.js";
 export type { FullArrowAssetPathInput } from "./calculations/arrow-asset-path.js";
 
 // Canonical arrow placement frame (box is the diamond frame turned 45°)

@@ -36,6 +36,9 @@
   import SiteWalkFire from "./SiteWalkFire.svelte";
   import SiteWalkBlobs from "./SiteWalkBlobs.svelte";
   import SiteWalkGuests from "./SiteWalkGuests.svelte";
+  import SiteWalkCrowd from "./crowd/SiteWalkCrowd.svelte";
+  import type { Audience } from "./crowd/audience-plan";
+  import { canDrawCrowd } from "./crowd/crowd-figures";
   import { SiteWalkBody } from "./site-walk-body";
   import { BODY, SiteWalkFooting } from "./site-walk-footing";
   import { GaitWalker } from "#lib/shared/3d/locomotion/gait/gait-walker.js";
@@ -57,6 +60,12 @@
     world: SiteWalkWorld;
     light: "dusk" | "night";
     figures: readonly GuestFigure[];
+    /** The same guests as this PC's own dressed people, with their chairs and blankets; null where there are none. */
+    audience?: Audience | null;
+    /** The visitor's own body when this PC has one; otherwise one of the jam's. */
+    walkerBody?: string | null;
+    /** The fire performers' own bodies when this PC has them. */
+    performerBodies?: readonly string[];
     /** Each new token moves you to the spot and turns you to face its way. */
     stand: { spot: Stand; token: number };
     bannerTexture: Texture | null;
@@ -386,6 +395,27 @@
   /** The performers face the guests, or the lot's middle, or wherever you start. */
   const facingTarget = $derived<Pt>(props.world.stands.guests ?? props.world.lotCentre ?? props.world.stands.start);
 
+  // ---------------------------------------------------------------- audience
+
+  const drawsCrowd = canDrawCrowd(renderer);
+  /** The show, at a performer's chest. */
+  const watched = $derived.by(() => {
+    const spot = props.world.stands.stage;
+    return spot ? { x: spot.x, y: floor.heightAt(spot) + 1.35, z: spot.z } : null;
+  });
+  /** Up by one for each bow you take. */
+  let applause = $state(0);
+  /** How long the curtain waits for the audience once the site stands (ms). */
+  const LONGEST_WAIT = 9000;
+  let told = false;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  function ready(): void {
+    if (told || disposed) return;
+    told = true;
+    clearTimeout(waiting);
+    props.onReady?.();
+  }
+
   // ------------------------------------------------------------------ banner
 
   $effect(() => {
@@ -469,7 +499,8 @@
     stepPhysics(physicsState, 1 / 60);
     const footing = new SiteWalkFooting(physicsState, playerState, field?.collider);
     physicsProvider = steered(createRapierPhysicsProvider(physicsState, playerState), footing);
-    props.onReady?.();
+    if (props.audience && drawsCrowd) waiting = setTimeout(ready, LONGEST_WAIT);
+    else ready();
   }
 
   /** The body as tall as it stands now, its feet where they were. */
@@ -589,6 +620,7 @@
           groundY: at.y - centreHeight + footing.drawn,
           z: at.z,
           yaw: body.yaw,
+          heads: out.heads,
           stopping: out.stopping,
           crouched: doing?.crouched,
           move: doing?.move,
@@ -640,6 +672,7 @@
   useTask(placeEyes, { stage: useStage("site-walk-eyes", { after: mainStage, before: renderStage }) });
 
   function startGesture(name: GestureName): void {
+    if (name === "bow") applause += 1;
     loadGaitGestures()
       .then((clips) => walker.gesture(clips[name], GESTURES[name].whole, GESTURES[name].times))
       .catch((error: unknown) => console.error("[site walk] the gestures could not be loaded", error));
@@ -702,6 +735,7 @@
 
   onDestroy(() => {
     disposed = true;
+    clearTimeout(waiting);
     scene.remove(keyLight, keyLight.target);
     surfaces?.dispose();
     dressing?.dispose();
@@ -727,14 +761,18 @@
 {/if}
 
 {#if physicsProvider}
-  <SiteWalkGuests figures={props.figures} sun={directionOf(look.key.azimuth, look.key.elevation)} />
+  {#if props.audience && drawsCrowd}
+    <SiteWalkCrowd audience={props.audience} floor={(p) => floor.heightAt(p)} sun={directionOf(look.key.azimuth, look.key.elevation)} watch={watched} {applause} onArrived={ready} />
+  {:else}
+    <SiteWalkGuests figures={props.figures} sun={directionOf(look.key.azimuth, look.key.elevation)} />
+  {/if}
   <SiteWalkBlobs points={props.figures} radius={0.5} strength={blobStrength} />
   {#if props.fire && performerSpots.length > 0}
     <SiteWalkBlobs points={performerSpots} radius={0.55} strength={blobStrength} />
   {/if}
 
   {#if props.fire && performerSpots.length > 0}
-    <SiteWalkFire spots={performerSpots} toward={facingTarget} dark={props.light === "night" ? 1 : 0.15} />
+    <SiteWalkFire spots={performerSpots} toward={facingTarget} dark={props.light === "night" ? 1 : 0.15} bodies={props.performerBodies} />
   {/if}
 
   <UnifiedCameraController
@@ -779,5 +817,5 @@
   <!-- After the controller, which moves the body: the character poses itself
        for this frame's move. Behind it, the body faces its travel, so it always
        walks forward; at eye level the view looks out of its head. -->
-  <SiteWalkPlayer {walker} characterId={jamAvatarFor("player")} {blobStrength} floorUnder={() => floorY} />
+  <SiteWalkPlayer {walker} characterId={props.walkerBody ?? jamAvatarFor("player")} {blobStrength} floorUnder={() => floorY} />
 {/if}

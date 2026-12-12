@@ -23,6 +23,49 @@ export function classifyPreviewShape(
   return height >= ROOMY_MIN_HEIGHT ? "roomy" : "strip";
 }
 
+/** A card box the board measured, CSS px. */
+export interface MeasuredBox {
+  width: number;
+  height: number;
+}
+
+/** How far a still may be scaled to fit a card's box. */
+export const STILL_SCALE_RANGE = Object.freeze({ min: 0.85, max: 1.15 });
+/** The most of a box's width or height a fitted still may leave empty. */
+export const STILL_MAX_SLACK = 0.08;
+
+/** A reference box fitted into a card's box: the scale and the empty share. */
+export function fitStill(
+  still: { width: number; height: number },
+  box: MeasuredBox
+): { scale: number; slack: number } {
+  const scale = Math.min(box.width / still.width, box.height / still.height);
+  const slack = Math.max(
+    1 - (still.width * scale) / box.width,
+    1 - (still.height * scale) / box.height
+  );
+  return { scale, slack };
+}
+
+/** Whether a still may be shown in a box: the same shape, closely fitted. */
+export function stillFitsBox(
+  still: { width: number; height: number },
+  box: MeasuredBox
+): boolean {
+  if (
+    classifyPreviewShape(box.width, box.height) !==
+    classifyPreviewShape(still.width, still.height)
+  ) {
+    return false;
+  }
+  const { scale, slack } = fitStill(still, box);
+  return (
+    scale >= STILL_SCALE_RANGE.min &&
+    scale <= STILL_SCALE_RANGE.max &&
+    slack <= STILL_MAX_SLACK
+  );
+}
+
 /**
  * Fit a row of square cells into a strip: cells as tall as the strip, as
  * many as fit up to `max`. When fewer than `min` fit at full height, the

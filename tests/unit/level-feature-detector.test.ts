@@ -122,6 +122,43 @@ describe("detectLevelFeatures", () => {
     expect(report.features.some((f) => f.includes("turns:0.25"))).toBe(true);
   });
 
+  it("flags a skewed beat as L5 from the hands' paths alone", () => {
+    const s = seq({
+      gridMode: "diamond",
+      steps: [stepWith({
+        left: { startLocation: "n", endLocation: "ne", motionType: "pro" },
+        right:  { startLocation: "s", endLocation: "w", motionType: "pro" },
+      })] as unknown as SequenceData["steps"],
+    });
+    const report = detectLevelFeatures(s);
+    expect(report.minLevel).toBe(5);
+    expect(report.features).toEqual(["step:skewedGrid"]);
+  });
+
+  it("does not trust a stored skew sign on a plain shift", () => {
+    const s = seq({
+      gridMode: "diamond",
+      steps: [stepWith({
+        left: { startLocation: "n", endLocation: "e", motionType: "pro", skewDir: "+" },
+        right:  { startLocation: "s", endLocation: "w", motionType: "pro", skewDir: null },
+      })] as unknown as SequenceData["steps"],
+    });
+    expect(detectLevelFeatures(s).beyondLevel3).toBe(false);
+  });
+
+  it("reads dash- as the center's L6 and dash+ as the joined grid's L7", () => {
+    const withDash = (skewDir: string | null) => detectLevelFeatures(seq({
+      gridMode: "diamond",
+      steps: [stepWith({
+        left: { startLocation: "n", endLocation: "s", motionType: "dash", skewDir },
+        right:  { startLocation: "e", endLocation: "e", motionType: "static" },
+      })] as unknown as SequenceData["steps"],
+    })).minLevel;
+    expect(withDash("-")).toBe(6);
+    expect(withDash("+")).toBe(7);
+    expect(withDash(null)).toBe(1);
+  });
+
   it("does NOT flag whole or half turns as L4", () => {
     const s = seq({
       gridMode: "diamond",

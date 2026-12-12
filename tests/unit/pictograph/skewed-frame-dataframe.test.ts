@@ -172,3 +172,53 @@ describe("skewed-frame dataframe rows", () => {
     }
   });
 });
+
+describe("plus and minus in the skewed table", () => {
+  // Independent of the generator and of handSkew: the arc is measured here,
+  // along the way the hand travels, and the guide's rule is written out.
+  const SIGN_BY_ARC: Record<number, [dir: string, steps: string]> = {
+    45: ["-", "1"],
+    90: ["", "0"],
+    135: ["+", "1"],
+  };
+
+  it("signs every hand along its own travel, in all 6272 rows", () => {
+    const counts: Record<string, number> = {};
+    for (const row of rows) {
+      for (const hand of ["blue", "red"] as const) {
+        const path = row[`${hand}HandPath`]!;
+        const found = [row[`${hand}SkewDir`], row[`${hand}SkewSteps`]];
+        if (path !== "cw" && path !== "ccw") {
+          expect(found, JSON.stringify(row)).toEqual(["", "0"]);
+          continue;
+        }
+        const clockwise =
+          ORDER.indexOf(row[`${hand}EndLocation`]!) -
+          ORDER.indexOf(row[`${hand}StartLocation`]!);
+        const arc = (((path === "cw" ? clockwise : -clockwise) + 8) % 8) * 45;
+        expect(found, JSON.stringify(row)).toEqual(SIGN_BY_ARC[arc]);
+        const tally = `${path} ${arc}`;
+        counts[tally] = (counts[tally] ?? 0) + 1;
+      }
+    }
+    expect(counts).toEqual({
+      "cw 45": 1792,
+      "cw 90": 1792,
+      "cw 135": 1792,
+      "ccw 45": 1792,
+      "ccw 90": 1792,
+      "ccw 135": 1792,
+    });
+  });
+
+  it("is the same file in the MCP package", () => {
+    const mirror = resolve(
+      __dirname,
+      "../../../mcp-server-pkg/assets/data/pictographs/SkewedPictographDataframe.csv"
+    );
+    // Compared as rows, so a checkout's line endings cannot fail it.
+    const tableRows = (path: string) =>
+      readFileSync(path, "utf8").split(/\r\n|\n/);
+    expect(tableRows(mirror)).toEqual(tableRows(csvPath));
+  });
+});

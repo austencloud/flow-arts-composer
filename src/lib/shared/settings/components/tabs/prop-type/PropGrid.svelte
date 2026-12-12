@@ -1268,7 +1268,7 @@
     <!--
       Each tile is wrapped in a relative-positioned container so the lock glyph
       and earn-tip can be positioned over / below the button. The click is
-      always routed through handleTileClick (via PropTypeButton's onSelect
+      always routed through handleTileClick (via PropGridButton's onSelect
       prop). Size is a setting on a prop, so the single tile of a prop whose
       Big twin is selected is the selected prop too.
     -->

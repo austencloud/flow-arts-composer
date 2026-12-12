@@ -52,6 +52,14 @@ import {
   isInlineEncoded,
 } from "./inline-qr-envelope";
 
+import {
+  readSkewMarker,
+  skewMarkerKey,
+  skewedShift,
+  skewedShiftType,
+  writeSkewMarker,
+} from "./skew-link-marker";
+
 // The envelope owner holds this; re-exported because eight call sites import it
 // from the encoder.
 export { isInlineEncoded } from "./inline-qr-envelope";
@@ -316,11 +324,19 @@ function decodeDuration(
   return duration;
 }
 
+/** How a link with a skew marker reads one step between the two grids. */
+interface SkewReading {
+  readonly storedSkew: boolean;
+  /** How the prop ends the beat, where the whole-turn rule is not the answer. */
+  readonly endOrientation?: Orientation;
+}
+
 function decodeMotion(
   encoded: string,
   hand: HandSide,
   chainStartOrientation: Orientation,
-  propType: PropType
+  propType: PropType,
+  skewReading?: SkewReading
 ): MotionData | undefined {
   if (!encoded || encoded.length < 6) return undefined;
 
@@ -363,41 +379,53 @@ function decodeMotion(
     throw new Error(`Invalid motion encoding: ${encoded}`);
   }
 
-  const motionType = deriveMotionType(
-    startLocation as unknown as string,
-    endLocation as unknown as string,
-    rotationDirection as unknown as string,
-    turns
-  ) as unknown as MotionType;
+  // Only a link whose header says so has its between-grid steps read as the
+  // shifts they are. Every other link keeps the reading it was sent with.
+  const shift = skewReading ? skewedShift(startLocation, endLocation) : null;
+  const typeFor = (
+    rotation: RotationDirection,
+    typeTurns: number | "fl"
+  ): MotionType =>
+    (shift && typeTurns !== "fl"
+      ? skewedShiftType(shift, rotation)
+      : deriveMotionType(
+          startLocation as unknown as string,
+          endLocation as unknown as string,
+          rotation as unknown as string,
+          typeTurns
+        )) as unknown as MotionType;
+
+  const motionType = typeFor(rotationDirection, turns);
 
   let prefloatRotationDirection: RotationDirection | undefined;
   let prefloatMotionType: MotionType | undefined;
   if (isFloat) {
     prefloatRotationDirection =
       ROTATION_DECODE[prefloatRotCode!] ?? RotationDirection.CLOCKWISE;
-    prefloatMotionType = deriveMotionType(
-      startLocation as unknown as string,
-      endLocation as unknown as string,
-      prefloatRotationDirection as unknown as string,
-      0
-    ) as unknown as MotionType;
+    prefloatMotionType = typeFor(prefloatRotationDirection, 0);
   }
 
-  const endOrientation = calculateEndOrientation({
-    motionType: motionType as unknown as string,
-    turns,
-    rotationDirection: rotationDirection as unknown as string,
-    startLocation: startLocation as unknown as string,
-    endLocation: endLocation as unknown as string,
-    startOrientation: startOrientation as unknown as string,
-  }) as Orientation;
+  const endOrientation =
+    (shift && skewReading?.endOrientation) ||
+    (calculateEndOrientation({
+      motionType: motionType as unknown as string,
+      turns,
+      rotationDirection: rotationDirection as unknown as string,
+      startLocation: startLocation as unknown as string,
+      endLocation: endLocation as unknown as string,
+      startOrientation: startOrientation as unknown as string,
+    }) as Orientation);
 
-  const handPath = getHandpathDirection(
-    startLocation as unknown as string,
-    endLocation as unknown as string
-  );
+  const handPath =
+    shift?.handPath ??
+    getHandpathDirection(
+      startLocation as unknown as string,
+      endLocation as unknown as string
+    );
 
-  const gridMode = inferGridModeFromMotion(startLocation, endLocation);
+  const gridMode = shift
+    ? "skewed"
+    : inferGridModeFromMotion(startLocation, endLocation);
 
   return {
     motionType,
@@ -417,6 +445,11 @@ function decodeMotion(
     propPlacementData: {} as unknown as PropPlacementData,
     ...(prefloatMotionType && { prefloatMotionType }),
     ...(prefloatRotationDirection && { prefloatRotationDirection }),
+    ...(shift &&
+      skewReading?.storedSkew && {
+        skewSteps: shift.skewSteps,
+        skewDir: shift.skewDir,
+      }),
   } as MotionData;
 }
 
@@ -553,9 +586,57 @@ function orientationSeed(
   return code(startMotion) ?? "i";
 }
 
+/**
+ * The header's skew marker, or nothing for a sequence whose hands never shift
+ * between a diamond point and a box point. `beats` is the start placement and
+ * then the steps, as the decoder meets them.
+ */
+function sequenceSkewMarker(
+  beats: readonly (StepData | StartPlacementData)[],
+  seeds: Readonly<Record<HandSide, string>>
+): string {
+  const endOrientations = new Map<string, string>();
+  let skewed = false;
+  let storedSkew = false;
+
+  for (const hand of [HandSide.LEFT, HandSide.RIGHT]) {
+    // Walk this hand as the decoder will, so an ending is written only where
+    // the decoder would work out a different one.
+    let orientation = ORIENTATION_DECODE[seeds[hand]] ?? Orientation.IN;
+    beats.forEach((beat, index) => {
+      const motion = beat.motions?.[hand];
+      const read = decodeMotion(
+        encodeMotion(motion),
+        hand,
+        orientation,
+        PropType.STAFF,
+        { storedSkew: false }
+      );
+      if (!motion || !read) return;
+      orientation = read.endOrientation;
+      if (!skewedShift(motion.startLocation, motion.endLocation)) return;
+
+      // A link from before the marker opens with these hands standing still.
+      // Sent on again, it keeps its bytes.
+      if (motion.motionType !== "dash" && motion.handPath !== "static") {
+        skewed = true;
+      }
+      if (motion.skewSteps) storedSkew = true;
+      const code = ORIENTATION_ENCODE[motion.endOrientation];
+      if (code && motion.endOrientation !== read.endOrientation) {
+        endOrientations.set(skewMarkerKey(index, hand), code);
+        orientation = motion.endOrientation;
+      }
+    });
+  }
+
+  return skewed ? writeSkewMarker({ storedSkew, endOrientations }) : "";
+}
+
 function encodeSequenceWithFloatFormat(
   sequence: SequenceData,
-  floatWireFormat: FloatWireFormat
+  floatWireFormat: FloatWireFormat,
+  withSkewMarker = false
 ): string {
   let startPlacementStep: StepData | StartPlacementData;
   let actualSteps: readonly StepData[];
@@ -599,7 +680,13 @@ function encodeSequenceWithFloatFormat(
   // hand-path flag. A sequence on one grid writes nothing.
   const joinToken = gridJoinToken(sequence.conjoined);
   const sequenceJoin = joinToken ? `J${joinToken}` : "";
-  const header = `${leftSeed}${rightSeed}${leftPropCode}${rightPropCode}${sequence.sequenceKind === "hand-path" ? "H" : ""}${sequenceJoin}`;
+  const skewMarker = withSkewMarker
+    ? sequenceSkewMarker([startPlacementStep, ...actualSteps], {
+        left: leftSeed,
+        right: rightSeed,
+      })
+    : "";
+  const header = `${leftSeed}${rightSeed}${leftPropCode}${rightPropCode}${sequence.sequenceKind === "hand-path" ? "H" : ""}${skewMarker}${sequenceJoin}`;
   const encodedStartPlacement = encodeBeat(startPlacementStep, floatWireFormat);
   const encodedSteps = actualSteps.map((step) =>
     encodeBeat(step, floatWireFormat)
@@ -607,8 +694,20 @@ function encodeSequenceWithFloatFormat(
   return `${header}|${encodedStartPlacement}|${encodedSteps.join("|")}`;
 }
 
+/**
+ * A sequence's plain text: what its hashes, short codes and printed cards are
+ * made from. Its bytes are permanent. A link uses `encodeSequenceForLink`.
+ */
 export function encodeSequence(sequence: SequenceData): string {
   return encodeSequenceWithFloatFormat(sequence, "token");
+}
+
+/**
+ * The text a link carries: the plain text, with a marker in the header when a
+ * hand shifts between the two grids (see skew-link-marker).
+ */
+function encodeSequenceForLink(sequence: SequenceData): string {
+  return encodeSequenceWithFloatFormat(sequence, "token", true);
 }
 
 export function decodeSequence(encoded: string): SequenceData {
@@ -631,9 +730,11 @@ export function decodeSequence(encoded: string): SequenceData {
     PropType.STAFF) as PropType;
   const rightProp = (PROP_TYPE_DECODE[header[3] ?? "S"] ??
     PropType.STAFF) as PropType;
-  // Past the four fixed characters: the optional hand-path flag, then the
-  // sequence's grid join as `J<toward><steps>`.
-  const joinFlag = header.slice(header[4] === "H" ? 5 : 4);
+  // Past the four fixed characters: the optional hand-path flag, the skew
+  // marker, then the sequence's grid join as `J<toward><steps>`.
+  const { marker: skewMarker, rest: joinFlag } = readSkewMarker(
+    header.slice(header[4] === "H" ? 5 : 4)
+  );
   const sequenceJoin = joinFlag.startsWith("J")
     ? parseGridJoinToken(joinFlag.slice(1))
     : undefined;
@@ -648,16 +749,34 @@ export function decodeSequence(encoded: string): SequenceData {
   // the re-encode path (encodeMotion) drops it back to an empty segment.
   let leftLoc: GridLocation | undefined;
   let rightLoc: GridLocation | undefined;
+  const skewReading = (
+    beat: number,
+    hand: HandSide
+  ): SkewReading | undefined => {
+    if (!skewMarker) return undefined;
+    const code = skewMarker.endOrientations.get(skewMarkerKey(beat, hand));
+    return {
+      storedSkew: skewMarker.storedSkew,
+      ...(code && { endOrientation: ORIENTATION_DECODE[code] }),
+    };
+  };
   const decodeChained = (enc: string, stepNumber: number): StepData => {
     const segs = enc.split(":");
     // Slot order is immutable because these bytes are printed on physical
     // cards: the legacy blue slot is the left hand, and red is the right hand.
-    const left = decodeMotion(segs[0] ?? "", HandSide.LEFT, leftOri, leftProp);
+    const left = decodeMotion(
+      segs[0] ?? "",
+      HandSide.LEFT,
+      leftOri,
+      leftProp,
+      skewReading(stepNumber, HandSide.LEFT)
+    );
     const right = decodeMotion(
       segs[1] ?? "",
       HandSide.RIGHT,
       rightOri,
-      rightProp
+      rightProp,
+      skewReading(stepNumber, HandSide.RIGHT)
     );
     if (left) {
       leftOri = left.endOrientation;
@@ -730,7 +849,7 @@ export function decodeSequence(encoded: string): SequenceData {
 export function encodeSequenceWithCompression(
   sequence: SequenceData
 ): CompressionResult {
-  const rawEncoded = encodeSequence(sequence);
+  const rawEncoded = encodeSequenceForLink(sequence);
   const compressed = compressForURL(rawEncoded);
   const isCompressed = compressed.startsWith("d1:");
 
@@ -768,7 +887,7 @@ export function generateShareURL(
     return { url, length: url.length, compressed, savings };
   }
 
-  const encoded = encodeSequence(sequence);
+  const encoded = encodeSequenceForLink(sequence);
   const url = `${baseUrl}/?open=${module}:${encoded}`;
 
   return { url, length: url.length, compressed: false, savings: 0 };
@@ -843,7 +962,7 @@ export function generateViewerURL(
     return { url, length: url.length, compressed, savings };
   }
 
-  const encoded = encodeSequence(sequence);
+  const encoded = encodeSequenceForLink(sequence);
   const url = `${baseUrl}/sequence/${encodeURIComponent(encoded)}${metadataQuery}`;
 
   return { url, length: url.length, compressed: false, savings: 0 };

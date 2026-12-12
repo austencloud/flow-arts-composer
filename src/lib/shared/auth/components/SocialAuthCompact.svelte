@@ -4,11 +4,13 @@
   Google, Facebook, and Instagram auth buttons for sign-in/sign-up flows.
 
   Auth Flow Priority:
-  1. Google One Tap (FedCM-native, no redirects) - via GoogleOneTap.svelte
-  2. Popup-based auth (fallback for all providers), except Google on iPhone
-     and iPad, which redirects through the first-party /__/auth handler
-     because the iOS popup never reports back (google-redirect-sign-in.ts)
-  3. Error message
+  1. Popup-based auth for all providers, except Google on iPhone and iPad,
+     which redirects through the first-party /__/auth handler because the iOS
+     popup never reports back (google-redirect-sign-in.ts)
+  2. Error message
+
+  Google one-tap, when AuthModal offers it, is an extra beside these buttons
+  and is withdrawn when one of them is pressed (google-one-tap.ts).
 -->
 <script lang="ts">
   import FacebookIcon from "./icons/FacebookIcon.svelte";
@@ -29,6 +31,7 @@
     abandonPendingGoogleRedirect,
     shouldUseGoogleRedirect,
   } from "#lib/shared/auth/services/google-redirect-sign-in.js";
+  import { cancelGoogleOneTap } from "#lib/shared/auth/services/google-one-tap.js";
   import { settleOnAbandonedPopup } from "#lib/shared/auth/services/popup-return-watch.js";
   import { promptAnonymousImport } from "#lib/shared/auth/state/anonymous-import-prompt.svelte.js";
   import {
@@ -211,8 +214,8 @@
     providerError = null;
     recordAuthSubmission("google", mode);
 
-    // Cancel any pending One Tap prompt to prevent race conditions
-    window.google?.accounts?.id?.cancel();
+    // Two Google sign-ins at once would race each other.
+    cancelGoogleOneTap();
 
     try {
       // Resolve the Auth instance lazily. The static `auth` export is bound

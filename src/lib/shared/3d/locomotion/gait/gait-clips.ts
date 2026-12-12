@@ -2,7 +2,8 @@
  * The clips the GaitAnimator plays, as baked by `scripts/gait/bake-gait-clips.mjs`.
  *
  * Every step clip is one cycle with the left touchdown at phase 0 and the
- * right at 0.5, so any two of them can be blended at the same phase. An idle
+ * right at 0.5, so any two of them can be blended at the same phase, and goes
+ * along +z, whichever way its performer faced going there. An idle
  * is a loop in place. A move is played once, along the path stored beside it.
  * A climb is a step clip that also goes up, one step of a stair to each foot.
  */
@@ -10,6 +11,8 @@ import { mirrorClip, mirrorCycle } from "./gait-mirror";
 
 export type GaitSide = "left" | "right";
 export type GaitName = "walk" | "run" | "crouchWalk" | "crouchRun";
+/** The ways there are steps for besides straight ahead. */
+export type GaitBearing = "left" | "right" | "back";
 export type IdleName = "stand" | "crouch";
 export type ClimbName = "stairsUp" | "stairsUpRun";
 export type TurnName = "turnStand" | "turnWalk" | "turnRun" | "turnCrouch" | "stopRun";
@@ -60,6 +63,8 @@ export interface GaitClip {
   air?: PhaseSpan;
   /** A step round a curve: how fast it turned at its own pace (rad/s, positive to its left). The turning is taken out; the lean is not. */
   turns?: number;
+  /** A step to the side or back: which way it goes from the way the body faces (rad, positive to its left). */
+  bearing?: number;
   /** samples x bones x 4: local rotations, except the hips' which are the figure's. */
   q: Float32Array;
   /** samples x 3: the hips, with the travel taken out (m). */
@@ -79,6 +84,8 @@ export interface GaitClipSet extends Record<GaitName | IdleName | ClimbName, Gai
   skeleton: GaitSkeleton;
   /** The run round a curve to its left, and its mirror round one to its right. */
   runBend: Record<GaitSide, GaitClip>;
+  /** The same steps going another way than the body faces: to its right, the mirror of those to its left. */
+  bearings: Record<GaitBearing, Record<GaitName, GaitClip>>;
   moves: Record<MoveName, GaitClip>;
   /** The sided moves, left for right. */
   mirrored: Partial<Record<MoveName, GaitClip>>;
@@ -99,6 +106,7 @@ interface BakedClip {
   down?: Record<GaitSide, PhaseSpan[]>;
   air?: PhaseSpan;
   turns?: number;
+  bearing?: number;
   q: string;
   p: number[];
 }
@@ -106,7 +114,7 @@ interface BakedClip {
 export interface BakedGaitClips {
   version: number;
   skeleton: GaitSkeleton;
-  clips: Record<GaitName | IdleName | ClimbName | MoveName | "runBend", BakedClip>;
+  clips: Record<GaitName | `${GaitName}${"Left" | "Back"}` | IdleName | ClimbName | MoveName | "runBend", BakedClip>;
 }
 
 export interface BakedGestures {
@@ -137,6 +145,7 @@ function decode(c: BakedClip): GaitClip {
     down: c.down,
     air: c.air,
     turns: c.turns,
+    bearing: c.bearing,
     q: unpack(c.q),
     p: Float32Array.from(c.p),
   };
@@ -144,8 +153,10 @@ function decode(c: BakedClip): GaitClip {
 
 export function decodeGaitClips(baked: BakedGaitClips): GaitClipSet {
   const { skeleton, clips } = baked;
-  const { walk, run, crouchWalk, crouchRun, stand, crouch, stairsUp, stairsUpRun, runBend, ...rest } = clips;
+  const { walk, run, crouchWalk, crouchRun, stand, crouch, stairsUp, stairsUpRun, runBend, ...others } = clips;
+  const { walkLeft, runLeft, crouchWalkLeft, crouchRunLeft, walkBack, runBack, crouchWalkBack, crouchRunBack, ...rest } = others;
   const bend = decode(runBend);
+  const left = { walk: decode(walkLeft), run: decode(runLeft), crouchWalk: decode(crouchWalkLeft), crouchRun: decode(crouchRunLeft) };
   const moves = Object.fromEntries(Object.entries(rest).map(([name, c]) => [name, decode(c)])) as Record<MoveName, GaitClip>;
   return {
     skeleton,
@@ -158,6 +169,16 @@ export function decodeGaitClips(baked: BakedGaitClips): GaitClipSet {
     stairsUp: decode(stairsUp),
     stairsUpRun: decode(stairsUpRun),
     runBend: { left: bend, right: mirrorCycle(skeleton, bend) },
+    bearings: {
+      left,
+      right: {
+        walk: mirrorCycle(skeleton, left.walk),
+        run: mirrorCycle(skeleton, left.run),
+        crouchWalk: mirrorCycle(skeleton, left.crouchWalk),
+        crouchRun: mirrorCycle(skeleton, left.crouchRun),
+      },
+      back: { walk: decode(walkBack), run: decode(runBack), crouchWalk: decode(crouchWalkBack), crouchRun: decode(crouchRunBack) },
+    },
     moves,
     mirrored: Object.fromEntries(SIDED_MOVES.map((name) => [name, mirrorClip(skeleton, moves[name])])),
   };

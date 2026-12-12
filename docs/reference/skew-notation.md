@@ -315,6 +315,10 @@ What shipped:
 - The classifier is the source of truth for skewed-frame letters. The
   generator enumerates every frame-start beat and writes it as a category 3
   row, so the runtime lookup and the option picker need no special casing.
+- The plus and minus in the table follow section 2: along the hand's own
+  travel. Until 2026-12-10 the generator wrote plus as one point clockwise,
+  which reversed the sign for every counter-clockwise hand. The rule now has
+  one copy, `handSkew` in `packages/render-core/src/calculations/hand-skew.ts`.
 - Braces mark the skewed span in the stored word (`A{STS}GA`; consecutive
   skewed beats share one pair; the entry and exit beats are inside the span;
   step letters stay plain). The word is built by `deriveWordFromBeats`, the
@@ -324,15 +328,15 @@ What shipped:
 - Sites that index, sort, or search words strip the braces with
   `stripWordNotation` (`src/lib/shared/foundation/utils/word-notation.ts`).
 - The pictograph draws braces around the letter of a skewed-frame beat
-  (`SkewBraces.svelte`); the choreo-card word glyph draws one pair around the
-  row when the whole word is one span.
+  (`SkewBraces.svelte`); the choreo-card word glyph draws a pair around each
+  span, and folds a partly skewed word only where the whole word repeats. The
+  heading painted on a saved card follows the same rule (`spellWordHeading`).
 - Out of scope:
   - Exit-beat letters for skewed→pure arcs of 45°/135° (the frame's own
     category-1 rows already cover pure→skewed entry).
   - Hand swaps inside a span, modifiers (⁺ ⁻ ‡ ± l f) in the word, a `$`
     sigil.
-  - Brace glyphs on the canvas card header and partial-span braces in
-    `TKAWordGlyph`.
+  - Brace glyphs on the word painted into a saved video.
   - Generator Level 4 (SKEWED) in the create tab.
 
 ## 9. Decisions (2026-09-21)

@@ -1,5 +1,5 @@
 // Unit coverage for the Google One Tap / FedCM sign-in path
-// (`signInWithGoogleCredential`, called by GoogleOneTap.svelte).
+// (`signInWithGoogleCredential`, called by AuthModal).
 //
 // SP2 anonymous-account preservation: a guest who taps One Tap after saving a
 // sequence must LINK the credential onto their anonymous session (preserving

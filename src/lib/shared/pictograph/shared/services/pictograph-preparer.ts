@@ -9,10 +9,9 @@ import { bootProfiler } from "#lib/shared/analytics/boot-profiler.js";
 import type { ArrowLifecycleManager } from "../../arrow/orchestration/services/arrow-lifecycle-manager";
 import type { PropSvgLoader } from "../../prop/services/prop-svg-loader";
 import type { PropPlacer } from "../../prop/services/prop-placer";
-import { deriveGridMode as _deriveGridMode } from "../../grid/services/grid-mode-deriver";
+import { drawnGridMode } from "../../grid/services/grid-mode-deriver";
 import type { PropPosition } from "../../prop/domain/models/prop-position";
 import type { PropAssets } from "../../prop/domain/models/prop-assets";
-import { GridMode } from "../../grid/domain/enums/grid-enums";
 import { PropType } from "../../prop/domain/enums/prop-type";
 import {
   HandSide,
@@ -172,7 +171,7 @@ export class PictographPreparer {
     pictograph: PictographData,
     options?: PrepareOptions
   ): Promise<PreparedRenderData> {
-    const gridMode = this.deriveGridMode(pictograph);
+    const gridMode = drawnGridMode(pictograph);
 
     const pictographWithPropOverrides = this.createRenderedPictograph(
       pictograph,
@@ -226,7 +225,7 @@ export class PictographPreparer {
   ): Promise<PreparedRenderData> {
     // One-hand placement reads `pictograph.gridMode`, so pin the mode the two
     // hands derive together.
-    const gridMode = this.deriveGridMode(pictograph);
+    const gridMode = drawnGridMode(pictograph);
     const pinned = { ...pictograph, gridMode };
     const [leftPrep, rightPrep] = await Promise.all([
       this.doPrepare(pinned, { ...options, showRightMotion: false }),
@@ -409,7 +408,7 @@ export class PictographPreparer {
       // The grid is drawn from this, so the same hands on another grid must
       // not reuse its entry (a Codex cell with a stale mode once drew its
       // diamond grid into the explorer's box tile).
-      this.deriveGridMode(pictograph),
+      drawnGridMode(pictograph),
       getPictographGeometryRevision(pictograph) ?? "",
       // Visibility is render-relevant: an invisible placeholder hand must not
       // share a cache entry with a visible static twin.
@@ -426,28 +425,6 @@ export class PictographPreparer {
     }
 
     return parts.join("|");
-  }
-
-  private deriveGridMode(pictograph: PictographData): GridMode {
-    if (pictograph.gridMode) {
-      const raw = pictograph.gridMode;
-      const lower = raw.toLowerCase() as GridMode;
-      const validModes: Set<string> = new Set(Object.values(GridMode));
-      if (validModes.has(lower)) return lower;
-      return raw;
-    }
-
-    if (
-      !isVisibleMotion(pictograph.motions?.left) ||
-      !isVisibleMotion(pictograph.motions?.right)
-    ) {
-      return GridMode.DIAMOND;
-    }
-    try {
-      return _deriveGridMode(pictograph.motions.left, pictograph.motions.right);
-    } catch {
-      return GridMode.DIAMOND;
-    }
   }
 
   private async calculateProps(

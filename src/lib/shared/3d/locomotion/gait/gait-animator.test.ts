@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { Group, Quaternion, Vector3 } from "three";
+import { BufferGeometry, Float32BufferAttribute, Group, MeshBasicMaterial, Quaternion, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3, type Bone, type Object3D } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { GaitAnimator } from "./gait-animator";
 import { decodeGaitClips, inSpan, type GaitClipSet } from "./gait-clips";
+import { GaitRig } from "./gait-rig";
 import { gaitTestBody } from "./gait-test-body";
 
 const DT = 1 / 60;
@@ -22,9 +23,37 @@ interface Seen {
   faces: number[];
 }
 
-/** Walks a body forward and records it as drawn. */
-function walker(size = 1) {
+/** Boots as a skin of four points: each foot's toe cap 10.6 cm past its ball and heel 7.6 cm behind its ankle, on the floor. */
+function boots(root: Object3D, bone: (name: string) => Bone): SkinnedMesh {
+  root.updateMatrixWorld(true);
+  const bones = ["LeftToeBase", "LeftFoot", "RightToeBase", "RightFoot"].map(bone);
+  const at = (b: Bone, ahead: number) => b.getWorldPosition(new Vector3()).setY(0).add(new Vector3(0, 0, ahead));
+  const points = [at(bones[0]!, 0.106), at(bones[1]!, -0.076), at(bones[2]!, 0.106), at(bones[3]!, -0.076)];
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(points.flatMap((p) => p.toArray()), 3));
+  geometry.setAttribute("skinIndex", new Uint16BufferAttribute([0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0], 4));
+  geometry.setAttribute("skinWeight", new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
+  const mesh = new SkinnedMesh(geometry, new MeshBasicMaterial());
+  root.add(mesh);
+  mesh.bind(new Skeleton(bones));
+  return mesh;
+}
+
+/** A point on the floor at rest under a bone, `ahead` of it, carried by that bone. */
+function floorPoint(root: Object3D, name: string, ahead: number): Object3D {
+  root.updateMatrixWorld(true);
+  const bone = root.getObjectByName(`mixamorig:${name}`)!;
+  const at = bone.getWorldPosition(new Vector3());
+  const point = new Group();
+  bone.add(point);
+  point.position.copy(bone.worldToLocal(at.set(at.x, 0, at.z + ahead)));
+  return point;
+}
+
+/** Walks a body forward and records it as drawn; `shape` changes the body before the walk takes it over. */
+function walker(size = 1, shape?: (bone: (name: string) => Bone, root: Object3D) => void) {
   const { root, bone } = gaitTestBody(clips, size);
+  shape?.(bone, root);
   const animator = new GaitAnimator(clips);
   expect(animator.attach(root)).toBe(true);
   const at = (name: string) => bone(name).getWorldPosition(new Vector3());
@@ -94,6 +123,70 @@ describe("gait animator", () => {
         expect(slides[Math.floor(slides.length / 2)]!).toBeLessThan(0.05);
       }
     }
+  });
+
+  it("keeps the toes' tips out of the floor as a foot lifts off it", () => {
+    for (const speed of [WALK, RUN]) {
+      const w = walker();
+      // The point under the end of each foot's toes at rest.
+      const tips = (["Left", "Right"] as const).map((side) => floorPoint(w.root, `${side}ToeBase`, 0.07));
+      w.go(1.5, speed);
+      let lowest = Infinity;
+      for (let i = 0; i < 120; i++) {
+        w.step(speed);
+        for (const tip of tips) lowest = Math.min(lowest, tip.getWorldPosition(new Vector3()).y);
+      }
+      expect(lowest).toBeGreaterThan(-0.004);
+    }
+  });
+
+  it("keeps a foot on the floor all through a walk, on long feet too", () => {
+    for (const long of [1, 1.16]) {
+      const w = walker(1, (bone) => {
+        for (const side of ["Left", "Right"]) bone(`${side}ToeBase`).position.multiplyScalar(long);
+      });
+      // Heel, ball and toes' tip of each foot, on the floor at rest.
+      const feet = (["Left", "Right"] as const).map((side) => [floorPoint(w.root, `${side}Foot`, -0.05), floorPoint(w.root, `${side}ToeBase`, 0), floorPoint(w.root, `${side}ToeBase`, 0.07)]);
+      w.go(1.5, WALK);
+      let highest = 0;
+      for (let i = 0; i < 120; i++) {
+        w.step(WALK);
+        const lows = feet.map((points) => Math.min(...points.map((p) => p.getWorldPosition(new Vector3()).y)));
+        highest = Math.max(highest, Math.min(...lows));
+      }
+      expect(highest, `feet ${long} as long`).toBeLessThan(0.004);
+    }
+  });
+
+  it("keeps a boot's toe and heel out of the floor, however far they reach past the bones", () => {
+    let shod: SkinnedMesh | null = null;
+    const w = walker(1, (bone, root) => (shod = boots(root, bone)));
+    const mesh = shod!;
+    for (const speed of [WALK, RUN]) {
+      w.go(1.5, speed);
+      let lowest = Infinity;
+      for (let i = 0; i < 120; i++) {
+        w.step(speed);
+        for (let k = 0; k < 4; k++) lowest = Math.min(lowest, mesh.getVertexPosition(k, new Vector3()).applyMatrix4(mesh.matrixWorld).y);
+      }
+      expect(lowest, `at ${speed}`).toBeGreaterThan(-0.004);
+    }
+  });
+
+  it("reads how far a boot reaches from its skin, wherever the body was set down", () => {
+    const { root, bone } = gaitTestBody(clips);
+    const mesh = boots(root, bone);
+    // Set down where it stands after it was loaded, and not drawn since, as a scene does.
+    root.position.set(15, 0.24, 16);
+    root.updateWorldMatrix(true, true);
+    const rig = GaitRig.on(root, clips.skeleton)!;
+    rig.legs.forEach((leg, k) => {
+      const [heel, , tip] = leg.sole.map(({ on, at }) => on.localToWorld(at.clone()));
+      // Where each point was made, with the body at the origin.
+      const made = (i: number) => mesh.geometry.getAttribute("position").getZ(i);
+      expect(tip!.z - root.position.z, `${leg.side} toes`).toBeCloseTo(made(2 * k), 2);
+      expect(heel!.z - root.position.z, `${leg.side} heel`).toBeCloseTo(made(2 * k + 1), 2);
+    });
   });
 
   it("bends the ankle no further than a running person does", () => {

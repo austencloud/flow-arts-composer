@@ -481,37 +481,6 @@ export const postHogFeatureFlagService = {
     return checkFeatureAccess(featureId);
   },
 
-  /**
-   * Check if a module WOULD be accessible based on role/environment alone,
-   * ignoring user's disabled features. Used by ModuleQuickToggle to show
-   * all modules a user COULD enable.
-   */
-  canAccessModuleIgnoringDisables(moduleId: ModuleId): boolean {
-    // Check environment visibility
-    if (!isModuleEnabledInEnvironment(moduleId)) {
-      return false;
-    }
-
-    const featureId = moduleIdToFeatureId(moduleId);
-
-    // Check if feature is globally enabled (kill switch)
-    const globalEnabled = isFeatureGloballyEnabled(featureId);
-    if (globalEnabled === false) {
-      return false;
-    }
-
-    // If no global opinion, check default config
-    if (globalEnabled === null) {
-      const config = getDefaultFeatureConfig(featureId);
-      if (!config?.enabled) {
-        return false;
-      }
-    }
-
-    // Role check - always runs when feature is enabled
-    const effectiveRole = getValidatedEffectiveRole();
-    return hasRolePrivilege(effectiveRole, getEffectiveMinimumRole(featureId));
-  },
 
   /**
    * Check if a tab within a module is accessible to the current user

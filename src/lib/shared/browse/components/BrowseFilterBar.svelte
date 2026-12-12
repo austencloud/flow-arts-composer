@@ -237,6 +237,7 @@ Reads from / writes to a headless BrowseEngine instance.
       {#if !isHandsMode}
         <LevelFilterChip
           {activeLevel}
+          availableLevels={engine.availableLevels}
           onSelect={handleLevelSelect}
           getFilteredCount={engine.getFilteredCount.bind(engine)}
         />

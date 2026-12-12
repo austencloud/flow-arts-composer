@@ -6,6 +6,11 @@
  *
  * Skew = modified shift that crosses grid boundary (cardinal <-> intercardinal)
  *
+ * The plus and minus signs and the step counts come from handSkew in
+ * packages/render-core/src/calculations/hand-skew.ts: they say whether the
+ * hand went past or stopped short of a plain shift along its own travel. This
+ * script only decides where the hands land; it holds no sign rule of its own.
+ *
  * Category 3 rows enumerate every beat that starts in the skewed frame (zeta/eta)
  * and letter it with src/lib/shared/pictograph/skew/skewed-frame-letter.ts.
  *
@@ -30,6 +35,7 @@ import {
   type SkewFrameLocation,
   type SkewFrameMotionType,
 } from "../src/lib/shared/pictograph/skew/skewed-frame-letter";
+import { handSkew } from "../packages/render-core/src/calculations/hand-skew";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,6 +53,10 @@ const CARDINAL_LOCATIONS = new Set<Location>(["n", "e", "s", "w"]);
 const INTERCARDINAL_LOCATIONS = new Set<Location>(["ne", "se", "sw", "nw"]);
 
 type SkewDir = "+" | "-" | "";
+/** Which neighbour of the plain end a hand lands on: 1 is one point clockwise
+ *  of it, -1 one point counter-clockwise, 0 the plain end itself. This is a
+ *  place on the grid, not a plus or a minus. */
+type EndOffset = 1 | -1 | 0;
 type MotionType = "pro" | "anti" | "static" | "dash" | "float";
 type HandPath = "cw" | "ccw" | "dash" | "static";
 
@@ -77,11 +87,7 @@ export interface SkewedRow extends PictographRow {
 }
 
 // Classify which category a skewed motion belongs to
-function classifyCategory(
-  endPlacement: string,
-  leftSkewDir: SkewDir,
-  rightSkewDir: SkewDir
-): 1 | 2 {
+function classifyCategory(endPlacement: string): 1 | 2 {
   const isSkewedEnd =
     endPlacement.startsWith("zeta") || endPlacement.startsWith("eta");
 
@@ -98,23 +104,34 @@ function getLocationIndex(loc: Location): number {
   return LOCATION_CYCLE.indexOf(loc);
 }
 
-// Apply skew to a location (cross grid boundary)
+// Move a plain end onto the neighbouring point (cross grid boundary)
 //
-// Kept separate from moveLocation below: a skew step is always a single
-// +/-1 hop (one grid boundary crossing), not one of the four FrameHandSteps
-// values moveLocation accepts, so the two cannot share a signature without
-// widening moveLocation's step type back out to plain `number`.
-function applySkew(loc: Location, skewDir: "+" | "-"): Location {
-  const idx = getLocationIndex(loc);
-  const offset = skewDir === "+" ? 1 : -1;
-  const newIdx = (idx + offset + 8) % 8;
+// Kept separate from moveLocation below: this is always a single +/-1 hop
+// (one grid boundary crossing), not one of the four FrameHandSteps values
+// moveLocation accepts, so the two cannot share a signature without widening
+// moveLocation's step type back out to plain `number`.
+function offsetEnd(loc: Location, offset: EndOffset): Location {
+  const newIdx = (getLocationIndex(loc) + offset + 8) % 8;
   const next = LOCATION_CYCLE[newIdx];
   if (next === undefined) {
     throw new Error(
-      `applySkew: no location at cycle index ${newIdx} (from ${loc} ${skewDir})`
+      `offsetEnd: no location at cycle index ${newIdx} (from ${loc} ${offset})`
     );
   }
   return next;
+}
+
+// The sign and step count one hand's row carries, from the shared rule.
+function skewColumns(
+  start: Location,
+  end: Location,
+  handPath: HandPath
+): { dir: SkewDir; steps: number } {
+  const skew = handSkew(start, end, handPath);
+  if (!skew) {
+    throw new Error(`skewColumns: ${start} to ${end} ${handPath} has no name`);
+  }
+  return { dir: skew.direction ?? "", steps: skew.steps };
 }
 
 // Check if location is cardinal
@@ -131,12 +148,11 @@ function isShiftableMotion(motionType: MotionType): boolean {
 // Derive hand path from motion type and rotation direction
 // Pro: hand follows prop rotation (CW rotation = CW hand path)
 // Anti: hand opposes prop rotation (CW rotation = CCW hand path)
-// Float: must be specified explicitly (determined by skew direction for skewed floats)
+// Float: must be specified explicitly; floats are never skewed here
 // Static/Dash: special cases
 function deriveHandPath(
   motionType: MotionType,
-  rotationDirection: string,
-  skewDir: SkewDir
+  rotationDirection: string
 ): HandPath {
   if (motionType === "static") return "static";
   if (motionType === "dash") return "dash";
@@ -149,16 +165,6 @@ function deriveHandPath(
   if (motionType === "anti") {
     // Anti: hand path opposes rotation direction
     return rotationDirection === "cw" ? "ccw" : "cw";
-  }
-
-  if (motionType === "float") {
-    // Float: derive from skew direction
-    // + skew = CW step in location cycle
-    // - skew = CCW step in location cycle
-    if (skewDir === "+") return "cw";
-    if (skewDir === "-") return "ccw";
-    // Non-skewing float - would need external context
-    return "cw"; // Default, should be explicitly set
   }
 
   return "cw"; // Fallback
@@ -376,32 +382,25 @@ function generateSkewedVariants(base: PictographRow): SkewedRow[] {
   // If neither hand can skew, no variants possible
   if (!leftCanSkew && !rightCanSkew) return [];
 
-  // Generate all combinations of skew directions (including no skew for each hand)
-  const leftOptions: SkewDir[] = leftCanSkew ? ["+", "-", ""] : [""];
-  const rightOptions: SkewDir[] = rightCanSkew ? ["+", "-", ""] : [""];
+  // Every combination of ends: either neighbour, or the plain end, per hand.
+  // The order of the offsets is the order of the rows in the file.
+  const leftOptions: EndOffset[] = leftCanSkew ? [1, -1, 0] : [0];
+  const rightOptions: EndOffset[] = rightCanSkew ? [1, -1, 0] : [0];
 
-  for (const leftSkewDir of leftOptions) {
-    for (const rightSkewDir of rightOptions) {
+  for (const leftOffset of leftOptions) {
+    for (const rightOffset of rightOptions) {
       // Skip the case where neither hand skews
-      if (leftSkewDir === "" && rightSkewDir === "") continue;
+      if (leftOffset === 0 && rightOffset === 0) continue;
 
       // Calculate new end locations
-      const newLeftEnd =
-        leftSkewDir !== ""
-          ? applySkew(base.leftEndLocation, leftSkewDir)
-          : base.leftEndLocation;
-
-      const newRightEnd =
-        rightSkewDir !== ""
-          ? applySkew(base.rightEndLocation, rightSkewDir)
-          : base.rightEndLocation;
+      const newLeftEnd = offsetEnd(base.leftEndLocation, leftOffset);
+      const newRightEnd = offsetEnd(base.rightEndLocation, rightOffset);
 
       // Verify at least one hand crosses boundary (that's what makes it "skewed")
       const leftCrosses =
-        leftSkewDir !== "" &&
-        crossesBoundary(base.leftStartLocation, newLeftEnd);
+        leftOffset !== 0 && crossesBoundary(base.leftStartLocation, newLeftEnd);
       const rightCrosses =
-        rightSkewDir !== "" &&
+        rightOffset !== 0 &&
         crossesBoundary(base.rightStartLocation, newRightEnd);
 
       if (!leftCrosses && !rightCrosses) continue;
@@ -417,21 +416,7 @@ function generateSkewedVariants(base: PictographRow): SkewedRow[] {
         continue;
       }
 
-      const category = classifyCategory(
-        newEndPlacement,
-        leftSkewDir,
-        rightSkewDir
-      );
-
-      // Determine if each motion actually crossed the boundary (cardinal <-> intercardinal)
-      const leftActuallyCrossed = crossesBoundary(
-        base.leftStartLocation,
-        newLeftEnd
-      );
-      const rightActuallyCrossed = crossesBoundary(
-        base.rightStartLocation,
-        newRightEnd
-      );
+      const category = classifyCategory(newEndPlacement);
 
       // Derive the correct rotation direction for the new paths
       // For pro: rotation direction = hand path direction
@@ -471,20 +456,22 @@ function generateSkewedVariants(base: PictographRow): SkewedRow[] {
               : base.rightRotationDirection;
 
       // Derive hand paths based on the correct rotation directions
-      const leftHandPath = deriveHandPath(
-        base.leftMotionType,
-        leftRotationDir,
-        leftSkewDir
-      );
+      const leftHandPath = deriveHandPath(base.leftMotionType, leftRotationDir);
       const rightHandPath = deriveHandPath(
         base.rightMotionType,
-        rightRotationDir,
-        rightSkewDir
+        rightRotationDir
       );
 
-      // Skew steps: only 1 if the motion actually crossed the boundary
-      const leftSkewSteps = leftActuallyCrossed ? 1 : 0;
-      const rightSkewSteps = rightActuallyCrossed ? 1 : 0;
+      const leftSkew = skewColumns(
+        base.leftStartLocation,
+        newLeftEnd,
+        leftHandPath
+      );
+      const rightSkew = skewColumns(
+        base.rightStartLocation,
+        newRightEnd,
+        rightHandPath
+      );
 
       variants.push({
         ...base,
@@ -493,12 +480,12 @@ function generateSkewedVariants(base: PictographRow): SkewedRow[] {
         leftRotationDirection: leftRotationDir,
         rightRotationDirection: rightRotationDir,
         endPlacement: newEndPlacement,
-        leftSkewDir,
-        rightSkewDir,
+        leftSkewDir: leftSkew.dir,
+        rightSkewDir: rightSkew.dir,
         leftHandPath,
         rightHandPath,
-        leftSkewSteps,
-        rightSkewSteps,
+        leftSkewSteps: leftSkew.steps,
+        rightSkewSteps: rightSkew.steps,
         category,
       });
     }

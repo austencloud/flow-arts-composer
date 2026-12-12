@@ -1,0 +1,78 @@
+/* ── Level composition (LAST, beside the LOOP one) ────
+     Every tier above lays out three levels. Levels 4 and 5 join only when the
+     pool holds a sequence that high, so this file speaks only when there is a
+     fourth tile; with three, every tier keeps its own answer.
+
+     Wide: five read as 3 + 2 with the pair centred, four as 2 + 2. Narrow: one
+     short row per level; with every line of words in, the fifth row may sit
+     just past the bottom of an ordinary phone and the list scrolls a little. */
+@container drill (max-width: 639.98px) {
+  .drill-ctx .screen-level > .value-list:has(> :nth-child(4)) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    gap: 0.4rem;
+  }
+  .drill-ctx .screen-level > .value-list:has(> :nth-child(4)) > .level-tile {
+    min-height: 4.5rem;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 0.75rem;
+    padding: 0.4rem 0.75rem;
+    text-align: left;
+  }
+  .drill-ctx
+    .screen-level
+    > .value-list:has(> :nth-child(4))
+    > .level-tile
+    .value-main {
+    flex: 1;
+    align-items: flex-start;
+  }
+}
+
+/* Portrait tablets keep one level per row: 03-device-compositions.css
+   overrides this inside its own portrait-tablet block. */
+@container drill (min-width: 640px) {
+  .drill-ctx .screen-level > .value-list:has(> :nth-child(4)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .drill-ctx .screen-level > .value-list:has(> :nth-child(4)) > * {
+    grid-column: span 2;
+  }
+  .drill-ctx
+    .screen-level
+    > .value-list:has(> :nth-child(5):last-child)
+    > :nth-child(4) {
+    grid-column: 2 / span 2;
+  }
+  .drill-ctx .screen-level > .value-list:has(> :nth-child(4):last-child) > * {
+    grid-column: span 3;
+  }
+}
+
+/* A phone on its side has about 180px for both rows. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .drill-ctx .screen-level > .value-list:has(> :nth-child(4)) {
+    grid-auto-rows: auto;
+    gap: 0.35rem;
+  }
+  .drill-ctx .screen-level > .value-list:has(> :nth-child(4)) > .level-tile {
+    min-height: 4rem;
+    padding-block: 0.3rem;
+  }
+  /* Tighter lines keep both rows of words inside the panel, which cannot scroll here. */
+  .drill-ctx .screen-level > .value-list:has(> :nth-child(4)) .value-desc {
+    line-height: 1.15;
+  }
+}
+
+/* The count sits on the dark half of Level 4, where black ink is lost. In a
+   row it sits on the dark end of Level 5 too (portrait tablets: see 03). */
+.drill-ctx .level-tile[data-level="4"] .value-count {
+  color: #fff;
+}
+@container drill (max-width: 639.98px) {
+  .drill-ctx .level-tile[data-level="5"] .value-count {
+    color: #fff;
+  }
+}

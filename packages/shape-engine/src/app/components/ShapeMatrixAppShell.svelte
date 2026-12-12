@@ -159,6 +159,14 @@
       url,
       title: `${realization.word} · ${KINETIC_SHAPE_ENGINE_NAME}`,
     });
+    // Handed on is kept: the host counts it the way the viewer's Share does.
+    if (outcome === "shared" || outcome === "copied")
+      host.record?.shared({
+        sequenceId: realization.seq.id,
+        word: realization.word,
+        sequenceLength: realization.seq.steps.length,
+        outcome,
+      });
     if (outcome === "copied")
       toast.success(t("shape_engine_sequence_link_copied"));
     else if (outcome === "failed")

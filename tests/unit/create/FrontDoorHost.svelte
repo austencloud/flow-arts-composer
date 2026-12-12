@@ -6,7 +6,7 @@
 
   let {
     methods,
-    lastUsedMode = null,
+    lastUsedMode: firstLastUsedMode = null,
     onSelect,
   }: {
     methods: Section[];
@@ -15,10 +15,28 @@
   } = $props();
 
   let active = $state(false);
+  // svelte-ignore state_referenced_locally
+  let lastUsedMode = $state(firstLastUsedMode);
+  let enteringMethodId = $state<string | null>(null);
 
   export function setActive(value: boolean): void {
     active = value;
   }
+
+  export function setLastUsed(value: string | null): void {
+    lastUsedMode = value;
+  }
+
+  export function setEntering(value: string | null): void {
+    enteringMethodId = value;
+  }
 </script>
 
-<CreateFrontDoor {methods} {active} source="direct" {lastUsedMode} {onSelect} />
+<CreateFrontDoor
+  {methods}
+  {active}
+  source="direct"
+  {lastUsedMode}
+  {enteringMethodId}
+  {onSelect}
+/>

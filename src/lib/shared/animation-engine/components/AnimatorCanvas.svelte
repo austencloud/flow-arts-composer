@@ -80,6 +80,7 @@ Last audit: 2025-12-27
   } from "../services/disassembly-arrangement";
   import SplitCanvasView from "./SplitCanvasView.svelte";
   import { resolveAnimationGridJoin } from "../services/animation-grid-join";
+  import { resolveAnimationGridMode } from "../services/animation-grid-mode";
   import { createHoverHintLinger } from "../services/hover-hint-linger";
   import type { EffectsConfigState } from "#lib/shared/effects/state/effects-config-state.svelte.js";
   import type { QualityTier } from "../domain/types/quality-types";
@@ -107,7 +108,7 @@ Last audit: 2025-12-27
     gridVisible = true,
     gridOpacity = undefined,
     chromeOpacity = 1,
-    gridMode = GridMode.DIAMOND,
+    gridMode: requestedGridMode = GridMode.DIAMOND,
     backgroundAlpha = 1,
     letter = null,
     stepData = null,
@@ -849,6 +850,10 @@ Last audit: 2025-12-27
   );
   const effectiveRightPathLinesVisible = $derived(
     rightPathLinesVisible && !hidePathLines
+  );
+  // On a sequence with a skewed beat the grid follows the beat being played.
+  const gridMode = $derived(
+    resolveAnimationGridMode(sequenceData, requestedGridMode, currentStep)
   );
   // The join belongs to the sequence; overlaid layers draw on its pair too
   // (the engine makes the same call).

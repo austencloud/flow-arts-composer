@@ -9,7 +9,7 @@
    * drives both views, with the front door's hover and keyboard holds.
    *
    * `?view=front-door` renders the real front door alone, for the layout
-   * check: `count` (2 to 6 methods, in board order) and `last` (a method
+   * check: `count` (2 to 7 methods, in board order) and `last` (a method
    * id, or `none`; default Generate);
    * `w` and `h` (CSS px) size the board like /create's, which loses the
    * app's navigation.
@@ -57,8 +57,8 @@
   // Each check loads the page fresh, so the URL is read once.
   const params = page.url.searchParams;
   const frontDoorCount = Math.min(
-    6,
-    Math.max(2, Number(params.get("count") ?? 6) || 6)
+    7,
+    Math.max(2, Number(params.get("count") ?? 7) || 7)
   );
   const frontDoorLastParam = params.get("last") ?? "generate";
   const frontDoorLast =

@@ -11,16 +11,10 @@ import type { EffectType } from '../../../animation-engine/domain/types/tip-effe
 
 type SettingOwner = "animVis" | "pictVis" | "appSettings";
 
-/**
- * Minimal structural view of a visibility manager as a bag of boolean settings
- * keyed by string. The animation/pictograph managers expose typed accessors for
- * their well-known fields, but voice routing addresses them by dynamic string key
- * (`SettingRoute.property`), so we describe just the surface this handler touches
- * and narrow each manager to it once instead of casting at every access site.
- */
-interface BooleanSettingBag {
-  [property: string]: boolean;
-}
+/** The animation display keys voice may switch, as the manager's setter names them. */
+type AnimationVisibilityKey = Parameters<
+  ReturnType<typeof getAnimationVisibilityManager>["setVisibility"]
+>[0];
 
 interface SettingRoute {
   owner: SettingOwner;
@@ -50,8 +44,6 @@ const SETTING_ROUTES: Record<string, SettingRoute> = {
   placementsGlyph: { owner: "pictVis", property: "placementsGlyph", displayName: "placements glyph" },
 
   // App settings
-  musicianMode: { owner: "appSettings", property: "musicianMode", displayName: "musician mode" },
-  hapticFeedback: { owner: "appSettings", property: "hapticFeedback", displayName: "haptic feedback" },
   reducedMotion: { owner: "appSettings", property: "reducedMotion", displayName: "reduced motion" },
 };
 
@@ -110,12 +102,17 @@ export class SettingsCommandHandler implements IVoiceCommandHandler {
   private set(route: SettingRoute, value: boolean): CommandResult {
     const { owner, property, displayName } = route;
 
+    // Each manager is changed through its own setter, so the change is saved
+    // and the screens listening to it redraw.
     if (owner === "animVis") {
-      const mgr = getAnimationVisibilityManager() as unknown as BooleanSettingBag;
-      mgr[property] = value;
+      const mgr = getAnimationVisibilityManager();
+      if (property === "darkMode") mgr.setDarkMode(value);
+      else mgr.setVisibility(property as AnimationVisibilityKey, value);
     } else if (owner === "pictVis") {
-      const mgr = getVisibilityStateManager() as unknown as BooleanSettingBag;
-      mgr[property] = value;
+      const mgr = getVisibilityStateManager();
+      if (property === "showGrid") mgr.setGridVisibility(value);
+      else if (property === "nonRadialPoints") mgr.setNonRadialVisibility(value);
+      else mgr.setGlyphVisibility(property, value);
     } else if (owner === "appSettings") {
       settingsService.updateSettings({ [property]: value });
     }
@@ -128,14 +125,16 @@ export class SettingsCommandHandler implements IVoiceCommandHandler {
     const { owner, property } = route;
 
     if (owner === "animVis") {
-      const mgr = getAnimationVisibilityManager() as unknown as BooleanSettingBag;
-      return mgr[property] ?? false;
+      const settings = getAnimationVisibilityManager().getSettings();
+      return settings[property as AnimationVisibilityKey] === true;
     } else if (owner === "pictVis") {
-      const mgr = getVisibilityStateManager() as unknown as BooleanSettingBag;
-      return mgr[property] ?? false;
+      const mgr = getVisibilityStateManager();
+      if (property === "showGrid") return mgr.getGridVisibility();
+      if (property === "nonRadialPoints") return mgr.getNonRadialVisibility();
+      return mgr.getGlyphVisibility(property);
     } else if (owner === "appSettings") {
-      const settings = settingsService.settings as unknown as BooleanSettingBag;
-      return settings[property] ?? false;
+      const settings = settingsService.settings;
+      return settings[property as keyof typeof settings] === true;
     }
 
     return false;

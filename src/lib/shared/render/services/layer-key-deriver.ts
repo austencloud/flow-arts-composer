@@ -10,6 +10,7 @@
 import type { PreparedPictographData } from "../../pictograph/shared/domain/models/prepared-pictograph-data";
 import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
 import type { LayerRenderOptions } from "../services/types";
+import { isSkewedFrameBeat } from "#lib/shared/foundation/services/skewed-frame.js";
 import { renderedTriangleGrip } from "../../pictograph/prop/domain/triangle-appearance";
 import {
   renderedBuugengStyle,
@@ -72,6 +73,11 @@ export interface TKALayerKeyComponents {
   rightMotionType: string;
   darkMode: boolean;
   size: number;
+  /**
+   * Present only when the letter is drawn in skew braces, so plain letters keep
+   * their keys and never share a picture with a braced one.
+   */
+  skewed?: true;
 }
 
 export interface ReversalLayerKeyComponents {
@@ -213,13 +219,19 @@ export function getTKALayerComponents(
   turnsTuple: string,
   options: Pick<LayerRenderOptions, "size" | "darkMode">
 ): TKALayerKeyComponents {
+  const left = pictograph.motions?.left;
+  const right = pictograph.motions?.right;
   return {
     letter: String(pictograph.letter ?? ""),
     turnsTuple,
-    leftMotionType: pictograph.motions?.left?.motionType ?? "",
-    rightMotionType: pictograph.motions?.right?.motionType ?? "",
+    leftMotionType: left?.motionType ?? "",
+    rightMotionType: right?.motionType ?? "",
     darkMode: options.darkMode,
     size: options.size,
+    // The same gate the compositor draws the braces behind.
+    ...(isVisibleMotion(left) &&
+      isVisibleMotion(right) &&
+      isSkewedFrameBeat(left, right) && { skewed: true as const }),
   };
 }
 

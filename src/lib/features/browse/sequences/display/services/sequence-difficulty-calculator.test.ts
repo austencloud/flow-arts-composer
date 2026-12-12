@@ -73,6 +73,66 @@ describe("analyzeDifficulty", () => {
   });
 });
 
+/** One beat from where each hand starts and ends. */
+function makeMovingStep(
+  left: [string, string],
+  right: [string, string] | null,
+  turns = 0
+): StepData {
+  const motion = ([startLocation, endLocation]: [string, string]) => ({
+    motionType: startLocation === endLocation ? "static" : "pro",
+    startLocation,
+    endLocation,
+    startOrientation: Orientation.IN,
+    endOrientation: Orientation.IN,
+    turns,
+    isVisible: true,
+  });
+  return {
+    stepNumber: 1,
+    motions: {
+      [HandSide.LEFT]: motion(left),
+      // A missing hand is an invisible placeholder parked on north.
+      [HandSide.RIGHT]: right
+        ? motion(right)
+        : { ...motion(["n", "n"]), isVisible: false },
+    },
+  } as unknown as StepData;
+}
+
+describe("levels above 3", () => {
+  const plain = makeMovingStep(["n", "e"], ["s", "w"]);
+
+  it("gives 4 to one quarter turn anywhere in the sequence", () => {
+    expect(
+      calculateDifficultyLevel([
+        plain,
+        makeMovingStep(["e", "s"], ["w", "n"], 0.25),
+      ])
+    ).toBe(4);
+  });
+
+  it("gives 5 to one skewed beat anywhere in the sequence", () => {
+    const skewed = makeMovingStep(["e", "se"], ["w", "n"]);
+    expect(analyzeDifficulty([plain, skewed])).toEqual({
+      level: 5,
+      trigger: "skewed",
+    });
+  });
+
+  it("keeps a box sequence for one hand at 1, its placeholder is not there", () => {
+    expect(calculateDifficultyLevel([makeMovingStep(["ne", "se"], null)])).toBe(
+      1
+    );
+  });
+
+  it("leaves a sequence that touches the center where it was", () => {
+    const center = makeMovingStep(["n", "c"], ["s", "w"]);
+    const skewed = makeMovingStep(["e", "se"], ["w", "n"]);
+    expect(calculateDifficultyLevel([center, skewed])).toBe(1);
+  });
+});
+
 describe("calculateDifficultyLevel (unchanged behavior)", () => {
   it("still returns a plain number", () => {
     expect(calculateDifficultyLevel([])).toBe(1);

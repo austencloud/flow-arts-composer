@@ -18,10 +18,6 @@ import { handleCandidates } from '../domain/models/handle-rule';
 const USERNAMES_COLLECTION = 'usernames';
 const USERS_COLLECTION = 'users';
 
-export function validateUsernameFormatLocal(username: string): UsernameValidationResult {
-	return validateUsernameFormat(username);
-}
-
 async function generateSuggestions(base: string): Promise<string[]> {
 	const suggestions: string[] = [];
 	const cleanBase = base

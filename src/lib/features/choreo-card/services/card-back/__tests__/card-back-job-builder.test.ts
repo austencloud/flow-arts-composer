@@ -184,6 +184,18 @@ describe("buildBackJob", () => {
     expect(calls.deco).toBeUndefined();
   });
 
+  it("paints a Level 4 sequence's own number, not Level 1's", () => {
+    const seq = makeSequence();
+    const steps = seq.steps.map((step) => ({
+      ...step,
+      motions: {
+        ...step.motions,
+        left: { ...step.motions.left, isVisible: true, turns: 0.25 },
+      },
+    }));
+    expect(deriveCardBackData({ ...seq, steps }).level.number).toBe(4);
+  });
+
   it("renders the mandala via Path2D and places it at its (square) layout box", async () => {
     const { deps, calls } = makeFakeDeps();
     const seq = makeSequence();

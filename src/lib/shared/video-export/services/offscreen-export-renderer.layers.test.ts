@@ -189,4 +189,34 @@ describe("OffscreenExportRenderer motion visibility", () => {
     expect(handle.engine.setMotionVisibility).not.toHaveBeenCalled();
     expect(handle.engine.renderFrame).not.toHaveBeenCalled();
   });
+
+  it("swaps the grid on the beat a skewed sequence changes its points", async () => {
+    const handle = makeHandle();
+    const preloadGridTextures = vi.fn(async () => {});
+    Object.assign(handle.context.renderer, { preloadGridTextures });
+    factoryState.handle = handle;
+    const hand = (startLocation: string, endLocation: string) => ({
+      startLocation,
+      endLocation,
+    });
+    const steps = [
+      { motions: { left: hand("e", "s"), right: hand("n", "e") } },
+      { motions: { left: hand("s", "sw"), right: hand("e", "se") } },
+      { motions: { left: hand("sw", "nw"), right: hand("se", "sw") } },
+    ];
+    const r = new OffscreenExportRenderer(playback, {
+      sequenceData: { gridMode: "diamond", steps },
+    } as any);
+
+    await r.initialize(baseInit);
+    expect(preloadGridTextures).toHaveBeenCalledWith(
+      ["diamond", "box", "skewed"],
+      true
+    );
+    [0, 1, 1.5, 2, 2.5, 3].forEach((beat, i) => r.renderFrame(beat, i * 16));
+
+    const loaded = handle.context.renderer.loadGridTexture.mock
+      .calls as unknown as string[][];
+    expect(loaded.map(([mode]) => mode)).toEqual(["diamond", "skewed", "box"]);
+  });
 });

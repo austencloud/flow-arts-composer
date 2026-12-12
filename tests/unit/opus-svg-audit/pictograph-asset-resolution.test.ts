@@ -14,7 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
-import { resolveFullArrowAssetPath } from "@tka/render-core";
+import { resolveFullArrowAssetPath, skewArrowArc } from "@tka/render-core";
 import { HALF_ASSET_TURNS } from "#lib/shared/pictograph/arrow/rendering/services/half-asset-manifest.js";
 import { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
 import { propArtworkStem } from "#lib/shared/pictograph/prop/domain/prop-look.js";
@@ -50,8 +50,7 @@ type Combo = {
   motionType: (typeof FULL_MOTION_TYPES)[number];
   startOrientation: (typeof ORIENTATIONS)[number];
   turns: (typeof TURNS)[number];
-  skewSteps?: number;
-  skewDirection?: "+" | "-";
+  skewArc?: "arc45" | "arc135" | null;
 };
 
 function resolvedPaths(combos: Combo[]): Map<string, Combo[]> {
@@ -66,7 +65,7 @@ function resolvedPaths(combos: Combo[]): Map<string, Combo[]> {
 }
 
 function describeCombo(combo: Combo): string {
-  const skew = combo.skewDirection ? ` skew${combo.skewDirection}` : "";
+  const skew = combo.skewArc ? ` ${combo.skewArc}` : "";
   return `${combo.motionType}/${combo.startOrientation}/${combo.turns}${skew}`;
 }
 
@@ -76,16 +75,23 @@ const PLAIN_COMBOS: Combo[] = FULL_MOTION_TYPES.flatMap((motionType) =>
   )
 );
 
-/** Skew art is authored only for pro and anti, and the resolver ignores it at 0.25. */
+/** Every skewed shift from north, as the renderers hand it to the resolver. */
 const SKEW_COMBOS: Combo[] = (["pro", "anti"] as const).flatMap((motionType) =>
   ORIENTATIONS.flatMap((startOrientation) =>
-    TURNS.filter((turns) => turns !== 0.25).flatMap((turns) =>
-      (["+", "-"] as const).map((skewDirection) => ({
+    TURNS.flatMap((turns) =>
+      ["ne", "se"].map((endLocation) => ({
         motionType,
         startOrientation,
         turns,
-        skewSteps: 1,
-        skewDirection,
+        skewArc: skewArrowArc({
+          motionType,
+          startOrientation,
+          turns,
+          startLocation: "n",
+          endLocation,
+          rotationDirection: motionType === "pro" ? "cw" : "ccw",
+          hand: "left",
+        }),
       }))
     )
   )
@@ -108,70 +114,21 @@ describe("full-motion arrow asset resolution", () => {
     expect(missing).toEqual([]);
   });
 
-  it("records the four skew arrow files that exist today", () => {
-    // Zero-turn skew is the only skew art that was ever drawn, and only four of
-    // the eight motion-type × orientation-family × direction slots were filled.
-    // This inventory flips red the moment the art set changes in either
-    // direction, which is when the resolver expectations below need revisiting.
-    const skewFiles = fs
-      .readdirSync(path.join(REPO_ROOT, "static/images/arrows"), {
-        recursive: true,
-        encoding: "utf8",
-      })
-      .filter((entry) => entry.includes("_skew"))
-      .map((entry) => entry.split(path.sep).join("/"))
-      .sort();
-
-    expect(skewFiles).toEqual([
-      "anti/from_nonradial/anti_0.0_skew+.svg",
-      "anti/from_radial/anti_0.0_skew-.svg",
-      "pro/from_radial/pro_0.0_skew+.svg",
-      "pro/from_radial/pro_0.0_skew-.svg",
-    ]);
-  });
-
-  it.fails(
-    "backs every synthetic zero-turn skew resolver combination with a file",
-    () => {
-      // AUDIT INVENTORY (finding F2). This Cartesian sweep covers every
-      // accepted resolver field combination. The report separately identifies
-      // which missing output has a traced production source path. For example,
-      // pro/clock/0 skew+ asks for
-      // static/images/arrows/pro/from_nonradial/pro_0.0_skew+.svg.
-      // Delete the `.fails` when the art lands or the resolver learns to fall
-      // back.
-      const zeroTurn = SKEW_COMBOS.filter((combo) => combo.turns === 0);
-      const missing = [...resolvedPaths(zeroTurn)]
-        .filter(([assetPath]) => !exists(assetPath))
-        .map(([assetPath]) => assetPath);
-      expect(missing).toEqual([]);
-    }
-  );
-
-  it("names exactly four synthetic zero-turn skew paths with no art", () => {
-    const zeroTurn = SKEW_COMBOS.filter((combo) => combo.turns === 0);
-    const missing = [...resolvedPaths(zeroTurn)]
-      .filter(([assetPath]) => !exists(assetPath))
-      .map(([assetPath]) => assetPath)
-      .sort();
-    expect(missing).toEqual([
-      "/images/arrows/anti/from_nonradial/anti_0.0_skew-.svg",
-      "/images/arrows/anti/from_radial/anti_0.0_skew+.svg",
-      "/images/arrows/pro/from_nonradial/pro_0.0_skew+.svg",
-      "/images/arrows/pro/from_nonradial/pro_0.0_skew-.svg",
-    ]);
-  });
-
-  it.fails("backs every synthetic turning-skew path with a file", () => {
-    // AUDIT INVENTORY (finding F2, wider half). Every synthetic skew variant
-    // above zero turns resolves to a file that does not exist. The audit found
-    // no shipped-data construction path for these combinations, so the report
-    // records them as latent rather than live.
-    const turning = SKEW_COMBOS.filter((combo) => combo.turns !== 0);
-    const missing = [...resolvedPaths(turning)]
-      .filter(([assetPath]) => !exists(assetPath))
-      .map(([assetPath]) => assetPath);
+  it("resolves every skewed combination to a file on disk", () => {
+    // Was audit finding F2: skewed shifts asked for art nobody had drawn, so
+    // the arrow vanished. The guide's arcs cover zero turns from in or out;
+    // every other skewed shift keeps the ordinary arrow.
+    const skewed = resolvedPaths(SKEW_COMBOS);
+    const missing = [...skewed.keys()].filter((asset) => !exists(asset));
     expect(missing).toEqual([]);
+    expect(
+      [...skewed.keys()].filter((asset) => asset.includes("_arc"))
+    ).toEqual([
+      "/images/arrows/pro/from_radial/pro_0.0_arc45.svg",
+      "/images/arrows/pro/from_radial/pro_0.0_arc135.svg",
+      "/images/arrows/anti/from_radial/anti_0.0_arc45.svg",
+      "/images/arrows/anti/from_radial/anti_0.0_arc135.svg",
+    ]);
   });
 
   it("routes float motions to the one shipped float glyph", () => {

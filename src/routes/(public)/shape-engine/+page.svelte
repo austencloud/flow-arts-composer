@@ -8,6 +8,7 @@
   } from "#lib/shared/auth/services/deferred-sign-in.js";
   import { mutateCurrentUrl } from "#lib/shared/navigation/services/url-state.js";
   import ShapeMatrixApp from "@tka/shape-engine/app/ShapeMatrixApp.svelte";
+  import { createShapeEngineRecord } from "#lib/features/create/shape-engine/shape-engine-record.js";
   import type { ShapeMatrixAppSnapshot } from "@tka/shape-engine/app/state/shape-matrix-app-state.svelte.js";
   import {
     readShapeMatrixRouteState,
@@ -26,6 +27,7 @@
   const TITLE = `${KINETIC_SHAPE_ENGINE_NAME} | Flow Arts Composer`;
   const DESCRIPTION = KINETIC_SHAPE_ENGINE_DESCRIPTION;
   const CANONICAL_URL = "https://tkaflowarts.com/shape-engine";
+  const record = createShapeEngineRecord("standalone");
   const ROUTE_STATE_PARAMS = [
     "level",
     "turn",
@@ -120,7 +122,7 @@
 </Seo>
 
 <div class="shape-matrix-page">
-  <ShapeMatrixApp {persistence} />
+  <ShapeMatrixApp {persistence} {record} />
 </div>
 
 <!--

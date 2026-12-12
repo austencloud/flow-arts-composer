@@ -54,6 +54,7 @@ import {
   type FilterConnective,
 } from "#lib/shared/browse/services/multi-filter.js";
 import {
+  offeredLevels,
   resolveDifficultyLevel,
   sortSequences as browseSortSequences,
 } from "#lib/shared/browse/services/browse-sorter.js";
@@ -508,6 +509,8 @@ export function createBrowseEngine(config: BrowseEngineConfig): BrowseEngine {
     }
     return Array.from(lengths).sort((a, b) => a - b);
   });
+
+  const availableLevels = $derived(offeredLevels(allSequences));
 
   const availableMaxTurnIntensities = $derived.by(() => {
     const ceilings = new Set<number>();
@@ -1104,6 +1107,9 @@ export function createBrowseEngine(config: BrowseEngineConfig): BrowseEngine {
 
     get availableLengths() {
       return availableLengths;
+    },
+    get availableLevels() {
+      return availableLevels;
     },
     get availableMaxTurnIntensities() {
       return availableMaxTurnIntensities;

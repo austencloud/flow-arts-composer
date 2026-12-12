@@ -158,13 +158,6 @@ export function getDefaultFeatureRole(
 }
 
 /**
- * Default feature flags - populated dynamically at runtime from MODULE_DEFINITIONS
- * This is a placeholder that will be replaced by the service.
- * @deprecated Access feature flags via featureFlagService.featureConfigs instead
- */
-export const DEFAULT_FEATURE_FLAGS: FeatureFlagConfig[] = [];
-
-/**
  * Helper to convert module ID to feature ID
  */
 export function moduleIdToFeatureId(moduleId: ModuleId): ModuleFeatureId {
@@ -179,15 +172,6 @@ export function tabIdToFeatureId(
   tabId: string
 ): TabFeatureId {
   return `tab:${moduleId}:${tabId}` as TabFeatureId;
-}
-
-/**
- * Get feature config by ID from defaults
- */
-export function getDefaultFeatureConfig(
-  featureId: FeatureId
-): FeatureFlagConfig | undefined {
-  return DEFAULT_FEATURE_FLAGS.find((f) => f.id === featureId);
 }
 
 // ============================================================================
@@ -256,26 +240,4 @@ export function isValidUserRole(value: unknown): value is UserRole {
     return false;
   }
   return ROLE_HIERARCHY.includes(value as UserRole);
-}
-
-/**
- * Parse a string to FeatureId, returning undefined if invalid
- * Useful for safely converting user input or external data
- */
-export function parseFeatureId(value: string): FeatureId | undefined {
-  if (isValidFeatureId(value)) {
-    return value;
-  }
-  return undefined;
-}
-
-/**
- * Parse a string to UserRole, returning undefined if invalid
- * Useful for safely converting user input or external data
- */
-export function parseUserRole(value: string): UserRole | undefined {
-  if (isValidUserRole(value)) {
-    return value;
-  }
-  return undefined;
 }

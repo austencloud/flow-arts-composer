@@ -25,3 +25,5 @@ export {
   type PropRotation,
   type MotionSignalSource,
 } from "./motion-signals.js";
+
+export { shiftPropTurn, type TurnSign } from "./shift-prop-turn.js";

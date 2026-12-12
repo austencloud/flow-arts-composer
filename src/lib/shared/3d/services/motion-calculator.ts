@@ -7,6 +7,7 @@ import {
   MotionType,
   RotationDirection,
 } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
+import { shiftPropTurn } from "@tka/sequence-engine/analysis";
 import type { MotionConfig3D } from "../domain/models/motion-data-3d";
 import {
   normalizeAngleSigned,
@@ -19,6 +20,7 @@ const PI = Math.PI;
  * Calculate target staff angle based on motion type.
  *
  * IMPORTANT: This must match the 2D EndpointCalculator logic:
+ * - pro and anti both read `shiftPropTurn`, the shared rule
  * - dir = CCW ? -1 : 1 (not inverted!)
  * - centerMovement uses normalizeAngleSigned for shortest path
  */
@@ -36,10 +38,16 @@ export function calculateTargetStaffAngle(
 
   switch (config.motionType) {
     case MotionType.PRO:
-      return startStaffAngle + centerMovement + propRotation;
+      return (
+        startStaffAngle +
+        shiftPropTurn("pro", centerMovement, config.turns, dir)
+      );
 
     case MotionType.ANTI:
-      return startStaffAngle - centerMovement + propRotation;
+      return (
+        startStaffAngle +
+        shiftPropTurn("anti", centerMovement, config.turns, dir)
+      );
 
     case MotionType.STATIC:
       return config.turns > 0

@@ -21,6 +21,7 @@
     type TracePick,
   } from "./context/shape-engine-host-context";
   import type { ShapeMatrixAppSnapshot } from "./state/shape-matrix-app-state.svelte";
+  import type { ShapeEngineRecord } from "./services/shape-engine-made";
   import type { ElementIcons } from "@tka/shape-domain";
   import {
     provideStrings,
@@ -58,6 +59,11 @@
     onTrace?: (pick: TracePick) => void;
     /** Mirror only: shows a Back action that returns to the host. */
     onBack?: () => void;
+    /**
+     * Where the host counts what a visitor makes and shares. The engine
+     * counts nothing without one.
+     */
+    record?: ShapeEngineRecord;
   }
 
   let {
@@ -69,6 +75,7 @@
     icons,
     onTrace,
     onBack,
+    record,
   }: Props = $props();
   setShapeEngineHostContext({
     get variant() {
@@ -82,6 +89,9 @@
     },
     get onBack() {
       return onBack;
+    },
+    get record() {
+      return record;
     },
   });
   // svelte-ignore state_referenced_locally
@@ -125,6 +135,7 @@
       onPropPairChange: propSource
         ? (pair, catDog) => propSource.set({ ...pair, catDog })
         : undefined,
+      onMade: (made) => record?.made(made),
     },
     defaults,
     false

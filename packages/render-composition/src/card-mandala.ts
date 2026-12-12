@@ -1,3 +1,4 @@
+import { shiftPropTurn } from "@tka/sequence-engine";
 import { drawPathCommands, parsePathData } from "./svg-path-painter.js";
 import {
   DARK_HAND_COLORS,
@@ -215,10 +216,13 @@ function motionEndpoints(
   const noRotation = isNoRotation(rotationDirection);
   let staffRotationDelta = 0;
 
-  if (motion.motionType === "pro") {
-    staffRotationDelta = centerDelta + direction * turns * PI;
-  } else if (motion.motionType === "anti") {
-    staffRotationDelta = -centerDelta + direction * turns * PI;
+  if (motion.motionType === "pro" || motion.motionType === "anti") {
+    staffRotationDelta = shiftPropTurn(
+      motion.motionType,
+      centerDelta,
+      turns,
+      direction
+    );
   } else if (motion.motionType === "static") {
     staffRotationDelta =
       turns > 0 && !noRotation
@@ -266,17 +270,7 @@ function pathPoints(
         motion.motionType === "float"
           ? 0
           : turns > 0 && !isNoRotation(motion.rotationDirection)
-            ? (motion.rotationDirection === "ccw" ||
-              motion.rotationDirection === "counter_clockwise"
-                ? -1
-                : 1) *
-                turns *
-                PI +
-              (motion.motionType === "pro"
-                ? endpoints.centerRotationDelta
-                : motion.motionType === "anti"
-                  ? -endpoints.centerRotationDelta
-                  : 0)
+            ? endpoints.staffRotationDelta // turns already settle it
             : normalizeSigned(originalEnd - previousEndStaffAngle);
     }
 

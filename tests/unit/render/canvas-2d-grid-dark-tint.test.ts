@@ -141,4 +141,18 @@ describe("Canvas2DDirectRenderer dark grid", () => {
     expect(ctx.drawImage).toHaveBeenCalledWith(mocks.gridImage, 0, 0, 950, 950);
     expect(ctx.filter).toBe("none");
   });
+
+  it("paints both grids' points for a skewed beat, not the diamond artwork", async () => {
+    const { ctx, drawGrid } = setup();
+    const painted = { arc: vi.fn(), beginPath: vi.fn(), fill: vi.fn(), stroke: vi.fn() };
+    Object.assign(ctx, painted);
+
+    await drawGrid(ctx, 950, GridMode.SKEWED, true, true);
+
+    expect(ctx.drawImage).not.toHaveBeenCalled();
+    // Center, four diamond outer dots, four box outer rings, eight hand points.
+    expect(painted.arc).toHaveBeenCalledTimes(17);
+    expect(painted.stroke).toHaveBeenCalledTimes(4);
+    expect(painted.fill).toHaveBeenCalledTimes(13);
+  });
 });

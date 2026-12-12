@@ -17,3 +17,13 @@ export const FACEBOOK_LOGIN_ENABLED = false;
  * functions, and Cloudflare callback have passed the live checklist.
  */
 export const INSTAGRAM_LOGIN_ENABLED = false;
+
+/**
+ * Google one-tap inside the sign-in sheet (google-one-tap.ts).
+ *
+ * Off until Google's side is checked: the site's address has to be an allowed
+ * JavaScript origin on the web client in config/google-oauth.ts. That list is
+ * separate from the return addresses the Google button uses. The internal auth
+ * lab shows it with `?onetap=1` either way.
+ */
+export const GOOGLE_ONE_TAP_ENABLED = false;

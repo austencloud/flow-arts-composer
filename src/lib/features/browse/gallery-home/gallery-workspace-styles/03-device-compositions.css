@@ -43,6 +43,25 @@
     width: 6rem;
     height: 6rem;
   }
+  /* Levels 4 and 5 (07-level-composition.css) lay out wide screens as 3 + 2;
+     a portrait tablet keeps one level per row, so these outrank that file. */
+  .drill-ctx.adaptive-value-layout
+    .screen-level
+    > .value-list:has(> :nth-child(4)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drill-ctx.adaptive-value-layout
+    .screen-level
+    > .value-list:has(> :nth-child(4))
+    > .level-tile:nth-child(n) {
+    grid-column: auto;
+  }
+  .drill-ctx.adaptive-value-layout
+    .screen-level
+    .level-tile[data-level="5"]
+    .value-count {
+    color: #fff;
+  }
 }
 
 /* A desktop rule rail can be phone-width but is not phone-height. When it

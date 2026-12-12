@@ -256,6 +256,8 @@ export interface BrowseEngine {
 
   /** Distinct sequence lengths present in allSequences. */
   readonly availableLengths: readonly number[];
+  /** Levels a menu offers: 1 to 3, plus 4 and 5 once allSequences holds one. */
+  readonly availableLevels: readonly number[];
   /** Distinct turn-intensity CEILINGS present in allSequences (each > 0),
    * ascending — the pool-derived options for the Max Turn Intensity filter. */
   readonly availableMaxTurnIntensities: readonly number[];

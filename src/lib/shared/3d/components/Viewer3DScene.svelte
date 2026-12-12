@@ -36,6 +36,7 @@
   import { Plane, GRID_OFFSETS } from "@austencloud/scene-3d";
   import type { GridMode } from "@austencloud/scene-3d";
   import Grid3D from "./Grid3D.svelte";
+  import { floorGridForStep } from "../domain/constants/grid-layout";
   import { getAnimationVisibilityManager } from "#lib/shared/animation-engine/state/animation-visibility-state.svelte.js";
   import {
     performerHasOwnEffect,
@@ -965,6 +966,13 @@
         "diamond"}
       {@const performerGridMode: GridMode = sequenceGridMode === "box" ? "box" : "diamond"}
       {@const performerGridJoin = resolveGridJoin3D(performer.loadedSequence)}
+      {@const performerFloorGrid = performerGridJoin
+        ? performerGridMode
+        : floorGridForStep(
+            performer.currentStep,
+            performerSequence?.steps ?? [],
+            performerGridMode
+          )}
       {@const performerGridOffset = GRID_OFFSETS[performer.planeMode]}
       {@const propLength = performer.staffLength}
       {@const propBuild = performer.effectivePropBuild}
@@ -1099,7 +1107,7 @@
                     <Grid3D
                       size={userProportionsState.gridSize * performer.gridScale}
                       visiblePlanes={explicitPlanes}
-                      gridMode={performerGridMode}
+                      gridMode={performerFloorGrid}
                       gridJoin={performerGridJoin}
                       handDistance={performer.handDistance}
                       staffHalfLength={propLength / 2}

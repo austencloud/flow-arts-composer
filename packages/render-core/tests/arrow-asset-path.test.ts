@@ -54,21 +54,6 @@ describe("full arrow asset paths", () => {
     }
   );
 
-  it.each(["+", "-"] as const)(
-    "uses the canonical quarter glyph for skew%s instead of requesting absent art",
-    (skewDirection) => {
-      expect(
-        resolveFullArrowAssetPath({
-          motionType: "pro",
-          startOrientation: "clockIn",
-          turns: 0.25,
-          skewSteps: 1,
-          skewDirection,
-        })
-      ).toBe("images/arrows/pro/from_interradial_clock_in/pro_0.25.svg");
-    }
-  );
-
   it.each([
     ["CLOCKIN", "from_interradial_clock_in"],
     ["counterout", "from_interradial_clock_in"],
@@ -91,17 +76,19 @@ describe("full arrow asset paths", () => {
     }
   );
 
-  it("keeps established non-quarter skew filenames unchanged", () => {
-    expect(
-      resolveFullArrowAssetPath({
-        motionType: "anti",
-        startOrientation: "clockIn",
-        turns: 1,
-        skewSteps: 1,
-        skewDirection: "+",
-      })
-    ).toBe("images/arrows/anti/from_nonradial/anti_1.0_skew+.svg");
-  });
+  it.each(["arc45", "arc135"] as const)(
+    "names the guide's %s art beside the plain arrow",
+    (skewArc) => {
+      expect(
+        resolveFullArrowAssetPath({
+          motionType: "anti",
+          startOrientation: "in",
+          turns: 0,
+          skewArc,
+        })
+      ).toBe(`images/arrows/anti/from_radial/anti_0.0_${skewArc}.svg`);
+    }
+  );
 
   it("keeps float on its turn-invariant asset", () => {
     expect(

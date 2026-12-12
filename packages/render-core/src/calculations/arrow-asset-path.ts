@@ -1,11 +1,12 @@
 import type { MotionType, Orientation } from "../types.js";
+import type { SkewArc } from "./skewed-arrow.js";
 
 export interface FullArrowAssetPathInput {
   motionType: MotionType;
   startOrientation?: Orientation;
   turns?: number | "fl";
-  skewSteps?: number;
-  skewDirection?: "+" | "-";
+  /** The guide's arc for a skewed shift, from `skewArrowArc`. */
+  skewArc?: SkewArc | null;
 }
 
 const QUARTER_TURN_MOTION_TYPES = new Set<MotionType>([
@@ -98,16 +99,14 @@ export function resolveFullArrowAssetPath(
     return "images/arrows/float.svg";
   }
 
+  // The long and short arcs are only drawn at zero turns from in or out, and
+  // they stand in for every other turn count and start until the rest exist.
+  if (input.skewArc) {
+    return `images/arrows/${input.motionType}/from_radial/${input.motionType}_0.0_${input.skewArc}.svg`;
+  }
+
   const orientationFolder = resolveOrientationFolder(input);
   const turns = formatTurns(input.turns);
-  const skewSuffix =
-    input.turns !== 0.25 &&
-    input.skewSteps &&
-    input.skewSteps > 0 &&
-    input.skewDirection &&
-    (input.motionType === "pro" || input.motionType === "anti")
-      ? `_skew${input.skewDirection}`
-      : "";
 
-  return `images/arrows/${input.motionType}/${orientationFolder}/${input.motionType}_${turns}${skewSuffix}.svg`;
+  return `images/arrows/${input.motionType}/${orientationFolder}/${input.motionType}_${turns}.svg`;
 }

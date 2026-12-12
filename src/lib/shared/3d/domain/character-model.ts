@@ -10,6 +10,8 @@ import {
 // Adds the default cast's not-yet-uploaded bodies to the catalog in dev, so
 // anything that reads characters through this boundary sees them.
 import "./default-cast-characters";
+// And the MetaHuman bodies made on this PC (dev only, files never in the repo).
+import "./local-metahuman-characters";
 
 /**
  * The scene package still publishes its historical avatar vocabulary. Keep

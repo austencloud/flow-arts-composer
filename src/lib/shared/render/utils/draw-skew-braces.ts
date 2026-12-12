@@ -22,7 +22,9 @@ import {
   placeSkewBraceGlyphs,
   SKEW_BRACE_FONT_FAMILY,
   SKEW_BRACE_FONT_WEIGHT,
+  skewBraceInkFontScale,
 } from "../../pictograph/tka-glyph/utils/skew-brace-layout";
+import type { HeaderBracePainter } from "@tka/render-composition";
 
 // Exported so other brace-drawing paths (e.g. export-glyph-prerenderer.ts,
 // which paints via SVG <text> rather than a canvas ctx) share the exact same
@@ -90,3 +92,42 @@ export function drawSkewBraces(
 
   ctx.restore();
 }
+
+/** Sets the brace face on `ctx` at a size whose ink is as tall as the letters. */
+function setHeadingBraceFont(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  letterHeight: number
+) {
+  const setFont = (fontPx: number) => {
+    ctx.font = `${FONT_WEIGHT} ${fontPx}px ${FONT_FAMILY}`;
+  };
+  setFont(letterHeight);
+  const ink = measureSkewBraceInk(ctx, letterHeight) ?? getSkewBraceInk();
+  const fontPx = letterHeight * skewBraceInkFontScale(ink);
+  setFont(fontPx);
+  return { ink, fontPx };
+}
+
+/**
+ * The braces of a skewed word on a painted card heading: the size and centring
+ * TKAWordGlyph gives them in the viewer's heading.
+ */
+export const headingSkewBrace: HeaderBracePainter = {
+  width(ctx, mark, letterHeight) {
+    ctx.save();
+    setHeadingBraceFont(ctx, letterHeight);
+    const { width } = ctx.measureText(mark);
+    ctx.restore();
+    return width;
+  },
+  draw(ctx, mark, { x, centerY, letterHeight, color }) {
+    ctx.save();
+    const { ink, fontPx } = setHeadingBraceFont(ctx, letterHeight);
+    const { ascent, descent } = mark === "{" ? ink.open : ink.close;
+    ctx.fillStyle = color;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(mark, x, centerY + ((ascent - descent) / 2) * fontPx);
+    ctx.restore();
+  },
+};

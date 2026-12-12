@@ -5,6 +5,7 @@ import type {
   TurnValue,
   VtgMode,
 } from "@tka/shape-domain";
+import type { ShapeEngineRecord } from "../services/shape-engine-made";
 
 /**
  * Who mounted the engine and what it wants back. "standalone" is the public
@@ -57,6 +58,8 @@ export interface ShapeEngineHost {
   readonly icons: ElementIcons;
   readonly onTrace?: (pick: TracePick) => void;
   readonly onBack?: () => void;
+  /** Where the host counts what a visitor makes and shares; absent, nothing. */
+  readonly record?: ShapeEngineRecord;
 }
 
 /** Where the Composer keeps the element icons; any host without its own uses these. */

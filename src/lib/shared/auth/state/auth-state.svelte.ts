@@ -895,10 +895,9 @@ export async function signOut(): Promise<void> {
       // Non-critical; UI will still end up in the right place.
     }
 
-    // Tell Google Identity Services not to auto-select this account on the
-    // next One Tap prompt. Without this, if the One Tap library is already
-    // loaded, it will eagerly re-prompt the user the instant any surface
-    // that mounts <GoogleOneTap autoPrompt /> reappears.
+    // If Google's one-tap script is on this page, tell it this person signed
+    // out. One-tap never signs anyone in without a tap (google-one-tap.ts sets
+    // auto_select off), so this is a second guard, not the one relied on.
     try {
       (
         window as {

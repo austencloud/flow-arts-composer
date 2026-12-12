@@ -544,6 +544,45 @@ describe("CellCacheKeyDeriver (lsp11/lsp12 composition)", () => {
     });
   });
 
+  describe("skewed grid revision", () => {
+    const keyFor = (
+      leftStartLocation: GridLocation,
+      rightStartLocation: GridLocation,
+      overrides: Partial<PreviewCellRenderOptions> = {}
+    ) =>
+      deriver.deriveCacheKey(
+        // No grid named, as a step in a sequence has none: the hands decide.
+        {
+          ...makeStartPlacement({ leftStartLocation, rightStartLocation }),
+          gridMode: undefined,
+        },
+        undefined,
+        false,
+        makeOptions(overrides)
+      );
+
+    // Skewed cells used to be drawn on the diamond grid alone, with arrows made
+    // for other paths, so a kept one must miss. The arrow is there with the grid
+    // hidden too. Every other cell keeps the picture it already has.
+    it("rekeys only cells drawn on the skewed grid", () => {
+      expect(keyFor(GridLocation.NORTH, GridLocation.SOUTHWEST)).toContain(
+        '"skewedGridRevision"'
+      );
+      expect(keyFor(GridLocation.NORTH, GridLocation.SOUTH)).not.toContain(
+        "skewedGridRevision"
+      );
+      expect(
+        keyFor(GridLocation.NORTHEAST, GridLocation.SOUTHWEST)
+      ).not.toContain("skewedGridRevision");
+      expect(
+        keyFor(GridLocation.NORTH, GridLocation.SOUTHWEST, { showGrid: false })
+      ).toContain('"skewedGridRevision"');
+      expect(
+        keyFor(GridLocation.NORTH, GridLocation.SOUTH, { showGrid: false })
+      ).not.toContain("skewedGridRevision");
+    });
+  });
+
   describe("gridMode differentiation (previously missing entirely)", () => {
     it("diamond vs box mode produces different keys", () => {
       // Diamond mode: cardinal locations

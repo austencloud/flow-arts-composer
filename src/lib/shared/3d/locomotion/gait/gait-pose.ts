@@ -20,6 +20,9 @@ export interface Part {
   /** Where in the clip, 0 to 1, and how fast that moves (1/s). */
   at: number;
   rate: number;
+  /** How far round to the left its body is turned from how the clip has it, and the places of its hips and feet (rad). */
+  faces?: number;
+  goes?: number;
 }
 
 /** Where a clip puts one foot on a body, relative to the body's root. */
@@ -54,6 +57,20 @@ export function copyPose(from: Pose, into: Pose): void {
   for (const k of [0, 1] as const) {
     into.ankle[k].copy(from.ankle[k]);
     into.turn[k].copy(from.turn[k]);
+  }
+}
+
+/** Round to the left about the upright (rad). */
+export const turnPlace = (p: Vector3, angle: number): Vector3 => (angle === 0 ? p : p.applyAxisAngle(UPRIGHT, angle));
+export const turnAbout = (q: Quaternion, angle: number): Quaternion => (angle === 0 ? q : q.premultiply(step.setFromAxisAngle(UPRIGHT, angle)));
+
+/** A whole pose seen from a body turned the other way about the upright: all of it round to the left (rad). */
+export function turnPose(pose: Pose, angle: number): void {
+  turnAbout(pose.q[0]!, angle);
+  turnPlace(pose.hips, angle);
+  for (const k of [0, 1] as const) {
+    turnPlace(pose.ankle[k], angle);
+    turnAbout(pose.turn[k], angle);
   }
 }
 
@@ -183,6 +200,17 @@ export class PoseInertia {
     this.left = 0;
   }
 
+  /** The poses it is added to are turned about the upright from now on (rad): what is in the body's frame is turned with them. */
+  turn(angle: number): void {
+    if (this.left <= 0) return;
+    const places = this.bones * 3;
+    for (const values of [this.x, this.v]) {
+      for (const n of [0, places, places + 3, places + 6, places + 9, places + 12]) {
+        turnPlace(vector.fromArray(values, n), angle).toArray(values, n);
+      }
+    }
+  }
+
   /** `last` was drawn, `next` is the new source at that same moment; with how fast each is changing, per second. */
   start(last: Pose, lastRate: Float64Array, next: Pose, nextRate: Float64Array, half: number): void {
     poseDifference(last, next, this.x);
@@ -227,6 +255,7 @@ export class PoseInertia {
   }
 }
 
+const UPRIGHT = new Vector3(0, 1, 0);
 const other = new Vector3();
 const vector = new Vector3();
 const gap = new Quaternion();
