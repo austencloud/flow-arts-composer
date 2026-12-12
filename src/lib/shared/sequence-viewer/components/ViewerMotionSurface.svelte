@@ -843,7 +843,10 @@
               if (side !== "left") return;
               scene3DRevealed = revealed;
             },
-            initialRevealMode: "build",
+            // One cover, lifted on the whole world and the whole cast
+            // (Austen 12-12: a bare stage, then performers popping in).
+            initialRevealMode: "gated",
+            waitForPerformersOnInitialReveal: true,
             speedRecord: side === "left" ? speed3DRecord : null,
           }}
         />

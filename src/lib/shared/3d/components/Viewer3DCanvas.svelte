@@ -105,6 +105,10 @@
   import type { WorkerSceneSwitchSnapshot } from "../worker-renderer/services/worker-environment-renderer";
   import { supportsWorkerEnvironmentRenderer } from "../worker-renderer/services/worker-environment-renderer";
   import { resolveWorkerScenePreparationProgress } from "../worker-renderer/domain/worker-scene-preparation-progress";
+  import {
+    CAST_REVEAL_WAIT_CAP_MS,
+    castReadyForInitialReveal,
+  } from "../scene-boot/initial-reveal-cast";
   import { releaseReplayHold } from "#lib/shared/analytics/services/replay-hold.js";
   import type { Viewer3DSpeedRecord } from "#lib/shared/analytics/viewer-3d-load-events.js";
 
@@ -681,10 +685,29 @@
   let legacyHasLiveScene = $state(true);
   let readyPerformerCount = $state(0);
   let totalPerformerCount = $state(0);
+  // Counted from the moment the rest of the scene is ready, so a slow world
+  // does not use up the cast's share of the wait.
+  let castWaitExpired = $state(false);
+  $effect(() => {
+    if (
+      !waitForPerformersOnInitialReveal ||
+      sceneReady ||
+      castWaitExpired ||
+      !sceneFeatureState.allInitialRevealFeaturesReady
+    )
+      return;
+    const timer = setTimeout(() => {
+      castWaitExpired = true;
+    }, CAST_REVEAL_WAIT_CAP_MS);
+    return () => clearTimeout(timer);
+  });
   const performersReady = $derived(
-    !waitForPerformersOnInitialReveal ||
-      totalPerformerCount === 0 ||
-      readyPerformerCount >= totalPerformerCount
+    castReadyForInitialReveal({
+      waitForCast: waitForPerformersOnInitialReveal,
+      readyCount: readyPerformerCount,
+      totalCount: totalPerformerCount,
+      waitExpired: castWaitExpired,
+    })
   );
   const performerRevealProgress = $derived(
     totalPerformerCount === 0
@@ -1166,6 +1189,7 @@
                   onEffectsRuntimeReadyChange={(ready) =>
                     (effectsRuntimeReady = ready)}
                   arrivePerformers={buildingIn}
+                  holdHints={!sceneRevealed}
                 />
               {/snippet}
               {@render sceneContent()}

@@ -50,7 +50,7 @@ describe("3D viewer scene holds props for their character", () => {
       /onAvatarSwapped=\{\(characterId\) => \{[\s\S]*?showPerformerChoreography\(performer\.id, characterId\)/
     );
     expect(scene).toMatch(
-      /onAvatarMotionReady=\{\(characterId, error\) => \{\s*if \(error\) showPerformerChoreography\(performer\.id, characterId\)/
+      /onAvatarMotionReady=\{\(characterId, error\) => \{\s*if \(error\) \{[\s\S]*?showPerformerChoreography\(performer\.id, characterId\)/
     );
   });
 

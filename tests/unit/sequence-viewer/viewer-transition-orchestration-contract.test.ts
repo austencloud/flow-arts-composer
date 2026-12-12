@@ -47,7 +47,6 @@ const geometryTrace = read(
 const motionSurface = read(
   "src/lib/shared/sequence-viewer/components/ViewerMotionSurface.svelte"
 );
-const viewer3DCanvas = read("src/lib/shared/3d/components/Viewer3DCanvas.svelte");
 const tunnelController = read(
   "src/lib/shared/sequence-viewer/tunnel/tunnel-view-controller.svelte.ts"
 );
@@ -391,14 +390,12 @@ describe("Sequence Viewer transition orchestration contract", () => {
     expect(motionSurface).toContain(
       "is2DActive || (isTunnelActive && !keep3DUntilTunnelPaints)"
     );
-    // The viewer opens on a plain stage the world builds in around
-    // (5eaea04cbc); a viewer the worker renderer can take still falls back
-    // to the gated curtain, decided once so the opening cannot swap midway.
-    expect(motionSurface).toContain('initialRevealMode: "build"');
-    expect(viewer3DCanvas).toMatch(
-      /buildOpening === false\s*\? "gated"\s*: "build"/
-    );
-    expect(viewer3DCanvas).toContain("buildOpening = !workerEligible;");
+    // Every 3D view opens behind the curtain and lifts on the whole world
+    // and the whole cast (Austen 12-12: the plain stage that built in around
+    // the viewer read as broken, then performers popped in one by one).
+    expect(motionSurface).toContain('initialRevealMode: "gated"');
+    expect(motionSurface).toContain("waitForPerformersOnInitialReveal: true");
+    expect(motionSurface).not.toContain('initialRevealMode: "build"');
     // One loading bar from "Opening 3D" to the reveal: the host's
     // placeholder and the scene's curtain show the same session.
     expect(motionSurface).toContain("provideSceneLoadingSession()");

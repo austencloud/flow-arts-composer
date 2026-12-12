@@ -219,6 +219,8 @@
     ) => void;
     /** Performers mounted now fade in once their bodies load (scene build-in). */
     arrivePerformers?: boolean;
+    /** The opening cover is still up: one-time tips wait until it lifts. */
+    holdHints?: boolean;
   }
 
   let {
@@ -253,6 +255,7 @@
     motionCacheRevision = 0,
     onCaptureRequestsChange,
     arrivePerformers = false,
+    holdHints = false,
   }: Props = $props();
   // The scene now iterates viewer3DState.performerManager. This compatibility
   // prop can be empty while 3D Studio shows the environment before choreography.
@@ -1091,7 +1094,12 @@
                 showPerformerChoreography(performer.id, characterId);
               }}
               onAvatarMotionReady={(characterId, error) => {
-                if (error) showPerformerChoreography(performer.id, characterId);
+                if (error) {
+                  // The body failed and a stand-in shows; the opening must
+                  // not wait on a model that will never arrive.
+                  markPerformerCharacterReady(performer.id, characterId);
+                  showPerformerChoreography(performer.id, characterId);
+                }
               }}
               showProps={choreographyShown}
               showEffects={choreographyShown}
@@ -1226,7 +1234,7 @@
     </T.Group>
   {/each}
 
-  {#if !cleanFrame && performerInteraction && selectionMoveHint && !hideSceneMarkers && !viewer3DState.performerSelectionMode}
+  {#if !cleanFrame && !holdHints && performerInteraction && selectionMoveHint && !hideSceneMarkers && !viewer3DState.performerSelectionMode}
     {#key selectionMoveHint.key}
       <PerformerMoveHint
         position={selectionMoveHint.position}
