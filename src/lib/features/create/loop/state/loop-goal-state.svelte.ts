@@ -38,6 +38,10 @@ export interface LoopSequenceSource {
   replace(next: SequenceData): void;
   /** Construct's own clear: back to the start picker, one Undo away. */
   startOver(): void;
+  /** The steps picked on the grid, by step number (1 is the first step). */
+  readonly picked: readonly number[];
+  /** Lets go of every picked step. */
+  clearSelection(): void;
 }
 
 export interface LoopGoalDeps {
@@ -80,10 +84,16 @@ export function createLoopGoalState({
   let presses = $state(0);
   let prepared = $state.raw<MadeLoop | null>(null);
   let preparedKey = $state("");
+  // Kept with prepared, under the same key: the engine refused these steps
+  // because they repeat in fewer parts than the LOOP needs.
+  let refused = $state(false);
   let preparing = $state(false);
   // Every LOOP made here, by the steps it is made of, so Undo, Redo and a
   // change of kind all land on a LOOP the tab still knows.
   let known = $state.raw<ReadonlyMap<string, Standing>>(new Map());
+  // The grids the tab put there itself: made, carried, or brought back
+  // after a reload (see asPlaced).
+  let placed = $state.raw<ReadonlySet<string>>(new Set());
   // "Add more steps" puts a LOOP back to being steps until it changes.
   let dismissed = $state("");
   let listed = $state.raw<readonly PictographData[]>([]);
@@ -214,6 +224,12 @@ export function createLoopGoalState({
   });
   const noneClose = $derived(closers === 0);
 
+  // The steps fit this kind's ending, but they look the same after its own
+  // change, so the LOOP would come out shorter than its name. Only true for
+  // the grid and kind as they are now: a new step or kind waits for its own
+  // answer.
+  const repeats = $derived(settled && form !== null && refused);
+
   // A LOOP made before the page was reloaded is still a LOOP.
   let recalled = memory.loadMade();
   $effect.pre(() => {
@@ -249,15 +265,17 @@ export function createLoopGoalState({
     }
     preparing = true;
     void workshop
-      .make(current, next)
+      .attempt(current, next)
       .then((result) => {
         if (run !== prepareRun) return;
-        prepared = result;
+        prepared = result.made;
+        refused = result.repeats;
         preparedKey = nextKey;
       })
       .catch(() => {
         if (run !== prepareRun) return;
         prepared = null;
+        refused = false;
         preparedKey = nextKey;
       })
       .finally(() => {
@@ -286,7 +304,7 @@ export function createLoopGoalState({
       })
       .then((result) => {
         if (run !== carryRun) return;
-        if (!result || !carry(result)) uncarried = at;
+        if (!result || !carry(result, from)) uncarried = at;
       });
   });
 
@@ -307,6 +325,74 @@ export function createLoopGoalState({
     if (view === "watch" && !standing) view = "tools";
   });
 
+  // While the fold shows, its hidden passes are exactly what the engine made
+  // or carried from the pass on screen. A change by hand the tab does not
+  // carry (a step's length, its turning direction, its drawn path) would
+  // leave them stale, so every step shows until Undo brings the LOOP back. A
+  // turn change on its way to every repeat keeps the fold meanwhile.
+  const asPlaced = $derived(carrying || placed.has(stepsPrint(sequence)));
+
+  // A LOOP that runs its pass several times before it ends where it starts
+  // shows one pass until the person opens the rest. A change by hand that
+  // stops it ending where it starts shows every step again. The fold stays
+  // open only for the LOOP it was opened on, so a LOOP made, or brought back
+  // by Undo or Redo, starts folded. A carried turn change keeps it as it was
+  // (see carry).
+  let openOn = $state("");
+  const fold = $derived.by(() => {
+    if (!made || broken || !asPlaced) return null;
+    if (made.runs <= 1 || made.passLength >= stepCount) return null;
+    return {
+      shown: made.passLength,
+      total: stepCount,
+      runs: made.runs,
+      open: openOn === ids,
+    };
+  });
+
+  $effect(() => {
+    if (openOn !== "" && (openOn !== ids || !asPlaced)) openOn = "";
+  });
+
+  // A picked step in a hidden pass would be selected but nowhere on the
+  // grid. Closing the fold lets go of it, and so does a fold that closes by
+  // itself: Undo and Redo keep the selection they had.
+  function letGoOfHidden(shown: number): void {
+    if (source.picked.some((stepNumber) => stepNumber > shown)) {
+      source.clearSelection();
+    }
+  }
+  $effect(() => {
+    if (fold && !fold.open) letGoOfHidden(fold.shown);
+  });
+
+  function toggleFold(): void {
+    if (!fold) return;
+    if (!fold.open) {
+      openOn = ids;
+      return;
+    }
+    letGoOfHidden(fold.shown);
+    openOn = "";
+  }
+
+  // Where the steps a fold hid begin once they show, so the grid can fade
+  // them in from there. A closed fold remembers its first hidden step. When
+  // the LOOP stops standing and that step is still on the grid, the steps
+  // from it on show now; a delete takes every step after it too, so then
+  // nothing hidden is left to show.
+  let firstHidden = $state<string | null>(null);
+  $effect.pre(() => {
+    if (!fold) return;
+    firstHidden = fold.open ? null : (sequence?.steps[fold.shown]?.id ?? null);
+  });
+  const openedFrom = $derived.by((): number | null => {
+    if (fold) return fold.open ? fold.shown : null;
+    if (firstHidden === null) return null;
+    const at = sequence?.steps.findIndex((step) => step.id === firstHidden);
+    return at !== undefined && at > 0 ? at : null;
+  });
+
   /** The repeat as it will stand under the steps, once the engine has it. */
   const nextPart = $derived.by((): readonly StepData[] | null =>
     stage === "ready" && ready && prepared
@@ -325,11 +411,20 @@ export function createLoopGoalState({
     };
   }
 
-  function remember(result: MadeLoop, onGrid: SequenceData): void {
+  /**
+   * Remembers a LOOP by the steps it stands on, and how the grid looked when
+   * it was made: as it is now, unless the LOOP was carried from another.
+   */
+  function remember(
+    result: MadeLoop,
+    onGrid: SequenceData,
+    madeAs = sequenceKey(onGrid)
+  ): void {
     const madeIds = stepIdsKey(onGrid);
+    placed = new Set(placed).add(stepsPrint(onGrid));
     known = new Map(known).set(madeIds, {
       made: result,
-      key: sequenceKey(onGrid),
+      key: madeAs,
       closed: workshop.closes(onGrid),
     });
     memory.saveMade({
@@ -351,24 +446,30 @@ export function createLoopGoalState({
     remember(result, source.sequence ?? result.sequence);
     // Undo comes back to these steps, and the same repeat is still waiting.
     prepared = result;
+    refused = false;
     preparedKey = `${recipeKey(result.recipe)} ${sequenceKey(result.seed)}`;
     dismissed = "";
     return true;
   }
 
   /**
-   * Puts a carried turn change on the grid. The LOOP is not remembered
-   * afresh: its turns were still changed by hand, so picking another kind
-   * keeps an Undo stop for it.
+   * Puts a carried turn change on the grid and remembers the LOOP by its
+   * steps, which are partly new when it came back longer or shorter. It keeps
+   * the look of the grid it was made from: its turns were still changed by
+   * hand, so picking another kind keeps an Undo stop for it.
    */
-  function carry(result: MadeLoop): boolean {
+  function carry(result: MadeLoop, from: Standing): boolean {
+    const open = openOn !== "" && openOn === ids;
     try {
       source.replace(result.sequence);
-      return true;
     } catch (error) {
       onFailure("make", error);
       return false;
     }
+    remember(result, source.sequence ?? result.sequence, from.key);
+    // Open stays open, even when the LOOP came back longer or shorter.
+    if (open) openOn = stepIdsKey(source.sequence ?? result.sequence);
+    return true;
   }
 
   function backToTools(): void {
@@ -487,6 +588,10 @@ export function createLoopGoalState({
     get noneClose() {
       return noneClose;
     },
+    /** The steps fit this LOOP's ending but repeat in too few parts to make it. */
+    get repeats() {
+      return repeats;
+    },
     /**
      * This start can never close the chosen kind: the one start group the
      * kind needs when exactly one has a start that works, otherwise "other".
@@ -500,6 +605,17 @@ export function createLoopGoalState({
     },
     get made() {
       return made;
+    },
+    /**
+     * The made LOOP folded to one pass, or null when nothing is hidden. Its
+     * runs are how often the pass plays before the LOOP is home.
+     */
+    get fold() {
+      return fold;
+    },
+    toggleFold,
+    get openedFrom() {
+      return openedFrom;
     },
     /** A change by hand stopped the LOOP from coming back to its start. */
     get broken() {
@@ -596,6 +712,39 @@ export function sequenceKey(sequence: SequenceData | null): string {
     ].join(":");
   });
   return [startPose(sequence)?.endPlacement ?? "", ...steps].join(",");
+}
+
+/**
+ * Every step as Construct's editor sets it by hand: its length, and for each
+ * hand the motion, turns, turning direction, facings and drawn path. Letters
+ * are left out: the grid works them out again after a change.
+ */
+export function stepsPrint(sequence: SequenceData | null): string {
+  if (!sequence) return "";
+  const hand = (motion: StepData["motions"]["left"] | undefined) =>
+    motion
+      ? [
+          motion.motionType,
+          motion.startLocation,
+          motion.endLocation,
+          motion.rotationDirection,
+          motion.startOrientation,
+          motion.endOrientation,
+          motion.turns,
+          motion.pathShape ?? "",
+        ].join("/")
+      : "";
+  return sequence.steps
+    .map((step) =>
+      [
+        step.id,
+        step.duration ?? 1,
+        step.betaSwapped === true,
+        hand(step.motions?.left),
+        hand(step.motions?.right),
+      ].join(":")
+    )
+    .join(",");
 }
 
 /**

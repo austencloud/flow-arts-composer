@@ -1,5 +1,5 @@
 {
-  "sourceHash": "4a50894ae5734c69",
+  "sourceHash": "f201637e2cc72cab",
   "looks": [
     "{\"props\":{\"propType\":\"staff\",\"leftPropType\":\"staff\",\"rightPropType\":\"staff\",\"triangleGrip\":\"corner\",\"buugengStyle\":\"classic\",\"triadBuild\":\"pictograph\",\"leftBuugengFlipped\":null,\"rightBuugengFlipped\":null,\"fanAppearance\":{\"build\":\"pictograph\",\"frameColor\":\"black\",\"cover\":\"bare\"},\"primaryPropColors\":null},\"darkMode\":true,\"theme\":{\"--theme-accent\":\"#7a73da\",\"--theme-card-bg\":\"rgba(0, 0, 0, 0.88)\",\"--theme-stroke\":\"rgba(255, 255, 255, 0.08)\",\"--theme-stroke-strong\":\"rgba(255, 255, 255, 0.14)\",\"--theme-text\":\"#ffffff\",\"--theme-text-on-accent\":\"\"}}",
     "{\"props\":{\"propType\":\"staff\",\"leftPropType\":\"staff\",\"rightPropType\":\"staff\",\"triangleGrip\":\"corner\",\"buugengStyle\":\"classic\",\"triadBuild\":\"pictograph\",\"leftBuugengFlipped\":null,\"rightBuugengFlipped\":null,\"fanAppearance\":{\"build\":\"pictograph\",\"frameColor\":\"black\",\"cover\":\"bare\"},\"primaryPropColors\":null},\"darkMode\":true,\"theme\":{\"--theme-accent\":\"#7a73da\",\"--theme-card-bg\":\"rgba(0, 0, 0, 0.8)\",\"--theme-stroke\":\"rgba(255, 255, 255, 0.08)\",\"--theme-stroke-strong\":\"rgba(255, 255, 255, 0.14)\",\"--theme-text\":\"#ffffff\",\"--theme-text-on-accent\":\"\"}}"

@@ -123,6 +123,8 @@
     gridJoin = null,
     pendingRepeat = null,
     partLength = null,
+    openedFrom = null,
+    figureSteps = null,
   } = $props<{
     steps: ReadonlyArray<StepData> | StepData[];
     startPlacement?: StartPlacementData | StepData | null;
@@ -210,6 +212,10 @@
     pendingRepeat?: PendingRepeat | null;
     /** Steps in one repetition of a made LOOP; each starts its own row. */
     partLength?: number | null;
+    /** Where the steps a folded LOOP hid begin, once they show. */
+    openedFrom?: number | null;
+    /** The steps the trail pictures draw, when the grid shows fewer. */
+    figureSteps?: ReadonlyArray<StepData> | null;
   }>();
 
   // State management
@@ -272,6 +278,9 @@
         : steps.slice(0, presentedStepCount);
     return gridJoin ? shown.map(withGridJoin) : shown;
   });
+  const figureCells = $derived(
+    figureSteps && gridJoin ? figureSteps.map(withGridJoin) : figureSteps
+  );
   const presentedStartPlacement = $derived(
     gridJoin && startPlacement ? withGridJoin(startPlacement) : startPlacement
   );
@@ -825,7 +834,13 @@
     // Scroll behavior based on how steps were added
     if (currentStepCount > previousStepCount) {
       const stepsAdded = currentStepCount - previousStepCount;
-      if (
+      if (openedFrom !== null && previousStepCount === openedFrom) {
+        // A folded LOOP opening: the new steps were there all along, under
+        // the runs line, so the window stays where it is. A pass that fits is
+        // already at the top, and a long one the person scrolled keeps its
+        // place. Following the new end instead landed a small phone on the
+        // last pass, with the first scrolled away.
+      } else if (
         stepsAdded === 1 &&
         !(
           isConstructWorkbench(activeMode) &&
@@ -1126,6 +1141,8 @@
             maker: shownRepeat.maker,
           }
         : null}
+      {openedFrom}
+      figureSteps={figureCells}
       startPlacement={presentedStartPlacement}
       {isTimelineMode}
       {gridLayout}

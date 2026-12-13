@@ -107,6 +107,18 @@ describe("a turn changed on a made LOOP goes to every repeat", () => {
     }
   );
 
+  // How often a LOOP plays comes from the engine, so a LOOP made at its
+  // full length straight away counts the same as one a carry lengthened.
+  it("counts the plays of a LOOP Make brings out at full length", async () => {
+    const turned = turnByHand(ownSteps(SEEDS.half), 1, LEFT, 0.5);
+
+    const made = await workshop.make(turned, recipe(["swapped"]));
+
+    expect(made!.sequence.steps).toHaveLength(16);
+    expect(made!.passLength).toBe(4);
+    expect(made!.runs).toBe(4);
+  });
+
   // A static with no turns takes the editor's direction from the steps
   // before it, which on a Rewound repeat is not the own step's direction.
   // The repeat must keep what the editor gave it; its own step turns the
@@ -123,13 +135,74 @@ describe("a turn changed on a made LOOP goes to every repeat", () => {
     );
   });
 
-  // Swapped needs eight times through for one half turn (4 steps become
-  // 16). How a longer LOOP looks is not settled, so it is not carried.
-  it("does not carry a change that needs a longer LOOP", async () => {
-    const { standing, grid } = await madeLoop("half", "swapped");
-    const edited = turnByHand(grid, 3, RIGHT, 0.5);
+  // Zeno's worked examples where a half turn changes how often the LOOP
+  // plays before the props face as they began.
+  describe("at a new length", () => {
+    const SWAPPED_16 = Array.from(
+      { length: 4 },
+      (_, run) =>
+        `${run * 4 + 1}: L0.5ccw R0cw  ${run * 4 + 2}: L0ccw R0cw  ${run * 4 + 3}: L0cw R0.5ccw  ${run * 4 + 4}: L0cw R0ccw`
+    ).join("  ");
 
-    expect(await carryTurnChange(workshop, standing, grid, edited)).toBeNull();
+    it.each([
+      { where: "its own step", step: 1, hand: LEFT },
+      { where: "a repeat on the other hand", step: 3, hand: RIGHT },
+    ])(
+      "Swapped, changed on $where, plays four times",
+      async ({ step, hand }) => {
+        const { standing, grid } = await madeLoop("half", "swapped");
+        const edited = turnByHand(grid, step, hand, 0.5);
+
+        const carried = await carryTurnChange(workshop, standing, grid, edited);
+
+        expect(turnsLine(carried!.sequence)).toBe(SWAPPED_16);
+        expect(carried!.passLength).toBe(4);
+        expect(carried!.runs).toBe(4);
+        expect(workshop.closes(carried!.sequence)).toBe(true);
+        // The steps that were on the grid stay; the added ones are new.
+        const ids = carried!.sequence.steps.map((s) => s.id);
+        expect(ids.slice(0, 4)).toEqual(grid.steps.map((s) => s.id));
+        expect(new Set(ids).size).toBe(16);
+      }
+    );
+
+    it("½ Rotated plays twice", async () => {
+      const { standing, grid } = await madeLoop("half", "rotated");
+      const edited = turnByHand(grid, 3, LEFT, 0.5);
+
+      const carried = await carryTurnChange(workshop, standing, grid, edited);
+
+      expect(turnsLine(carried!.sequence)).toBe(
+        "1: L0.5ccw R0cw  2: L0ccw R0cw  3: L0.5ccw R0cw  4: L0ccw R0cw  5: L0.5ccw R0cw  6: L0ccw R0cw  7: L0.5ccw R0cw  8: L0ccw R0cw"
+      );
+      expect(carried!.runs).toBe(2);
+    });
+
+    // The step the person changed is past the end of the shorter LOOP, so
+    // the same place in its first play has to stand for it.
+    it("comes back to one play when a change on a later play undoes the turn", async () => {
+      const { standing, grid } = await madeLoop("half", "swapped");
+      const long = (await carryTurnChange(
+        workshop,
+        standing,
+        grid,
+        turnByHand(grid, 1, LEFT, 0.5)
+      ))!;
+      const edited = turnByHand(long.sequence, 11, RIGHT, 0);
+
+      const carried = await carryTurnChange(
+        workshop,
+        long,
+        long.sequence,
+        edited
+      );
+
+      expect(turnsLine(carried!.sequence)).toBe(turnsLine(grid));
+      expect(carried!.runs).toBe(1);
+      expect(carried!.sequence.steps.map((s) => s.id)).toEqual(
+        grid.steps.map((s) => s.id)
+      );
+    });
   });
 
   // The LOOP is made again from the own steps, so whatever the person set

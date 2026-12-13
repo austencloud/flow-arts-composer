@@ -48,6 +48,7 @@
 <span
   class="fake-pictograph"
   data-has-data={String(data !== null)}
+  data-letter={String((data as { letter?: string } | null)?.letter ?? null)}
   data-arrow-opacity={String(arrowOpacity)}
   data-motion-start={String(motionStartData?.letter ?? null)}
   data-motion-progress={String(motionProgress)}

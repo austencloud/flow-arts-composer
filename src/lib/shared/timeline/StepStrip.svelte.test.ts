@@ -1,5 +1,7 @@
+import { createRawSnippet } from "svelte";
 import { describe, expect, it } from "vitest";
 import { render } from "vitest-browser-svelte";
+import LazyMount from "#lib/shared/components/LazyMount.svelte";
 import StepStrip from "./StepStrip.svelte";
 import type { NotationCell } from "./notation-cell";
 import { resolvePreviewCycleStep } from "./loop-cycle";
@@ -193,5 +195,87 @@ describe("StepStrip without loop", () => {
     // reason the wrap had to stop looking like one, not something to remove.
     await rerender(props(1));
     expect(track.classList.contains("no-anim")).toBe(true);
+  });
+});
+
+describe("StepStrip staggered handoff", () => {
+  /** Four beats whose step data is distinct per tag, as two shapes' are. */
+  function beats(tag: string): NotationCell[] {
+    return [1, 2, 3, 4].map((beat) => ({
+      key: `${tag}-${beat}`,
+      data: { tag, beat } as unknown as NotationCell["data"],
+      label: `${beat}`,
+      isStart: false,
+      stepNumber: beat,
+    }));
+  }
+
+  /** Marks each cell with its key, so the test can read which shape it shows. */
+  const keyArt = createRawSnippet<[NotationCell]>((cell) => ({
+    render: () => `<span class="key-art"></span>`,
+    setup(node) {
+      $effect(() => {
+        node.setAttribute("data-key", cell().key);
+      });
+    },
+  }));
+
+  it("lands a new shape's cells while its host moves the step every frame", async () => {
+    // The Shape Engine mounts its strip through LazyMount with one props
+    // object that carries the player's step, so each frame of playback hands
+    // the strip a new object, inside the frame, before the strip's own frame
+    // work runs. The strip's one-cell-a-frame handoff restarted on every one
+    // and never landed: the strip kept showing the shape before.
+    const mountProps = (cells: NotationCell[], currentStep: number) => ({
+      loader: () => Promise.resolve({ default: StepStrip }),
+      loaded: StepStrip,
+      active: true,
+      props: {
+        cells,
+        currentStep,
+        includeStartPlacement: false,
+        bpm: 60,
+        loop: true,
+        cellSize: 48,
+        staggerCellUpdates: true,
+        renderCell: keyArt,
+      },
+    });
+    const shown = (container: HTMLElement) =>
+      [
+        ...container.querySelectorAll<HTMLElement>(
+          '.step-cell[data-cell-instance="primary"] .key-art'
+        ),
+      ]
+        .map((node) => node.dataset.key)
+        .sort();
+
+    let step = 1;
+    const { container, rerender } = render(LazyMount, {
+      props: mountProps(beats("a"), step),
+    });
+    await expect
+      .poll(() => shown(container as HTMLElement))
+      .toEqual(["a-1", "a-2", "a-3", "a-4"]);
+
+    const after = beats("b");
+    await new Promise<void>((done) => {
+      let frames = 0;
+      const frame = () => {
+        frames += 1;
+        if (frames < 40) requestAnimationFrame(frame);
+        step += 0.05;
+        void rerender({ props: mountProps(after, step) });
+        if (frames === 40) done();
+      };
+      requestAnimationFrame(frame);
+    });
+
+    expect(shown(container as HTMLElement)).toEqual([
+      "b-1",
+      "b-2",
+      "b-3",
+      "b-4",
+    ]);
   });
 });

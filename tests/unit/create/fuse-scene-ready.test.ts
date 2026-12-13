@@ -180,4 +180,77 @@ describe("Fuse scene turn", () => {
     scene.stop();
     expect(progress()).toEqual(["1", "1"]);
   });
+
+  // A fused cell can need arrow drawings and placements its halves never
+  // fetched. A pair taken before they arrived rested with those arrows
+  // missing for seconds on a slow connection (2026-12-12), so a new pair
+  // waits out of sight until every one of its cells has drawn.
+  it("plays a new pair only once it has drawn whole out of sight", async () => {
+    const next = {
+      blue: {},
+      red: {},
+      changed: "right",
+      frames: [
+        { step: { letter: "N1" }, motionStartData: null },
+        { step: { letter: "N2" }, motionStartData: null },
+      ],
+    };
+    swap.swapFuseHand.mockImplementationOnce(() => Promise.resolve(next));
+    scene = mountFuseScene(host, STRIP, vi.fn());
+    const letters = (selector: string) =>
+      [
+        ...host.querySelectorAll<HTMLElement>(`${selector} .fake-pictograph`),
+      ].map((cell) => cell.dataset.letter);
+    const shown = letters(".fused .cell");
+    const halves = letters(".source");
+    expect(shown).not.toEqual(["N1", "N2"]);
+
+    // The new pair arrives, and its cells are slow to draw.
+    fakePictograph.reportBudget = 0;
+    await vi.waitFor(() =>
+      expect(host.querySelectorAll(".preload .cell")).toHaveLength(6)
+    );
+    expect(letters(".preload .cell")).toEqual([
+      "N1",
+      "N2",
+      "N1",
+      "N2",
+      "N1",
+      "N2",
+    ]);
+    expect(letters(".source")).toEqual(halves);
+
+    // A turn now replays the pair on show, halves and fused steps alike.
+    vi.useFakeTimers({
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "performance",
+      ],
+    });
+    scene.play(1);
+    await vi.advanceTimersByTimeAsync(4000);
+    flushSync();
+    expect(host.querySelector<HTMLElement>(".scene")?.dataset.phase).toBe(
+      "rest"
+    );
+    expect(letters(".fused .cell")).toEqual(shown);
+    expect(letters(".source")).toEqual(halves);
+    scene.stop();
+
+    // Once its last cell draws, the hidden sources take it, and the next
+    // turn fuses it.
+    fakePictograph.reportBudget = Number.POSITIVE_INFINITY;
+    for (const report of fakePictograph.deferred.splice(0)) report();
+    flushSync();
+    expect(host.querySelector(".preload")).toBeNull();
+    expect(letters(".source")).toEqual(["N1", "N2", "N1", "N2"]);
+
+    scene.play(2);
+    await vi.advanceTimersByTimeAsync(4000);
+    flushSync();
+    expect(letters(".fused .cell")).toEqual(["N1", "N2"]);
+  });
 });

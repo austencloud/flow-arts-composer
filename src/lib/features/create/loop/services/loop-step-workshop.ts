@@ -3,7 +3,10 @@ import {
   convertToStartPlacement,
   convertToStep,
 } from "#lib/features/create/generate/shared/services/step-converter.js";
-import type { SequenceExtender } from "#lib/features/create/shared/services/sequence-extender.js";
+import {
+  LoopStepsRepeatError,
+  type SequenceExtender,
+} from "#lib/features/create/shared/services/sequence-extender.js";
 import { recalculateAllOrientations } from "#lib/shared/create/services/orientation-propagation.js";
 import type { StartPlacementManager } from "#lib/shared/create/services/start-placement-manager.js";
 import {
@@ -13,6 +16,7 @@ import {
 import type { StepData } from "#lib/shared/foundation/domain/models/step-data.js";
 import { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
 import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
+import { getLOOPSpecExpansionMultiplier } from "@tka/sequence-engine/loop";
 import {
   rowMoves,
   type RowChange,
@@ -44,10 +48,24 @@ export interface MadeLoop {
   sequence: SequenceData;
   /** How many steps repeat. */
   partLength: number;
+  /**
+   * How many steps the LOOP's own changes make from them. Some turns leave
+   * the props facing another way after that, so the engine plays it again.
+   */
+  passLength: number;
+  /** How many times the pass is played before the props face as they began. */
+  runs: number;
   /** How each row below the first differs from the row above it. */
   changes: RowChange[];
   /** For each row below the first, whether it is the row above played backwards. */
   backwards: boolean[];
+}
+
+/** What came of trying to make a LOOP from the steps. */
+export interface LoopAttempt {
+  made: MadeLoop | null;
+  /** True when the steps fit the ending but repeat in too few parts. */
+  repeats: boolean;
 }
 
 /**
@@ -153,10 +171,35 @@ export class LoopStepWorkshop {
     sequence: SequenceData,
     chosen: LoopRecipe
   ): Promise<MadeLoop | null> {
+    return (await this.attempt(sequence, chosen)).made;
+  }
+
+  /**
+   * Like make, and also tells when the steps fit this LOOP's ending but come
+   * out in fewer parts than it needs, so the tab can say they repeat instead
+   * of saying nothing.
+   */
+  async attempt(
+    sequence: SequenceData,
+    chosen: LoopRecipe
+  ): Promise<LoopAttempt> {
     const form = this.formAt(sequence, chosen);
-    if (!form) return null;
-    const finished = await this.complete(sequence, chosen, form);
-    return finished ? this.describe(chosen, form, finished, sequence) : null;
+    if (!form) return { made: null, repeats: false };
+    try {
+      const finished = await this.extender.extendSequence(sequence, {
+        loopType: toLOOPType(chosen),
+        spec: form.spec,
+      });
+      return {
+        made: this.describe(chosen, form, finished, sequence),
+        repeats: false,
+      };
+    } catch (error) {
+      // The ending is right but this exact run can't close as this LOOP: the
+      // engine checks more than placements. To the person that is simply not
+      // this LOOP yet, and only steps that repeat get a reason of their own.
+      return { made: null, repeats: error instanceof LoopStepsRepeatError };
+    }
   }
 
   /** A finished LOOP as the grid holds it now, turns changed by hand included. */
@@ -175,12 +218,17 @@ export class LoopStepWorkshop {
           .map(locations)
     );
     const { changes, backwards } = rowMoves(chosen, rows);
+    // The engine's own count for this exact LOOP, so the tab never restates
+    // per kind how many rows one pass has.
+    const passLength = partLength * getLOOPSpecExpansionMultiplier(form.spec);
     return {
       recipe: chosen,
       form,
       seed,
       sequence: finished,
       partLength,
+      passLength,
+      runs: finished.steps.length / passLength,
       changes,
       backwards,
     };
@@ -201,24 +249,6 @@ export class LoopStepWorkshop {
   /** True when this step would come right after the steps so far. */
   follows(sequence: SequenceData, step: PictographData): boolean {
     return String(step.startPlacement ?? "") === endOf(sequence);
-  }
-
-  private async complete(
-    sequence: SequenceData,
-    chosen: LoopRecipe,
-    form: LoopForm
-  ): Promise<SequenceData | null> {
-    try {
-      return await this.extender.extendSequence(sequence, {
-        loopType: toLOOPType(chosen),
-        spec: form.spec,
-      });
-    } catch {
-      // The ending is right but this exact run can't close as this LOOP: the
-      // engine checks more than placements. To the person that is simply not
-      // this LOOP yet.
-      return null;
-    }
   }
 }
 

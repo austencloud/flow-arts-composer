@@ -104,8 +104,10 @@ function facingsFollow(
  * A turn changed on any step of a made LOOP, carried to every repeat: the
  * change goes onto the person's own step it copies, and the same LOOP is
  * made again from the own steps, so every repeat changes by the LOOP's own
- * rule and the props still come home. Null when the change can't be
- * carried, and the tab then says the steps are no longer a LOOP.
+ * rule and the props still come home. A turn can change how many times the
+ * LOOP must play before the props face as they began, so the LOOP may come
+ * back longer or shorter. Null when the engine can't make the changed steps
+ * into this LOOP at all, and the tab then says they are no longer a LOOP.
  *
  * Which own step a repeat copies is found by asking the engine, not worked
  * out here: the change is tried on the own steps one by one until the step
@@ -139,13 +141,12 @@ export async function carryTurnChange(
 }
 
 /**
- * The carried LOOP as the grid will hold it, or null when it would be
- * longer or shorter than the LOOP on the grid. A turn can change how many
- * times through the props need to come home; until Austen settles how that
- * looks, such a change is not carried and the tab behaves as it always has.
+ * The carried LOOP as the grid will hold it. Steps that were on the grid
+ * keep what was set on them, place by place; steps a longer LOOP adds come
+ * as the engine made them, with ids of their own.
  */
 function onGrid(made: MadeLoop | null, grid: SequenceData): MadeLoop | null {
-  if (!made || made.sequence.steps.length !== grid.steps.length) return null;
+  if (!made) return null;
   return {
     ...made,
     sequence: {
@@ -279,9 +280,15 @@ function reversed(direction: RotationDirection): RotationDirection {
     : RotationDirection.CLOCKWISE;
 }
 
-/** True when the step the person changed holds their turn, as they left it. */
+/**
+ * True when the step the person changed holds their turn, as they left it.
+ * Every later play of a LOOP repeats the first one's turns, so when the
+ * LOOP comes back shorter than the step's place, the same place in an
+ * earlier play stands for it.
+ */
 function shows(sequence: SequenceData, change: TurnChange): boolean {
-  const motion = sequence.steps[change.index]?.motions?.[change.hand];
+  const at = change.index % sequence.steps.length;
+  const motion = sequence.steps[at]?.motions?.[change.hand];
   return (
     motion !== undefined &&
     sameTurns(motion.turns, change.turns) &&

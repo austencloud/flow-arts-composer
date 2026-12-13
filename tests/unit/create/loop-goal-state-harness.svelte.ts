@@ -46,9 +46,21 @@ function fakeWorkshop(): LoopStepWorkshop {
     seed,
     sequence: finished,
     partLength: seed.steps.length,
+    passLength: finished.steps.length,
+    runs: 1,
     changes: [],
     backwards: [],
   });
+  const make = async (sequence: SequenceData, chosen: LoopRecipe) => {
+    const twice = {
+      ...sequence,
+      steps: [
+        ...sequence.steps,
+        ...sequence.steps.map((step) => ({ ...step, id: `${step.id}'` })),
+      ],
+    };
+    return describe(chosen, FORM, twice, sequence);
+  };
   return {
     formAt: (sequence: SequenceData) =>
       sequence.steps.at(-1)?.id.startsWith("x") ? FORM : null,
@@ -61,15 +73,9 @@ function fakeWorkshop(): LoopStepWorkshop {
     closingStartGroups: (sequence: SequenceData, chosen: LoopRecipe) =>
       closingStartGroups(chosen, start(sequence)),
     describe,
-    async make(sequence: SequenceData, chosen: LoopRecipe) {
-      const twice = {
-        ...sequence,
-        steps: [
-          ...sequence.steps,
-          ...sequence.steps.map((step) => ({ ...step, id: `${step.id}'` })),
-        ],
-      };
-      return describe(chosen, FORM, twice, sequence);
+    make,
+    async attempt(sequence: SequenceData, chosen: LoopRecipe) {
+      return { made: await make(sequence, chosen), repeats: false };
     },
   } as unknown as LoopStepWorkshop;
 }
@@ -81,6 +87,9 @@ export interface LoopGoalHarness {
   readonly sequence: SequenceData | null;
   /** How many changes the tab put on the grid with an Undo stop. */
   readonly applies: number;
+  /** Picks steps on the grid by step number, as a press or a multi-pick would. */
+  pick(...stepNumbers: number[]): void;
+  readonly picked: readonly number[];
   destroy(): void;
 }
 
@@ -98,6 +107,7 @@ export function createLoopGoalHarness(
 ): LoopGoalHarness {
   let sequence = $state.raw<SequenceData | null>(first);
   let applies = 0;
+  let picked = $state.raw<readonly number[]>([]);
   const memory: LoopTabMemory = {
     loadRecipe: () => chosen,
     saveRecipe: () => {},
@@ -125,6 +135,12 @@ export function createLoopGoalHarness(
         startOver() {
           sequence = null;
         },
+        get picked() {
+          return picked;
+        },
+        clearSelection() {
+          picked = [];
+        },
       },
       onFailure: () => {},
     });
@@ -139,6 +155,12 @@ export function createLoopGoalHarness(
     },
     get applies() {
       return applies;
+    },
+    pick(...stepNumbers) {
+      picked = stepNumbers;
+    },
+    get picked() {
+      return picked;
     },
     destroy,
   };

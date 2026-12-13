@@ -46,6 +46,7 @@ import type { ConstructOptionAudition } from "#lib/shared/create/domain/construc
 import type { LoopGoalDisplay } from "#lib/shared/create/domain/loop-goal-display.js";
 import { logSequenceActionsOpened } from "#lib/shared/create/analytics/sequence-action-events.js";
 import type { SequenceActionsOpenSource } from "#lib/shared/create/domain/sequence-action-types.js";
+import type { ResolvedPropConfig } from "#lib/shared/foundation/services/recorded-prop-intent.js";
 
 // A plain import is safe: create-module-state-ref only imports types, so there
 // is no runtime cycle back to this file. It used to be a lazy require(), which
@@ -233,6 +234,12 @@ export interface PanelCoordinationState {
 
   openSaveToLibraryPanel(): void;
   closeSaveToLibraryPanel(): void;
+
+  /** The props the save view is about to save, which the card and the
+   *  animation beside it draw. Null while the save view is closed, so the
+   *  workspace goes back to the account's own props. */
+  get savePreviewProps(): ResolvedPropConfig | null;
+  setSavePreviewProps(config: ResolvedPropConfig | null): void;
 
   // Video Record Panel State
   get isVideoRecordPanelOpen(): boolean;
@@ -489,6 +496,9 @@ export function createPanelCoordinationState(): PanelCoordinationState {
   // Save to Library panel state (persisted — survives dev HMR / refresh so the
   // panel isn't closed out from under the user mid-edit, matching export/editor)
   let isSaveToLibraryPanelOpen = $state(saveToLibraryPanelPersistence.load());
+  // Set by the save view while it is open. Not persisted: the view sets it
+  // again from its own Props row when it comes back after a refresh.
+  let savePreviewProps = $state.raw<ResolvedPropConfig | null>(null);
 
   // Video record panel state (persisted)
   let isVideoRecordPanelOpen = $state(videoRecordPanelPersistence.load());
@@ -891,11 +901,25 @@ export function createPanelCoordinationState(): PanelCoordinationState {
       if (workspacePlaybackPreparationError) dropWorkspacePlayback();
       restoreStepEditorAfterPlayback = false;
       closeAllPanels();
+      // A pick from the last save must not flash on the card before the view
+      // sets this save's props.
+      savePreviewProps = null;
       isSaveToLibraryPanelOpen = true;
     },
 
     closeSaveToLibraryPanel() {
       isSaveToLibraryPanelOpen = false;
+    },
+
+    // Read through the open flag, so every way out of the save view (Cancel,
+    // Escape, a save, another panel taking over) puts the card back on the
+    // account's props without each of them having to clear it.
+    get savePreviewProps() {
+      return isSaveToLibraryPanelOpen ? savePreviewProps : null;
+    },
+
+    setSavePreviewProps(config: ResolvedPropConfig | null) {
+      savePreviewProps = config;
     },
 
     // Video Record Panel Getters

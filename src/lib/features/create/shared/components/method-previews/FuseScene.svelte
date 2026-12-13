@@ -30,11 +30,15 @@
    *
    * Each turn is a Regenerate (2026-10-10): one hand gets a new path from
    * Fuse's own path maker while the other keeps its own, red first, then
-   * blue, so a new pair forms each turn. The next pair is made and drawn
-   * into the hidden sources while the scene rests, and the fused row takes
+   * blue, so a new pair forms each turn. The next pair is made while the
+   * scene rests and drawn whole out of sight, its fused cells as well as its
+   * halves; only then do the hidden sources take it, and the fused row takes
    * it while it is faded out. The kept hand's halves show the very steps
    * they showed before; the new hand's arrive a beat later with a small pop.
-   * A pair not made yet, or a maker that fails, replays the current pair.
+   * A pair not made yet, not fully drawn yet, or a maker that fails replays
+   * the current pair. A fused cell can need arrow drawings and placements
+   * its halves never fetched, and a pair taken before they arrived rested
+   * with those arrows missing for seconds on a slow connection (2026-12-12).
    *
    * Finished picture: the latest pair's fused steps, both hands, with their
    * arrows.
@@ -104,8 +108,13 @@
 
   /** The pair the fused row shows. Null is the demo's own two hands. */
   let pair: FusePreviewPair | null = null;
-  /** A pair made while a turn played. The sources take it at rest. */
+  /** A pair made while a turn played. It starts drawing at rest. */
   let upcoming: FusePreviewPair | null = null;
+  /** The pair drawing out of sight, fused cells and halves alike. */
+  let preloading: FusePreviewPair | null = null;
+  /** The steps the hidden preload layer draws. Empty while none is drawing. */
+  let preloadFrames = $state.raw<typeof restFrames>([]);
+  let preloadEpoch = $state(0);
   /** The pair the hidden sources show, which the next turn fuses. */
   let staged: FusePreviewPair | null = null;
   /** The hand the next new pair gives a new path. */
@@ -123,18 +132,28 @@
   /** Animations a turn started, so settle can end them. */
   let animations: Animation[] = [];
 
+  /** Prefix for the cells of the pair drawing out of sight. */
+  const PRELOAD = "preload:";
+
   /**
    * The cells the template draws right now: each fused step that has a cell,
-   * and each source whose step has a frame. Empty while there is no layout.
+   * each source whose step has a frame, and the same again for a pair drawing
+   * out of sight. Empty while there is no layout.
    */
   const renderedCells = $derived.by(() => {
     if (!layout) return [];
     const keys: string[] = [];
-    for (const index of fusedFrames.keys()) {
-      if (layout.combined[index]) keys.push(`fused:${index}`);
+    for (const [frames, prefix] of [
+      [fusedFrames, ""],
+      [preloadFrames, PRELOAD],
+    ] as const) {
+      for (const index of frames.keys()) {
+        if (layout.combined[index]) keys.push(`${prefix}fused:${index}`);
+      }
     }
     for (const source of sources) {
       if (sourceFrames[source.step]) keys.push(source.key);
+      if (preloadFrames[source.step]) keys.push(`${PRELOAD}${source.key}`);
     }
     return keys;
   });
@@ -143,19 +162,27 @@
     readyCells.add(cell);
   }
 
-  const isFused = (cell: string) => cell.startsWith("fused:");
+  type CellGroup = "fused" | "source" | "preload";
 
-  /** True once every fused cell (or every source) shown has drawn. */
-  function drawn(fused: boolean): boolean {
-    return renderedCells
-      .filter((cell) => isFused(cell) === fused)
-      .every((cell) => readyCells.has(cell));
+  function groupOf(cell: string): CellGroup {
+    if (cell.startsWith(PRELOAD)) return "preload";
+    return cell.startsWith("fused:") ? "fused" : "source";
   }
 
-  /** The fused cells (or the sources) start drawing new steps. */
-  function forget(fused: boolean): void {
+  /** The cells of one group the template draws right now. */
+  function cellsOf(group: CellGroup): string[] {
+    return renderedCells.filter((cell) => groupOf(cell) === group);
+  }
+
+  /** True once every cell of the group shown has drawn. */
+  function drawn(group: CellGroup): boolean {
+    return cellsOf(group).every((cell) => readyCells.has(cell));
+  }
+
+  /** The group's cells start drawing new steps. */
+  function forget(group: CellGroup): void {
     for (const cell of [...readyCells]) {
-      if (isFused(cell) === fused) readyCells.delete(cell);
+      if (groupOf(cell) === group) readyCells.delete(cell);
     }
   }
 
@@ -165,7 +192,8 @@
    * the scene first drew.
    */
   async function makeNextPair(): Promise<void> {
-    if (making || upcoming || staged || makerFailed || destroyed) return;
+    if (making || upcoming || preloading || staged || makerFailed || destroyed)
+      return;
     making = true;
     try {
       const { demoFusePair, swapFuseHand } =
@@ -182,15 +210,37 @@
     }
   }
 
-  /** At rest, the hidden sources draw the next pair for the next turn. */
+  /** At rest, the next pair starts drawing out of sight. */
   function stageUpcoming(): void {
     if (!upcoming || phase !== "rest") return;
-    staged = upcoming;
+    preloading = upcoming;
     upcoming = null;
+    preloadFrames = preloading.frames;
+    preloadEpoch += 1;
+    forget("preload");
+  }
+
+  /** The pair drawn out of sight goes to the hidden sources for the next turn. */
+  function promote(): void {
+    if (!preloading) return;
+    staged = preloading;
+    preloading = null;
+    preloadFrames = [];
+    forget("preload");
     sourceFrames = staged.frames;
     sourceEpoch += 1;
-    forget(false);
+    forget("source");
   }
+
+  // Once every cell of the pair drawing out of sight has drawn, at rest, the
+  // hidden sources take it. Until then a turn replays the pair on show.
+  $effect(() => {
+    if (phase !== "rest" || preloadFrames.length === 0) return;
+    const cells = cellsOf("preload");
+    if (cells.length === 0 || !cells.every((cell) => readyCells.has(cell)))
+      return;
+    untrack(promote);
+  });
 
   onDestroy(() => {
     destroyed = true;
@@ -201,7 +251,7 @@
   // layout changes, not only when a cell reports.
   $effect(() => {
     if (announced) return;
-    const cells = renderedCells;
+    const cells = renderedCells.filter((cell) => groupOf(cell) !== "preload");
     if (cells.length === 0) return;
     if (!cells.every((cell) => readyCells.has(cell))) return;
     announced = true;
@@ -289,13 +339,19 @@
     });
     if (sources.length === 0 || halves.length !== sources.length) return;
     const timing = FUSE_PREVIEW_TIMING;
-    // The pair the hidden sources drew fuses this turn. Sources still
-    // drawing it get a moment; the turn then plays what they show.
+    // The pair the hidden sources drew fuses this turn; one still drawing
+    // out of sight waits for a later turn. Sources redrawing it from what
+    // the preload fetched get a moment; the turn then plays what they show.
     const next = staged;
     phase = "fusing";
     sliding = false;
-    if (next && !drawn(false)) {
-      await waitUntil(run, () => drawn(false), FUSE_PREVIEW_DRAW_WAIT_MS, 16);
+    if (next && !drawn("source")) {
+      await waitUntil(
+        run,
+        () => drawn("source"),
+        FUSE_PREVIEW_DRAW_WAIT_MS,
+        16
+      );
       if (run.aborted) return;
     }
 
@@ -314,7 +370,7 @@
       pair = next;
       fusedFrames = next.frames;
       fusedEpoch += 1;
-      forget(true);
+      forget("fused");
       swapSide = nextFuseSwap(swapSide);
       void makeNextPair();
     }
@@ -352,7 +408,7 @@
     // them. A fused row still drawing a new pair has no targets yet, so its
     // halves keep their own layout and the merge snaps, as it once did.
     sliding = true;
-    if (drawn(true)) glideIntoPlace(halves, fused);
+    if (drawn("fused")) glideIntoPlace(halves, fused);
     const slides: Animation[] = [];
     for (const { source, piece } of halves) {
       const slide = track(
@@ -371,7 +427,7 @@
       run,
       () =>
         slides.every((slide) => slide.playState === "finished") &&
-        (!next || drawn(true)),
+        (!next || drawn("fused")),
       250,
       16
     );
@@ -481,6 +537,54 @@
         </div>
       {/if}
     {/each}
+    {#if preloadFrames.length > 0}
+      <!-- The next pair, drawn whole where no one sees it: the fused cells
+           as a turn first shows them, and the halves. -->
+      <div class="preload" aria-hidden="true">
+        {#each preloadFrames as frame, index (index)}
+          {@const cell = layout.combined[index]}
+          {#if cell}
+            <div
+              class="cell"
+              style:left="{cell.x}px"
+              style:top="{cell.y}px"
+              style:width="{cell.size}px"
+              style:height="{cell.size}px"
+            >
+              <MethodPreviewPictograph
+                data={frame.step}
+                motionStartData={frame.motionStartData}
+                motionProgress={0}
+                readyEpoch={preloadEpoch}
+                onReady={() => handleReady(`${PRELOAD}fused:${index}`)}
+              />
+            </div>
+          {/if}
+        {/each}
+        {#each sources as source (source.key)}
+          {@const frame = preloadFrames[source.step]}
+          {#if frame}
+            <div
+              class="cell"
+              style:left="{source.rect.x}px"
+              style:top="{source.rect.y}px"
+              style:width="{source.rect.size}px"
+              style:height="{source.rect.size}px"
+            >
+              <MethodPreviewPictograph
+                data={frame.step}
+                visibleHand={source.hand}
+                transparentBackground={source.onTop}
+                motionStartData={frame.motionStartData}
+                motionProgress={0}
+                readyEpoch={preloadEpoch}
+                onReady={() => handleReady(`${PRELOAD}${source.key}`)}
+              />
+            </div>
+          {/if}
+        {/each}
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -498,6 +602,14 @@
 
   .cell {
     position: absolute;
+  }
+
+  /* Laid out and drawn, so its files load, but never painted. */
+  .preload {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    pointer-events: none;
   }
 
   /* The one-hand sources rest out of sight; a turn brings them in. */

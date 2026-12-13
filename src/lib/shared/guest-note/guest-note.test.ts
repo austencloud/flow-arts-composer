@@ -222,10 +222,10 @@ describe("guestNote", () => {
       trigger: "create",
     });
 
-    note.close("not_now");
+    note.close("close");
     expect(note.open).toBe(false);
     expect(mocks.capture).toHaveBeenCalledWith("guest_note_closed", {
-      how: "not_now",
+      how: "close",
     });
 
     // A later page load never shows it again.
@@ -279,7 +279,7 @@ describe("guestNote", () => {
   });
 
   it("starts the one-day quiet however it is closed", async () => {
-    for (const how of ["not_now", "close", "escape"] as const) {
+    for (const how of ["close", "escape"] as const) {
       mocks.recordNotNow.mockClear();
       vi.resetModules();
       localStorage.clear();

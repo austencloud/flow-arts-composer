@@ -176,6 +176,21 @@ import {
 } from "@tka/sequence-engine/loop";
 import { toEngineLOOPType } from "#lib/shared/create/services/loop-name.js";
 
+/**
+ * The steps fit the LOOP's ending but look the same after one of its
+ * changes, so they come out in fewer parts than the LOOP's name promises.
+ * The LOOP tab tells the person this instead of saying nothing.
+ */
+export class LoopStepsRepeatError extends Error {
+  constructor(
+    readonly parts: number,
+    readonly needed: number
+  ) {
+    super(`These steps repeat in ${parts} parts, fewer than the LOOP needs`);
+    this.name = "LoopStepsRepeatError";
+  }
+}
+
 export class SequenceExtender {
   constructor(
     private reversalDetector: ReversalDetector,
@@ -360,8 +375,9 @@ export class SequenceExtender {
       completion.steps.filter((step) => step.stepNumber > 0).length /
       completion.seedStepCount;
     if (repeats < completion.structuralExpansionMultiplier) {
-      throw new Error(
-        `These steps repeat in ${repeats} parts, fewer than the LOOP needs`
+      throw new LoopStepsRepeatError(
+        repeats,
+        completion.structuralExpansionMultiplier
       );
     }
     const derivedStepNumbers = new Set(completion.derivedStepIndices);

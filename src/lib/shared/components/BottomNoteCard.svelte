@@ -3,7 +3,10 @@
 
   The shared frame for a non-modal card that rises above the bottom bar:
   the install card and the returning-guest note. A header (picture, title,
-  close), the owner's body, then a quiet and a strong button. Nothing behind
+  close), the owner's body, then a quiet and a strong button. A card with no
+  quiet button (the returning-guest note) is the plain form: no picture
+  needed, and its one button sits beside the body on the same row, so the
+  card stays about half as tall; the close button is its "not now". Nothing behind
   it is blocked; the close button, the quiet button, and Escape while focus
   is inside the card put it away. It sits below drawers, sheets and modals.
 
@@ -33,8 +36,9 @@
     onClose: () => void;
     /** Defaults to onClose. */
     onEscape?: () => void;
-    secondaryLabel: string;
-    onSecondary: () => void;
+    /** Leave both out for the plain form: one button, beside the body. */
+    secondaryLabel?: string;
+    onSecondary?: () => void;
     primaryLabel: string;
     onPrimary: () => void;
     /** Read out politely when the card opens; cleared when it closes. */
@@ -66,6 +70,8 @@
   function handleKeydown(event: KeyboardEvent) {
     if (event.key === "Escape") (onEscape ?? onClose)();
   }
+
+  const plain = $derived(!secondaryLabel || !onSecondary);
 </script>
 
 <div class="sr-only" aria-live="polite" aria-atomic="true">
@@ -78,6 +84,7 @@
   <aside
     {...rest}
     class="note-card {className}"
+    class:plain
     class:desktop={desktopSidebarState.isVisible}
     aria-labelledby={titleId}
     onkeydown={handleKeydown}
@@ -92,16 +99,25 @@
       </button>
     </div>
 
-    {@render children?.()}
+    {#if plain}
+      <div class="card-row">
+        <div class="card-body">{@render children?.()}</div>
+        <button class="action primary" onclick={onPrimary}>
+          {primaryLabel}
+        </button>
+      </div>
+    {:else}
+      {@render children?.()}
 
-    <div class="card-actions">
-      <button class="action secondary" onclick={onSecondary}>
-        {secondaryLabel}
-      </button>
-      <button class="action primary" onclick={onPrimary}>
-        {primaryLabel}
-      </button>
-    </div>
+      <div class="card-actions">
+        <button class="action secondary" onclick={onSecondary}>
+          {secondaryLabel}
+        </button>
+        <button class="action primary" onclick={onPrimary}>
+          {primaryLabel}
+        </button>
+      </div>
+    {/if}
   </aside>
 {/if}
 
@@ -202,6 +218,53 @@
       var(--theme-accent, #6366f1),
       var(--theme-accent-strong, #8b5cf6)
     );
+  }
+
+  /* Plain form: the body and its one button share a row. When the words are
+     too long for that (narrow phone, long language), the button drops under
+     them, at the end of the row, rather than squeezing the text into three lines. */
+  .card-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .card-body {
+    flex: 1 1 8.5rem;
+    min-width: 0;
+    /* Two even lines, never one word left alone on the second. */
+    text-wrap: balance;
+  }
+
+  /* Korean breaks between words, never inside one. */
+  .card-body:lang(ko) {
+    word-break: keep-all;
+  }
+
+  .card-row .action {
+    flex: 0 0 auto;
+    max-width: 100%;
+    margin-inline-start: auto;
+    padding-inline: 18px;
+  }
+
+  .note-card.plain .card-header {
+    /* The close button is taller than the title; let the row hug it so the
+       title sits level with the X and the card stays short. */
+    margin-block: -6px -4px;
+  }
+
+  /* Off the phone (short side 600px or more) a control is at least 44px. */
+  @media (min-width: 600px) and (min-height: 600px) {
+    .note-card.plain .close-btn {
+      width: var(--min-touch-target);
+      height: var(--min-touch-target);
+    }
+
+    .note-card.plain .action {
+      min-height: var(--min-touch-target);
+    }
   }
 
   .action:focus-visible,

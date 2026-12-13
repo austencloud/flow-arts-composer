@@ -2,10 +2,12 @@
  * The returning-guest note's one owner: whether it shows, and its analytics.
  *
  * A guest (no full account) who opens the app on a later day than their
- * first gets one short note from Austen inviting them to make an account.
+ * first gets one short note saying their work is on this device only, with
+ * one button to make an account.
  * Shown once, ever, on that device. "Later day" is counted only in this
  * browser's storage (guest-note-memory.ts); nothing new is sent anywhere.
- * Austen picked the design (B, signed by him) and the wording on 2026-11-14.
+ * Austen picked the plain form (A: one line, one button, the close button
+ * as the "not now") on 2026-12-12, replacing his signed note of 2026-11-14.
  *
  * Turn-taking with the install card: Create calls `offer()` first at the
  * moment it would offer the install card; when the note shows, the install
@@ -21,7 +23,9 @@
  *
  * Events (all carry the `display_mode` super property from posthog.ts):
  *   guest_note_shown     { trigger: create | browse }
- *   guest_note_closed    { how: not_now | close | escape }
+ *   guest_note_closed    { how: close | escape }. "not_now" was a third
+ *                        value until 2026-12-12, when the note lost its
+ *                        Not now button; older events may still carry it.
  *   guest_note_account   tapped Create account; the sign-up sheet then
  *                        reports with origin "returning-guest"
  */
@@ -43,7 +47,7 @@ import {
   writeGuestNoteMemory,
 } from "./guest-note-memory";
 
-export type GuestNoteClose = "not_now" | "close" | "escape";
+export type GuestNoteClose = "close" | "escape";
 export type GuestNoteTrigger = "create" | "browse";
 
 let open = $state(false);

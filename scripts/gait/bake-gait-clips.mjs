@@ -27,7 +27,9 @@ const FPS = 60;
 const G = 9.81;
 
 const STEPS = [
-  { name: "walk", file: "Standard_Walk.fbx", samples: 64, cycle: [0.9, 1.4] },
+  // Its left arm swings in across the thigh and the right does not: a third of the way to its own mirror, the left hand
+  // stays out of the leg and the feet still meet the stairs where they did.
+  { name: "walk", file: "Standard_Walk.fbx", samples: 64, cycle: [0.9, 1.4], even: 0.3 },
   { name: "run", file: "Slow_Run.fbx", samples: 48, cycle: [0.55, 0.9] },
   // A run round a curve to the left, seen as if straight on: the lean into it and where the feet go are kept, and how fast it turned.
   { name: "runBend", file: "Run_Forward_Arc_Left.fbx", samples: 48, cycle: [0.6, 0.74], bend: true },
@@ -65,9 +67,9 @@ const MOVES = [
   // Of the archive's standing jumps, the one with both feet together in the air, a short dip and a soft landing; the arms swing back, then up.
   { name: "jump", file: "Jumping_9.fbx", from: 0.4, to: 2.2, air: true },
   // A real leap from a run, the legs split. The archive's other one holds both hands up in front of the face, aiming. This
-  // one's arms fly out straight, so they are blended most of the way to the run's own as it lands on the left foot: the arm
-  // opposite the leading leg forward, the elbows bent.
-  { name: "leap", file: "Running_Jump.fbx", from: 0, to: 0.9, air: true, travel: true, calmArms: { toward: "run", at: 0, by: 0.8 } },
+  // one's arms fly out straight, so they are blended most of the way to the run's own, the elbows bent: the run's arms
+  // three eighths into its cycle, the right one back, where the rising right knee does not come up into the hand.
+  { name: "leap", file: "Running_Jump.fbx", from: 0, to: 0.9, air: true, travel: true, calmArms: { toward: "run", at: 0.375, by: 0.9 } },
   { name: "fall", file: "Fall_A_Loop.fbx", loop: true, floating: true },
   { name: "landRun", file: "Fall_A_Land_To_Run_Forward.fbx", from: 0, to: 0.9333, travel: true },
   { name: "landHard", file: "Hard_Landing.fbx", from: 0.03, to: 2 },
@@ -589,14 +591,14 @@ function withRestArms(frames, { middle, toward, free, by }, skeleton) {
   });
 }
 
-/** A step halfway to its own mirror half a cycle on: the same on both sides. */
-function evened(frames, skeleton) {
+/** A step part way (by default halfway, the same on both sides) to its own mirror half a cycle on. */
+function evened(frames, skeleton, by = 0.5) {
   const n = frames.length;
   const mirrors = frames.map((f) => mirrored(f.q, skeleton));
   return frames.map((f, i) => {
     const other = (i + n / 2) % n;
     const p = frames[other].p.clone().setX(-frames[other].p.x);
-    return { ...f, q: f.q.map((q, x) => q.clone().slerp(mirrors[other][x], 0.5)), p: f.p.clone().lerp(p, 0.5) };
+    return { ...f, q: f.q.map((q, x) => q.clone().slerp(mirrors[other][x], by)), p: f.p.clone().lerp(p, by) };
   });
 }
 
@@ -781,7 +783,7 @@ for (const spec of STEPS) {
   const found = findCycle(result.skeleton.bones, frames, Math.round(spec.cycle[0] * FPS), Math.round(spec.cycle[1] * FPS));
   const cycle = closeCycle(frames, found);
   const r = resample(cycle, contacts(cycle, rest), spec.samples);
-  if (spec.even) Object.assign(r, evenedSides(r), { frames: evened(r.frames, result.skeleton) });
+  if (spec.even) Object.assign(r, evenedSides(r), { frames: evened(r.frames, result.skeleton, spec.even === true ? 0.5 : spec.even) });
   if (spec.arms) r.frames.forEach((f, i) => (f.q = withStepArms(f.q, i / spec.samples, spec.arms, result.skeleton, spec.bearing)));
   baked[spec.name] = r.frames;
   if (spec.armsOnly) continue;

@@ -84,13 +84,25 @@ describe("a turn changed by hand on a made LOOP", () => {
     expect(h.sequence).toBe(made);
   });
 
-  it("still says it is no longer a LOOP when it would need a longer one", async () => {
+  it("goes to every repeat when the LOOP must play more often", async () => {
     const h = await madeByMake("half", "swapped");
-    const edited = turnByHand(h.sequence!, 3, RIGHT, 0.5);
+    const made = h.sequence!;
+    const edited = turnByHand(made, 3, RIGHT, 0.5);
 
     h.show(edited);
-    await until(() => h.state.broken);
-    expect(h.sequence).toBe(edited);
+    await until(() => h.sequence !== edited);
+
+    expect(h.state.broken).toBe(false);
+    expect(h.sequence!.steps).toHaveLength(16);
+    expect(h.state.made?.passLength).toBe(4);
+    expect(h.state.made?.runs).toBe(4);
+
+    // Undo puts back the LOOP as it was made, playing once.
+    h.show(made);
+    await idle();
+    expect(h.state.broken).toBe(false);
+    expect(h.sequence).toBe(made);
+    expect(h.state.made?.runs).toBe(1);
   });
 
   // Carrying the turn from the last whole LOOP would drop the flip without a

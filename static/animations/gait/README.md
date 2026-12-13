@@ -77,7 +77,11 @@ following, and no frame is drawn by hand.
 
 - Steps: one seamless cycle cut out of the clip and resampled evenly, the left
   foot's touchdown at phase 0 and the right foot's at 0.5, the travel turned
-  onto +Z and the steady part of it taken out.
+  onto +Z and the steady part of it taken out. The walk is taken 0.3 of the way
+  to its own mirror half a cycle on: its left arm swings in across the thigh and
+  the right does not, and on the cast's body the left fingers went 3 cm into the
+  leg each step; now 1.9. Halfway it is 1.5, but a foot then leaves a step
+  before the other lands on the way down stairs.
 - Steps to the side and back: cut as the other steps are, the travel turned onto
   +Z like theirs, and which way the body goes from the way it faces kept beside
   it (`bearing`). Only left is recorded; right is its mirror, half a cycle on.
@@ -122,10 +126,11 @@ following, and no frame is drawn by hand.
   their own mirror half a cycle on. Upright arms alone hang down into the
   raised thighs.
 - Jump from a run: the archive's leap with the legs split. Its arms fly out
-  straight, so they are blended 0.8 toward the run's own where it lands on the
-  left foot: the arm opposite the leading leg forward, the elbows bent. The
-  archive's other jump from a run holds both hands up in front of the face, as
-  if aiming.
+  straight, so they are blended 0.9 toward the run's own three eighths into its
+  cycle, the elbows bent and the right arm back: there the rising right knee
+  stays clear of the right hand, which went 6 cm into the thigh with the run's
+  arms from the start of its cycle. The archive's other jump from a run holds both
+  hands up in front of the face, as if aiming.
 - Roll from a run: the archive's shoulder roll, over the left shoulder with the
   head tucked, from the crouch it dives out of; it comes up into a run on the
   archive's roll into a run, mirrored. At 0.85 s into the first and 0.95 s

@@ -62,6 +62,7 @@ vi.mock("../context/create-module-context", () => ({
     panelState: {
       isWorkspacePreviewChosen: false,
       stopWorkspacePlayback: vi.fn(),
+      setSavePreviewProps: vi.fn(),
     },
   }),
 }));

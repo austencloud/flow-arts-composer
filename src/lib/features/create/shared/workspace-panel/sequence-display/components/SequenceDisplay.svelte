@@ -11,6 +11,13 @@
     MandalaRenderOptions,
   } from "#lib/shared/mandala/domain/mandala-types.js";
   import StepGrid from "./StepGrid.svelte";
+  import {
+    shownStepNumber,
+    foldedTo,
+    shownSteps,
+  } from "#lib/shared/create/domain/loop-goal-display.js";
+  import { opaqueFade } from "#lib/shared/transitions/motion.js";
+  import { DURATION } from "#lib/shared/transitions/transitions.js";
   import { sequenceGridJoin } from "#lib/shared/grid-join/sequence-grid-join.js";
   import { loopDetector as circularLoopDetector } from "#lib/features/create/generate/circular/services/loop-detector.js";
   import { createComponentLogger } from "#lib/shared/utils/debug-logger.js";
@@ -111,6 +118,12 @@
       ? null
       : (loopGoal?.pending ?? null)
   );
+  // A made LOOP that runs its pass several times shows one pass, with a line
+  // under the grid that opens the rest. The card about to be saved shows
+  // every step.
+  const fold = $derived(
+    panelState.isSaveToLibraryPanelOpen ? null : (loopGoal?.fold ?? null)
+  );
 
   // Duration pattern preview renders on this same editable timeline: while a
   // preview session is active, the grid shows the previewed durations without
@@ -120,6 +133,16 @@
     isDurationPreviewMode && panelState.previewSequence
       ? panelState.previewSequence
       : currentSequence
+  );
+  // A number, so a fold rebuilt at the same size hands the grid the same list
+  // and its flourishes run to their end.
+  const folded = $derived(foldedTo(fold));
+  const stepsOnGrid = $derived(
+    shownSteps(displaySequence?.steps ?? [], folded)
+  );
+  // While folded, the trail pictures still draw the LOOP's whole figure.
+  const figureSteps = $derived(
+    folded === null ? null : (displaySequence?.steps ?? null)
   );
 
   // Multi-select highlight: paint every batch-selected beat with the accent
@@ -255,8 +278,10 @@
   <div class="content-wrapper">
     <div class="label-and-beatframe-unit">
       <div class="step-grid-wrapper" class:shift-mode={isShiftStartMode}>
+        <!-- While the save view is open the card draws the props being saved
+             (panelState.savePreviewProps); otherwise the account's own. -->
         <StepGrid
-          steps={displaySequence?.steps ?? []}
+          steps={stepsOnGrid}
           gridJoin={sequenceGridJoin(displaySequence)}
           arrivalSequence={displaySequence}
           {optionAudition}
@@ -273,7 +298,7 @@
           {historyTransition}
           {historyTransitionEpoch}
           {shouldOrbitAroundCenter}
-          {practiceStepNumber}
+          practiceStepNumber={shownStepNumber(practiceStepNumber, fold)}
           {isSideBySideLayout}
           {activeMode}
           {builderHopProgress}
@@ -289,11 +314,37 @@
           manualColumnCount={loopAlignedColumnCount}
           {pendingRepeat}
           partLength={loopGoal?.partLength ?? null}
+          openedFrom={loopGoal?.openedFrom ?? null}
+          {figureSteps}
           sequenceWord={currentDisplayWord}
           observeScroll={!panelState.workspacePlayback}
           shrinkToFit={panelState.isSaveToLibraryPanelOpen}
+          leftPropTypeOverride={panelState.savePreviewProps?.leftPropType}
+          rightPropTypeOverride={panelState.savePreviewProps?.rightPropType}
         />
       </div>
+      {#if fold && !isClearing}
+        <div
+          class="runs-room"
+          transition:opaqueFade={{ duration: DURATION.normal }}
+        >
+          <button
+            type="button"
+            class="runs-line"
+            aria-expanded={fold.open}
+            aria-label="{fold.line}, {fold.count}"
+            onclick={fold.toggle}
+          >
+            <span class="runs-words">{fold.line}</span>
+            <span class="runs-count">{fold.count}</span>
+            <i
+              class="fas fa-chevron-down"
+              class:open={fold.open}
+              aria-hidden="true"
+            ></i>
+          </button>
+        </div>
+      {/if}
     </div>
   </div>
 </div>
@@ -359,12 +410,95 @@
       0 0 20px rgba(6, 182, 212, 0.2);
   }
 
+  /* The runs line under a folded LOOP: as wide as the grid's box, in the
+     LOOP tab's quiet button look. It takes its height from the grid at once
+     and only fades, so the grid never animates its size. */
+  .runs-room {
+    container: runs-line / inline-size;
+    flex: none;
+    width: 100%;
+  }
+
+  .runs-line {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    /* Its own minimum too: the site-wide button minimum is 40px on a phone
+       and would stretch it past the token. */
+    height: var(--alt-touch-target, 36px);
+    min-height: var(--alt-touch-target, 36px);
+    padding: 0 0.875rem;
+    border: 1px solid var(--theme-stroke);
+    border-radius: 1.375rem;
+    background: var(--theme-card-bg);
+    color: var(--theme-text);
+    font-family: inherit;
+    cursor: pointer;
+    transition: background-color var(--duration-normal) var(--ease-out);
+  }
+
+  .runs-words {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--font-size-min, 14px);
+    font-weight: 600;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .runs-count,
+  .runs-line i {
+    flex: none;
+    color: var(--theme-text-dim);
+    font-size: var(--font-size-compact, 12px);
+    white-space: nowrap;
+  }
+
+  .runs-line i {
+    transition: transform var(--duration-normal) var(--ease-out);
+  }
+
+  .runs-line i.open {
+    transform: rotate(180deg);
+  }
+
+  /* The count shows only where it fits beside the words on one line; the
+     words and the arrow always show. */
+  @container runs-line (width < 24rem) {
+    .runs-count {
+      display: none;
+    }
+  }
+
+  @media (min-width: 48rem) and (min-height: 34rem) {
+    .runs-line {
+      height: var(--min-touch-target, 44px);
+      min-height: var(--min-touch-target, 44px);
+    }
+  }
+
+  @media (hover: hover) {
+    .runs-line:hover {
+      background: var(--theme-card-hover-bg);
+    }
+  }
+
+  .runs-line:focus-visible {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
+  }
+
   /* Accessibility: Respect user's motion preferences */
   @media (prefers-reduced-motion: reduce) {
     .sequence-container,
     .content-wrapper,
     .label-and-beatframe-unit,
-    .step-grid-wrapper {
+    .step-grid-wrapper,
+    .runs-line,
+    .runs-line i {
       transition: none;
     }
   }

@@ -1,11 +1,15 @@
 <!--
   GuestNoteCard.svelte
 
-  The one-time note for a guest who comes back on a later day: a short,
-  friendly invitation from Austen to make a free account. Same spot and look
-  as the install card (BottomNoteCard), never blocking, gone for good after
-  Not now, the close button or Escape. Any of those, and Create account, also
-  start the app's one-day "not now".
+  The one-time note for a guest who comes back on a later day: one plain
+  line saying their work lives on this device only, and one button to make
+  a free account. The close button is the "not now". Same spot and look as
+  the install card (BottomNoteCard, in its plain one-button form), never
+  blocking, gone for good after the close button or Escape. Either of those,
+  and Create account, also start the app's one-day "not now".
+
+  Austen picked this form (A, small and plain) on 2026-12-12; it replaced
+  the signed note with his photo from 2026-11-14.
 
   guestNote (guest-note-state.svelte.ts) owns when it shows and the events.
 -->
@@ -13,10 +17,10 @@
   import BottomNoteCard from "#lib/shared/components/BottomNoteCard.svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { onMount } from "svelte";
-  import { GUEST_SAVE_CAP } from "#lib/shared/auth/domain/guest-access-config.js";
   import { guestNote } from "./guest-note-state.svelte";
 
-  const body = $derived(t("guest_note_body", { count: GUEST_SAVE_CAP }));
+  const heading = $derived(t("guest_note_heading"));
+  const line = $derived(t("guest_note_line"));
 
   // Counts today as a visit day once the page is up.
   onMount(() => guestNote.init());
@@ -26,44 +30,13 @@
   open={guestNote.open}
   class="guest-note"
   titleId="guest-note-title"
-  title={t("guest_note_title")}
-  announce={`${t("guest_note_title")}. ${body}`}
+  title={heading}
+  announce={`${heading}. ${line}`}
   closeLabel={t("action_close")}
   onClose={() => guestNote.close("close")}
   onEscape={() => guestNote.close("escape")}
-  secondaryLabel={t("action_not_now")}
-  onSecondary={() => guestNote.close("not_now")}
   primaryLabel={t("auth_nudge_create_account")}
   onPrimary={() => guestNote.makeAccount()}
 >
-  {#snippet leading()}
-    <img
-      class="face"
-      src="/images/austen-avatar-96.webp"
-      alt=""
-      width="40"
-      height="40"
-    />
-  {/snippet}
-
-  <p class="card-text">{body}</p>
-  <p class="signature">{t("guest_note_signature")}</p>
+  <p class="card-text">{line}</p>
 </BottomNoteCard>
-
-<style>
-  .face {
-    width: 40px;
-    height: 40px;
-    box-sizing: border-box;
-    border: 1px solid var(--theme-stroke);
-    border-radius: 50%;
-    flex-shrink: 0;
-    object-fit: cover;
-  }
-
-  .signature {
-    margin: -4px 0 0;
-    font-size: var(--font-size-compact);
-    color: var(--theme-text-dim);
-  }
-</style>

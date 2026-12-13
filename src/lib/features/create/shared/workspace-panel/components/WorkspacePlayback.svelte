@@ -25,6 +25,8 @@
     onEffectSheetChange,
     theaterActions,
     saving = false,
+    leftPropType = null,
+    rightPropType = null,
   }: {
     sequence: SequenceData;
     active: boolean;
@@ -50,6 +52,10 @@
     /** The save view is open beside the player. Theater's Viewer would close
      *  the form and its Stop repeats the switch's Card, so that column goes. */
     saving?: boolean;
+    /** The props the save view is about to save. Null draws the account's
+     *  own props, as the player always has. */
+    leftPropType?: string | null;
+    rightPropType?: string | null;
   } = $props();
 
   // Sideways on a phone the player is three columns: canvas, a vertical
@@ -218,6 +224,8 @@
       <div class="player-stage" bind:this={playerStage}>
         <InlineAnimationPlayer
           {sequence}
+          {leftPropType}
+          {rightPropType}
           sequenceLoadKey={loadIdentity}
           chrome="minimal"
           fill

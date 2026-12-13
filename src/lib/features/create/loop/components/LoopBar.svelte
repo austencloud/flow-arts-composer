@@ -115,9 +115,15 @@
       return t(readyKey(loop.recipe, loop.form));
     if (loop.stage === "start") return t("create_loop_say_start");
     if (loop.needs) return t(NEEDS[loop.needs]);
-    if (!loop.marks) return t("create_loop_say_any");
+    // Steps that fit the ending but repeat themselves can't become this LOOP,
+    // so "Add steps" alone would leave the person guessing why Make is off.
+    if (!loop.marks)
+      return t(
+        loop.repeats ? "create_loop_say_repeats" : "create_loop_say_any"
+      );
     if (loop.closing) return t(pickKey(loop.closers));
     if (loop.noneClose) return t("create_loop_say_none");
+    if (loop.repeats) return t("create_loop_say_repeats");
     return t("create_loop_say_steps", { mark: MARK });
   });
   const parts = $derived(line.split(MARK));
@@ -241,6 +247,35 @@
         ></span>
       {/each}
     </span>
+    {#snippet lineWords()}
+      {#if needsStart}
+        <p class="needs-words">{line}</p>
+        <button type="button" class="way" onclick={loop.changeStart}>
+          <i class="fas fa-chevron-left" aria-hidden="true"></i>
+          <span>{t("create_loop_change_start")}</span>
+        </button>
+      {:else if wayBack}
+        <button type="button" class="way" onclick={loop.backToMade}>
+          <i class="fas fa-chevron-left" aria-hidden="true"></i>
+          <span>{t("create_loop_done_back")}</span>
+        </button>
+      {:else}
+        <p>
+          {#if loop.broken && !away}
+            <span class="chip" aria-hidden="true">
+              <i class="fas fa-exclamation"></i>
+            </span>
+          {/if}
+          <span class="words"
+            >{#each parts as part, index (index)}{#if index > 0}<span
+                  class="mark"
+                  role="img"
+                  aria-label={shortName}><i class="fas {info.icon}"></i></span
+                >{/if}<span>{part}</span>{/each}</span
+          >
+        </p>
+      {/if}
+    {/snippet}
     <!-- Its width is eased, so the dots slide as the words change. -->
     <div
       class="line"
@@ -253,42 +288,24 @@
         mode="swap"
       >
         <!-- Words that were out of sight stay so as they leave. -->
-        <div
-          class="line-size"
-          class:unseen={quiet}
-          class:needs={needsStart}
-          bind:offsetWidth={lineWidth}
-        >
-          {#if needsStart}
-            <p class="needs-words">{line}</p>
-            <button type="button" class="way" onclick={loop.changeStart}>
-              <i class="fas fa-chevron-left" aria-hidden="true"></i>
-              <span>{t("create_loop_change_start")}</span>
-            </button>
-          {:else if wayBack}
-            <button type="button" class="way" onclick={loop.backToMade}>
-              <i class="fas fa-chevron-left" aria-hidden="true"></i>
-              <span>{t("create_loop_done_back")}</span>
-            </button>
-          {:else}
-            <p>
-              {#if loop.broken && !away}
-                <span class="chip" aria-hidden="true">
-                  <i class="fas fa-exclamation"></i>
-                </span>
-              {/if}
-              <span class="words"
-                >{#each parts as part, index (index)}{#if index > 0}<span
-                      class="mark"
-                      role="img"
-                      aria-label={shortName}
-                      ><i class="fas {info.icon}"></i></span
-                    >{/if}<span>{part}</span>{/each}</span
-              >
-            </p>
-          {/if}
+        <div class="line-size" class:unseen={quiet} class:needs={needsStart}>
+          {@render lineWords()}
         </div>
       </Crossfade>
+    </div>
+    <!-- The words now shown, drawn again out of sight, so the box knows their
+         width. They can't be measured inside the swap: a line that comes back
+         while it is still fading out (after a step, the ready line can show
+         for an instant and give way) returns as it was and never measures
+         again, and the box kept the width of the line that flashed. -->
+    <div class="sizers" aria-hidden="true">
+      <div
+        class="line-size"
+        class:needs={needsStart}
+        bind:offsetWidth={lineWidth}
+      >
+        {@render lineWords()}
+      </div>
     </div>
   </div>
 </header>

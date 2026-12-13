@@ -117,6 +117,8 @@
     arrivalRequest = null,
     edgePadding = 16,
     waiting = null,
+    openedFrom = null,
+    figureSteps = null,
     scrollContainerRef = $bindable(),
   }: {
     steps: ReadonlyArray<StepData> | StepData[];
@@ -182,6 +184,16 @@
       ready: boolean;
       maker: RepeatMaker;
     } | null;
+    /**
+     * Steps from this index on were folded away under a LOOP's runs line and
+     * show now. Each pass of them fades in a moment after the one before.
+     */
+    openedFrom?: number | null;
+    /**
+     * The steps the trail pictures draw, when they are more than the grid
+     * shows: a folded LOOP draws its whole figure. Null draws the grid's own.
+     */
+    figureSteps?: ReadonlyArray<StepData> | null;
     scrollContainerRef?: HTMLElement;
   } = $props();
 
@@ -237,6 +249,69 @@
     madeFrom !== null && !waiting
       ? `${(stepIndex - madeFrom) * REPEAT_STAGGER_MS}ms`
       : "0ms";
+
+  // Opening the runs line brings a LOOP's hidden passes in one after another,
+  // so it reads as the same steps running again. They wait while the first
+  // pass shrinks to its new size, so nothing fades in under it while it is
+  // still large. Only a change seen here plays it: a grid that arrives
+  // already open (back from another tab) just shows every step.
+  let openingFrom = $state<number | null>(null);
+  let lastOpenedFrom: number | null | undefined;
+  $effect.pre(() => {
+    const from = openedFrom;
+    const before = lastOpenedFrom;
+    lastOpenedFrom = from;
+    if (from === null || before !== null) {
+      openingFrom = null;
+      return;
+    }
+    openingFrom = from;
+    const passes = Math.ceil(untrack(() => steps.length) / from);
+    const timer = setTimeout(
+      () => (openingFrom = null),
+      LAYOUT_MOTION_DURATION_MS + passes * REPEAT_STAGGER_MS + REPEAT_SETTLE_MS
+    );
+    return () => clearTimeout(timer);
+  });
+  const isOpening = (stepIndex: number) =>
+    openingFrom !== null && openingFrom > 0 && stepIndex >= openingFrom;
+  function openingFade(stepIndex: number) {
+    const from = openingFrom ?? 1;
+    const pass = Math.floor((stepIndex - from) / from);
+    return {
+      duration: motionDuration(DURATION.fast),
+      delay: motionDuration(
+        LAYOUT_MOTION_DURATION_MS + pass * REPEAT_STAGGER_MS
+      ),
+    };
+  }
+  // The opened passes mostly land in rows of their own, and a cell drawn with
+  // its row would skip its fade, so a cell's fade plays with its row too. Any
+  // other cell still fades only into a row already on screen, as before
+  // (paintedRows, below).
+  function membershipFade(
+    identity: string,
+    stepIndex: number,
+    rowIndex: number
+  ) {
+    if (!isOpening(stepIndex)) {
+      return {
+        duration:
+          rowIndex < paintedRows ? getHistoryMembershipDuration(identity) : 0,
+        dimmedBy: DIMMED_CELL_CLASSES,
+      };
+    }
+    return { ...openingFade(stepIndex), dimmedBy: DIMMED_CELL_CLASSES };
+  }
+  // A row's cell in the left column comes in with the steps of its row while
+  // a LOOP opens, instead of standing there at full strength before them.
+  // Otherwise it appears with its row, as it always has.
+  function columnFade(rowIndex: number) {
+    const first = timelineCells[rowIndex]?.steps[0]?.stepIndex;
+    return first !== undefined && isOpening(first)
+      ? openingFade(first)
+      : { duration: 0 };
+  }
 
   function isArrivalDestination(stepIndex: number): boolean {
     return !isWaiting(stepIndex) && arrivalRequest?.stepIndex === stepIndex;
@@ -571,6 +646,17 @@
         return { ...s, step, identity: getStepKey(step, s.stepIndex) };
       }),
     }));
+  });
+
+  // The rows on screen before this update. A step that joins one of them
+  // fades in; a step drawn along with a new row comes in with that row, and a
+  // grid that mounts shows its steps at once. Taken before the grid redraws,
+  // so it holds whenever a cell's fade reads it.
+  let paintedRows = 0;
+  let rowsOnScreen = 0;
+  $effect.pre(() => {
+    paintedRows = rowsOnScreen;
+    rowsOnScreen = isTimelineMode ? timelineCells.length : 0;
   });
 
   let gridSurfaceRef: HTMLDivElement | null = null;
@@ -959,7 +1045,7 @@
 
 {#snippet mandalaArtwork(show: MandalaShow)}
   <SequenceMandala
-    sequence={{ steps }}
+    sequence={{ steps: figureSteps ?? steps }}
     mode="card-back"
     style="stroke"
     {show}
@@ -1068,6 +1154,7 @@
                   cell.index,
                   cell.index
                 )}
+                in:opaqueFade|global={columnFade(cell.index)}
               >
                 {#if onMandalaClick}
                   <button
@@ -1098,6 +1185,7 @@
               <div
                 class="timeline-cell"
                 data-layout-mandala-key={`timeline-start:${cell.index}`}
+                in:opaqueFade|global={columnFade(cell.index)}
               ></div>
             {/if}
           {/each}
@@ -1184,10 +1272,11 @@
                 style:--repeat-delay={isRepeatMember(stepIndex)
                   ? repeatDelay(stepIndex)
                   : undefined}
-                in:opaqueFade={{
-                  duration: getHistoryMembershipDuration(identity),
-                  dimmedBy: DIMMED_CELL_CLASSES,
-                }}
+                in:opaqueFade|global={membershipFade(
+                  identity,
+                  stepIndex,
+                  rowIndex
+                )}
                 out:opaqueFade={{
                   duration: getHistoryMembershipDuration(identity),
                   dimmedBy: DIMMED_CELL_CLASSES,
@@ -1429,6 +1518,7 @@
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
+    /* scrolls: the steps of a long sequence, an opened LOOP's steps included */
     overflow-y: auto;
     display: flex;
     flex-direction: column;

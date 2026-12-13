@@ -10,7 +10,10 @@
   import { getErrorHandler } from "#lib/shared/application/get-error-handler.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { showToast } from "#lib/shared/toast/state/toast-state.svelte.js";
-  import type { LoopGoalDisplay } from "#lib/shared/create/domain/loop-goal-display.js";
+  import type {
+    LoopGoalDisplay,
+    RunsFold,
+  } from "#lib/shared/create/domain/loop-goal-display.js";
   import { onDestroy, type Snippet } from "svelte";
   import LoopWorkbench from "./components/LoopWorkbench.svelte";
   import { setLoopBuilderContext } from "./context/loop-builder-context";
@@ -51,12 +54,30 @@
         },
       };
     });
+    const fold = $derived.by((): RunsFold | null => {
+      const folded = loop.fold;
+      if (!folded) return null;
+      return {
+        shown: folded.shown,
+        total: folded.total,
+        open: folded.open,
+        line: t("create_loop_runs_line", { count: folded.runs }),
+        count: t("shared_controls_step_count", { count: folded.total }),
+        toggle: loop.toggleFold,
+      };
+    });
     return {
       get pending() {
         return pending;
       },
       get partLength() {
         return loop.made?.partLength ?? null;
+      },
+      get fold() {
+        return fold;
+      },
+      get openedFrom() {
+        return loop.openedFrom;
       },
     };
   }
@@ -87,6 +108,20 @@
           },
           startOver() {
             handlers.requestClearSequence();
+          },
+          get picked() {
+            const sequenceState = shared();
+            const one = sequenceState.selectedStepNumber;
+            const many = [...sequenceState.selectedStepNumbers];
+            return one === null ? many : [one, ...many];
+          },
+          clearSelection() {
+            const sequenceState = shared();
+            // Picking several steps keeps them in a list of their own.
+            if (sequenceState.isMultiSelectMode) {
+              sequenceState.exitMultiSelectMode();
+            }
+            sequenceState.clearSelection();
           },
         },
         onFailure(_what, error) {

@@ -415,6 +415,9 @@
           panelState.setWorkspaceEffectSheetOpen(open),
         theaterActions,
         saving: panelState.isSaveToLibraryPanelOpen,
+        // The save view's picked props, null once it closes.
+        leftPropType: panelState.savePreviewProps?.leftPropType ?? null,
+        rightPropType: panelState.savePreviewProps?.rightPropType ?? null,
         onStepChange: (step: number) => (playbackStep = Math.floor(step)),
         onPlaybackChange: (
           reportedRun: number,

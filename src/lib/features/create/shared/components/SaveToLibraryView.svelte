@@ -152,6 +152,22 @@
     onSaveComplete,
   }));
 
+  // The card and the animation beside the form draw the props being saved,
+  // so a pick in the Props row shows on them at once, as the sidebar's prop
+  // button does. Only the drawing borrows the pair: the account's own props
+  // stay as they are (prop-viewing spec, 2026-09-08), and the workspace goes
+  // back to them when the view closes. A host that saves its own sequence
+  // (Fuse) has its own picture, so the workspace is left alone there.
+  const savesWorkspace = untrack(() => !sequence);
+  $effect(() => {
+    if (!savesWorkspace) return;
+    const pair = s.isOpen && !s.isSolo ? s.saveProps : null;
+    untrack(() => ctx.panelState.setSavePreviewProps(pair));
+  });
+  onMount(() => () => {
+    if (savesWorkspace) ctx.panelState.setSavePreviewProps(null);
+  });
+
   // DOM-bound effects that must stay in the component
   // ResizeObserver for responsive layout detection
   let viewEl = $state<HTMLDivElement | null>(null);
@@ -591,6 +607,12 @@
                       sequenceWord={word}
                       sizingProfile="preview"
                       fitAllSteps={true}
+                      leftPropTypeOverride={s.isSolo
+                        ? undefined
+                        : s.saveProps.leftPropType}
+                      rightPropTypeOverride={s.isSolo
+                        ? undefined
+                        : s.saveProps.rightPropType}
                       stepIdentityPrefix="save-screen"
                       autoFocusSelectedStep={false}
                       observeScroll={false}
@@ -725,8 +747,9 @@
 
   <div class="view-body">
     {#if !s.isSolo}
-      <!-- Which props the saved card shows. The grid keeps the workspace
-           props, so this is a choice about the file, not about the view. -->
+      <!-- Which props the saved card shows. The card and the animation beside
+           the form draw this pair while the view is open; the account's own
+           props stay as they are. -->
       <div class="save-props">
         <PropPairField
           bind:value={s.saveProps}

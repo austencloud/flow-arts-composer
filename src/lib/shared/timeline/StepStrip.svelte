@@ -139,11 +139,24 @@
     lastCells = reuseNotationCells(lastCells, buildNotationCells(sequence));
     return lastCells;
   });
-  const requestedDisplayedCells = $derived(
-    includeStartPlacement
-      ? resolvedCells
-      : resolvedCells.filter((cell) => !cell.isStart)
-  );
+  // A host that passes one props object (LazyMount does) re-sends every prop
+  // when any one changes, and a playing host's step changes every frame. The
+  // staggered handoff below starts over whenever what it reads changes, so it
+  // reads only values that hold still while the cells do: this array (the
+  // filter would make a new one each time) and `staggering`. Restarted every
+  // frame, it never landed a cell, and the Shape Engine's strip kept showing
+  // the shape before.
+  const staggering = $derived(staggerCellUpdates);
+  let lastRequestedCells: NotationCell[] = [];
+  const requestedDisplayedCells = $derived.by(() => {
+    lastRequestedCells = reuseNotationCells(
+      lastRequestedCells,
+      includeStartPlacement
+        ? resolvedCells
+        : resolvedCells.filter((cell) => !cell.isStart)
+    );
+    return lastRequestedCells;
+  });
   // This buffer is replaced atomically (or one cell at a time) and never
   // mutated in place. Keeping the notation records raw preserves their stable
   // identity, which is what the staggered handoff comparison needs.
@@ -156,7 +169,7 @@
 
   $effect(() => {
     const requested = requestedDisplayedCells;
-    const stagger = staggerCellUpdates;
+    const stagger = staggering;
     const generation = ++stagingGeneration;
     const current = untrack(() => stagedDisplayedCells);
 
