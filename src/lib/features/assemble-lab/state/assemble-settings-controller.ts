@@ -14,7 +14,10 @@ import {
   type AssembleDocumentState,
 } from "./assemble-document-state.svelte";
 import type { AssembleHistoryController } from "./assemble-history-controller";
-import type { BuilderStartPose } from "./assemble-state-types";
+import type {
+  AssembleBuildOrder,
+  BuilderStartPose,
+} from "./assemble-state-types";
 
 export interface AssembleSettingsController {
   reset(): void;
@@ -23,6 +26,7 @@ export interface AssembleSettingsController {
   setTurnCount(turns: number): void;
   setOrientation(orientation: Orientation): void;
   setGridMode(mode: GridMode): void;
+  setBuildOrder(order: AssembleBuildOrder): void;
   setShowCenter(show: boolean): void;
   toggleKeyboardMode(): void;
 }
@@ -130,6 +134,10 @@ export function createAssembleSettingsController(
   }
 
   function setOrientation(orientation: Orientation): void {
+    // Only the starting pose can be turned. Once a hand has moved, each
+    // motion starts in the orientation the last one ended in; changing it
+    // here would make the next beat start from a pose the prop never reached.
+    if (document.phase !== "idle" && document.phase !== "placing") return;
     let nextOrientation = orientation;
     if (document.currentPosition === GridLocation.CENTER) {
       const radialToCenterAtNorth: Record<string, Orientation> = {
@@ -196,6 +204,12 @@ export function createAssembleSettingsController(
     if (before) history.recordSnapshot("Change grid", before);
   }
 
+  // Only the next taps follow the order, so it is a plain setting: it never
+  // moves the active hand and never enters the undo history.
+  function setBuildOrder(order: AssembleBuildOrder): void {
+    document.buildOrder = order;
+  }
+
   function setShowCenter(show: boolean): void {
     if (show === document.showCenter || !document.canChangeGridMode) return;
     const before =
@@ -233,6 +247,7 @@ export function createAssembleSettingsController(
     setTurnCount,
     setOrientation,
     setGridMode,
+    setBuildOrder,
     setShowCenter,
     toggleKeyboardMode,
   };

@@ -1,4 +1,10 @@
-import type { Camera, Object3D, Scene, WebGLRenderer } from "three";
+import type {
+  Camera,
+  Object3D,
+  Scene,
+  WebGLRenderer,
+  WebGLRenderTarget,
+} from "three";
 import { collectUniqueCompileTargets } from "./renderer-program-targets";
 
 export interface WarmupHandles {
@@ -12,6 +18,16 @@ export interface WarmupOptions {
   signal?: AbortSignal;
   /** Longest the warm-up waits on the driver after its last dispatch. */
   capMs?: number;
+  /**
+   * A frame drawn into an off-screen picture (the bloom composer, a mirror)
+   * uses its own version of every program: linear colour, no tone mapping.
+   * Pass any off-screen target to prepare those too; three keys the version
+   * on "off-screen or not", so one scratch target covers every such pass.
+   */
+  offscreenTarget?: WebGLRenderTarget | null;
+  /** Prepare the on-screen versions as well (default). False when a
+   *  composer draws every frame off-screen and they would go unused. */
+  includeScreen?: boolean;
 }
 
 const COMPILE_DISPATCH_SLICE_MS = 50;
@@ -73,7 +89,13 @@ export async function warmupRenderer(
   opts: WarmupOptions = {}
 ): Promise<void> {
   const { renderer, scene, camera } = handles;
-  const { onProgress, signal, capMs = COMPILE_CAP_MS } = opts;
+  const {
+    onProgress,
+    signal,
+    capMs = COMPILE_CAP_MS,
+    offscreenTarget = null,
+    includeScreen = true,
+  } = opts;
 
   if (typeof renderer?.compileAsync !== "function") {
     // Older drivers/renderers without async compile fall through to the
@@ -84,6 +106,20 @@ export async function warmupRenderer(
 
   const targets = collectUniqueCompileTargets(scene);
   if (targets.length === 0) targets.push(scene);
+
+  // Which drawing each program is prepared for. Without a way to switch
+  // targets (or without an off-screen pass) this is today's single pass under
+  // whatever target the renderer holds.
+  const canSwitch =
+    typeof renderer.getRenderTarget === "function" &&
+    typeof renderer.setRenderTarget === "function";
+  const outputs: Array<WebGLRenderTarget | null | undefined> = [];
+  if (!canSwitch || !offscreenTarget) outputs.push(undefined);
+  else {
+    if (includeScreen) outputs.push(null);
+    outputs.push(offscreenTarget);
+  }
+  const previousTarget = canSwitch ? renderer.getRenderTarget() : null;
   let warned = false;
   let settled = 0;
 
@@ -102,7 +138,10 @@ export async function warmupRenderer(
   // costs roughly the slowest single program instead of the sum of all of them.
   const pending: Array<Promise<unknown> | null> = [];
   let sliceStartedAt = performance.now();
-  for (const target of targets) {
+  const dispatches = outputs.flatMap((output) =>
+    targets.map((target) => ({ output, target }))
+  );
+  for (const { output, target } of dispatches) {
     if (signal?.aborted) {
       pending.push(null);
       continue;
@@ -112,8 +151,11 @@ export async function warmupRenderer(
     // signature and never repeat this relatively expensive traversal. The flag
     // is restored as soon as compileAsync returns because the traversal it
     // depends on has already happened by then — only the polling is deferred.
+    // The program's version is fixed during that same synchronous half, so
+    // the target is held only for the call and handed straight back.
     const wasVisible = target.visible;
     target.visible = true;
+    if (output !== undefined) renderer.setRenderTarget(output);
     try {
       pending.push(renderer.compileAsync(target, camera, scene as Scene));
     } catch (error) {
@@ -121,6 +163,7 @@ export async function warmupRenderer(
       pending.push(null);
     } finally {
       target.visible = wasVisible;
+      if (output !== undefined) renderer.setRenderTarget(previousTarget);
     }
 
     // Program creation is synchronous even when the driver links in parallel.
@@ -130,7 +173,7 @@ export async function warmupRenderer(
     // The link promises remain pending, so this does not serialize the GPU.
     if (
       performance.now() - sliceStartedAt >= COMPILE_DISPATCH_SLICE_MS &&
-      pending.length < targets.length
+      pending.length < dispatches.length
     ) {
       await yieldToMainThread();
       sliceStartedAt = performance.now();

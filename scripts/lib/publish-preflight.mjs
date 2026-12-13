@@ -227,7 +227,8 @@ export function listPreflightJobs(key) {
 
 // Closes the gap between "no job on d2 yet" and d2-run creating the job folder
 // (the git push alone can take a minute) for sessions on this machine. A file
-// in the shared .git folder, created exclusively, holding the owner's pid.
+// in the shared .git folder, created exclusively, holding its owner's pid and
+// the time that process started: "<pid> <startMs>".
 function lockPath(key, dir) {
   return join(dir ?? dirname(greenListPath()), `publish-preflight-${key}.lock`);
 }
@@ -242,6 +243,42 @@ function pidAlive(pid) {
   }
 }
 
+// When the process with this pid started, in ms since 1970, as the operating
+// system records it. The same process gives the same number every time; a
+// later program that was handed the same pid gives a different one. Null when
+// there is no such process or the system would not say.
+function processStart(pid) {
+  const windows = process.platform === "win32";
+  const probe = windows
+    ? spawnSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `([DateTimeOffset](Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CreationDate).ToUnixTimeMilliseconds()`,
+        ],
+        { encoding: "utf8", timeout: 20_000, windowsHide: true }
+      )
+    : spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+        encoding: "utf8",
+        timeout: 20_000,
+        windowsHide: true,
+      });
+  if (probe.status !== 0) return null;
+  const text = (probe.stdout ?? "").trim();
+  const ms = windows ? Number(text) : Date.parse(text);
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+let ownStart;
+function ownLockText() {
+  if (ownStart === undefined) ownStart = processStart(process.pid);
+  return ownStart === null
+    ? String(process.pid)
+    : `${process.pid} ${ownStart}`;
+}
+
 function lockOwner(path) {
   try {
     return Number.parseInt(readFileSync(path, "utf8"), 10);
@@ -250,29 +287,67 @@ function lockOwner(path) {
   }
 }
 
-/** Takes the local lock for a snapshot; false while a live process holds it. */
+// "free": no file. "held": the publish that wrote it is still running.
+// "stale": a leftover. `text` is what was read, so a clear-out can check it
+// removes the file that was judged.
+function lockStatus(path) {
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    // Gone is free. Any other failure is its owner mid-write, not stale.
+    return { state: error.code === "ENOENT" ? "free" : "held" };
+  }
+  const [pid, start] = text.trim().split(/\s+/).map(Number);
+  if (!pidAlive(pid)) return { state: "stale", text };
+  // A file with the pid alone was written before the start time was added, or
+  // by an owner that could not read its own: as before, alive means held.
+  if (!Number.isFinite(start)) return { state: "held", text };
+  // Windows hands a dead owner's pid to the next program, so a running pid is
+  // not proof: on 2026-12-08 a leftover file held the watcher for ten hours.
+  // The owner is the process that started when the file says it did. When the
+  // system cannot say, the lock stays: never clear one on a guess.
+  const actual = processStart(pid);
+  return {
+    state: actual === null || actual === start ? "held" : "stale",
+    text,
+  };
+}
+
+// Removes a leftover, but only while it is still the file that was judged: a
+// new owner may have replaced it in between.
+function clearLeftover(path, judged) {
+  try {
+    if (readFileSync(path, "utf8") === judged) rmSync(path, { force: true });
+  } catch {
+    // Already gone.
+  }
+}
+
+/** Takes the local lock for a snapshot; false while a live publish holds it. */
 export function acquirePreflightLock(key, dir) {
   const path = lockPath(key, dir);
+  const text = ownLockText();
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      writeFileSync(path, String(process.pid), { flag: "wx" });
+      writeFileSync(path, text, { flag: "wx" });
       return true;
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
-      const owner = lockOwner(path);
-      // An unreadable file is mid-write by its owner, not stale.
-      if (owner === null || pidAlive(owner)) return false;
-      rmSync(path, { force: true });
+      const lock = lockStatus(path);
+      if (lock.state === "held") return false;
+      if (lock.state === "stale") clearLeftover(path, lock.text);
     }
   }
   return false;
 }
 
+/** True while a live publish holds the lock. A leftover file is cleared. */
 export function preflightLockHeld(key, dir) {
   const path = lockPath(key, dir);
-  if (!existsSync(path)) return false;
-  const owner = lockOwner(path);
-  return owner === null || pidAlive(owner);
+  const lock = lockStatus(path);
+  if (lock.state === "stale") clearLeftover(path, lock.text);
+  return lock.state === "held";
 }
 
 export function releasePreflightLock(key, dir) {

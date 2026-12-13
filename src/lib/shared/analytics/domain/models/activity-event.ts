@@ -37,6 +37,8 @@ export type ActivityEventType =
   | "sequence_view"
   | "sequence_play" // Animation playback
   | "sequence_generate" // Auto-generation
+  // Fuse: a visitor's choice set one hand's path (the halfway point to a result)
+  | "fuse_source_set"
   | "sequence_remix_started"
   // A person kept something: saved, exported, shared or published. Never autosave.
   | "sequence_kept"

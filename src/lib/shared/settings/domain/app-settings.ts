@@ -127,6 +127,7 @@ export interface AppSettings {
   // Assemble Grid Preferences (persisted from wizard)
   preferredGridMode?: GridMode; // Last-used grid mode in assemble
   preferredShowCenter?: boolean; // Last-used center toggle in assemble
+  preferredBuildOrder?: "beat-by-beat" | "one-hand-first"; // Chosen build order in assemble; unset = beat by beat
 
   // Browse Grid Settings
   gridZoomLevel?: number; // DEPRECATED (2026-07-13): global density let a phone pinch pin desktops at 2 columns. Superseded by gridZoomByBucket; no longer read.

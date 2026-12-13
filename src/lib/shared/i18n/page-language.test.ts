@@ -22,28 +22,34 @@ describe("the language a page is shown in", () => {
     await setPageLocale("en");
   });
 
-  it("gives an app page back the reader's choice after a public page", async () => {
-    chooseLanguage("de");
-    await followPageLanguage("/(public)/about", "/about");
-    expect(getLocale()).toBe("en");
+  // A French reader tapped Learn on the home page and the lessons turned
+  // English, though the same page opened fresh was French (Dec 2026).
+  it("keeps the reader's choice on a public page without a language in its address", async () => {
+    chooseLanguage("fr");
+    await followPageLanguage("/learn/concepts");
+    expect(getLocale()).toBe("fr");
 
-    await followPageLanguage("/", "/");
-    expect(getLocale()).toBe("de");
+    await followPageLanguage("/about");
+    expect(getLocale()).toBe("fr");
+
+    await followPageLanguage("/");
+    expect(getLocale()).toBe("fr");
   });
 
   it("shows a localized public page in its URL's language", async () => {
     chooseLanguage("zh-Hant");
-    await followPageLanguage("/(public)/guide/[...rest]", "/de/guide");
+    await followPageLanguage("/de/guide");
     expect(getLocale()).toBe("de");
 
-    await followPageLanguage("/sequence/[id]", "/sequence/abc");
+    await followPageLanguage("/sequence/abc");
     expect(getLocale()).toBe("zh-Hant");
   });
 
   it("does not save a public page's language as the reader's choice", async () => {
-    chooseLanguage("de");
-    await followPageLanguage("/(public)/about", "/about");
-    expect(document.cookie).toContain(`${COOKIE}=de`);
+    chooseLanguage("fr");
+    await followPageLanguage("/de/guide");
+    expect(getLocale()).toBe("de");
+    expect(document.cookie).toContain(`${COOKIE}=fr`);
   });
 });
 

@@ -54,6 +54,7 @@
     roomHeight = 0,
     roomEases = false,
     theater = false,
+    stageInert = false,
     headerFolded = false,
     compactToolbar = false,
     isSideBySideLayout,
@@ -71,6 +72,9 @@
     /** Sideways phone preview (workspace-theater): the header and the room
      *  under the workspace fold away so the player gets the whole height. */
     theater?: boolean;
+    /** Something is drawn over the stage (Assemble's Multiply tunnel), so
+     *  the step pictures under it stay out of reach. */
+    stageInert?: boolean;
     /** Only the header folds away, for a small preview beside the save form.
      *  The room under the workspace stays: the save view's switch is in it. */
     headerFolded?: boolean;
@@ -470,7 +474,7 @@
       />
     </div>
   {/if}
-  <div class="workspace-content" bind:this={stageEl}>
+  <div class="workspace-content" bind:this={stageEl} inert={stageInert}>
     <!-- Play collapses the tool panel as the grid hands off to the animator,
          and Close brings it back. Holding the outgoing side spares the hidden
          step grid or animator a re-layout at a size nobody sees. The

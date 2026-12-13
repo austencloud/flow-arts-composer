@@ -312,6 +312,19 @@
   let openTunnelTab = $state<TunnelRailId | null>(
     bottomStartsOpen ? controller.section : null
   );
+  // The Formation tray's open screen. Closing or leaving the tray returns it
+  // to its boxes, as Export's tray does.
+  let formationScreen = $state<string | null>(null);
+  $effect(() => {
+    if (openTunnelTab !== "tunnel") formationScreen = null;
+  });
+  // Effects and the Formation tray's group screens get the taller tray: the
+  // preset cards, and the color pickers a choice opens, need it. The boxes
+  // and every other tray fit the usual one.
+  const tallTray = $derived(
+    openTunnelTab === "effects" ||
+      (openTunnelTab === "tunnel" && formationScreen !== null)
+  );
 
   function selectTunnelDock(id: string): void {
     if (exporting) return;
@@ -362,6 +375,8 @@
       <TunnelLookSettings
         {controller}
         {dense}
+        drill={dense}
+        bind:drillScreen={formationScreen}
         {onSaveTunnel}
         {saveTunnelLabel}
         {onArtSettingChange}
@@ -407,6 +422,7 @@
   {:else if id === "playback"}
     <TunnelPlaybackSettings
       {dense}
+      showTransport={!dense}
       {bpm}
       {playbackMode}
       {isPlaying}
@@ -441,9 +457,7 @@
     activeTab={openTunnelTab}
     onTabSelect={selectTunnelDock}
     trailingAction={showExport ? tunnelDockExport : undefined}
-    trayMaxHeight={openTunnelTab === "effects"
-      ? "min(54vh, 360px)"
-      : "min(33vh, 250px)"}
+    trayMaxHeight={tallTray ? "min(54vh, 360px)" : "min(33vh, 250px)"}
   >
     {#snippet tray()}
       <div class="dock-dense">

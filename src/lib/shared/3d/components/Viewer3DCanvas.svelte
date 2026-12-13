@@ -1143,6 +1143,7 @@
               <SceneShaderWarmup
                 onReadyChange={handleRendererReadyChange}
                 waitForAllFeatures={revealMode !== "gated"}
+                holdFramesUntilWarm={revealMode === "gated"}
                 cacheKey={shaderWarmupCacheKey}
                 additionalReady={performersReady &&
                   interactivePropsReady &&

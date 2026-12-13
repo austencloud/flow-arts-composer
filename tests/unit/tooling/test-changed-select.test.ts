@@ -1,10 +1,13 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   APP_WIDE_RULE_TESTS,
   findMentions,
   mentionForms,
+  parseKnownRed,
+  parseTestList,
   selectTests,
+  splitKnownRed,
 } from "../../../scripts/lib/test-changed-select.mjs";
 
 // scripts/lib/test-changed-select.mjs decides what `npm run test:changed` and
@@ -149,24 +152,21 @@ describe("selectTests", () => {
     ).toEqual([]);
   });
 
-  it("lists co-located component tests without running them", () => {
+  it("hands a changed component and its browser test to the import walk", () => {
+    // Neither is in the main index, so no rule here names a browser test. The
+    // browser config's walk ties both to the tests that reach them.
     const selection = selectTests({
       changed: [
         "src/lib/shared/ui/Picker.svelte",
-        "src/lib/shared/ui/sheet.svelte.ts",
+        "src/lib/shared/ui/Picker.svelte.test.ts",
       ],
       index: INDEX,
-      componentTests: [
-        "src/lib/shared/ui/Picker.svelte.test.ts",
-        "src/lib/shared/ui/sheet.svelte.test.ts",
-        "src/lib/shared/ui/Other.svelte.test.ts",
-      ],
     });
-    expect(selection.componentTests).toEqual([
-      "src/lib/shared/ui/Picker.svelte.test.ts",
-      "src/lib/shared/ui/sheet.svelte.test.ts",
-    ]);
     expect(selection.tests).toEqual([]);
+    expect(selection.relatedSources).toEqual([
+      "src/lib/shared/ui/Picker.svelte",
+      "src/lib/shared/ui/Picker.svelte.test.ts",
+    ]);
   });
 
   it("returns an empty selection for changes no rule ties to a test", () => {
@@ -216,6 +216,69 @@ describe("selectTests", () => {
       expect(existsSync(test), test).toBe(true);
       for (const folder of under) expect(existsSync(folder), folder).toBe(true);
     }
+  });
+});
+
+describe("parseTestList", () => {
+  it("drops the project label a named config prints before each path", () => {
+    const text = [
+      "3:54:20 PM [vite-plugin-svelte] no Svelte config found - using default configuration.",
+      "[components (chromium)] packages/shape-engine/src/app/ShapeMatrixApp.svelte.test.ts",
+      "[components (chromium)] src\\routes\\(public)\\guide\\[topic]\\page.svelte.test.ts",
+      "tests/unit/create/draft.test.ts",
+      "",
+    ].join("\r\n");
+    expect(parseTestList(text)).toEqual([
+      "packages/shape-engine/src/app/ShapeMatrixApp.svelte.test.ts",
+      "src/routes/(public)/guide/[topic]/page.svelte.test.ts",
+      "tests/unit/create/draft.test.ts",
+    ]);
+  });
+});
+
+describe("the browser known-red list", () => {
+  it("reads one path per line and ignores comments and blank lines", () => {
+    const text = [
+      "# fails every run",
+      "src/lib/shared/ui/Broken.svelte.test.ts",
+      "",
+      "  src\\lib\\shared\\ui\\Flaky.svelte.test.ts   # fails some runs",
+      "src/lib/shared/ui/Broken.svelte.test.ts",
+    ].join("\r\n");
+    expect(parseKnownRed(text)).toEqual([
+      "src/lib/shared/ui/Broken.svelte.test.ts",
+      "src/lib/shared/ui/Flaky.svelte.test.ts",
+    ]);
+  });
+
+  it("holds back only the listed tests a change touches and runs the rest", () => {
+    expect(
+      splitKnownRed(
+        [
+          "src/b/Fine.svelte.test.ts",
+          "src/a/Broken.svelte.test.ts",
+          "src/b/Fine.svelte.test.ts",
+        ],
+        ["src/a/Broken.svelte.test.ts", "src/z/Untouched.svelte.test.ts"]
+      )
+    ).toEqual({
+      run: ["src/b/Fine.svelte.test.ts"],
+      held: ["src/a/Broken.svelte.test.ts"],
+    });
+  });
+});
+
+describe("the browser config's dependency cache", () => {
+  it("lives in this checkout, not in the shared node_modules", () => {
+    // node_modules is a junction into the primary checkout. A cache there is
+    // shared by every worktree, and two browser runs at once break each other.
+    const config = readFileSync(
+      "tests/config/vitest.components.config.ts",
+      "utf8"
+    );
+    const cacheDir =
+      /cacheDir:\s*path\.resolve\(projectRoot,\s*"([^"]+)"\)/.exec(config);
+    expect(cacheDir?.[1]).toBe(".cache/vitest-components");
   });
 });
 

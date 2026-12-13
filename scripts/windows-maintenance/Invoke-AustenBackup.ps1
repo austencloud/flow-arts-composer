@@ -15,6 +15,7 @@ if (-not $identity.IsSystem) {
 $installRoot = 'C:\ProgramData\AustenBackup'
 $modulePath = Join-Path $installRoot 'Scripts\AustenBackup.Common.psm1'
 Import-Module -Name $modulePath -Force
+Import-Module -Name (Join-Path $installRoot 'Scripts\AustenBackup.Leftovers.psm1') -Force
 
 $computerName = $env:COMPUTERNAME
 $localBackupContainer = 'F:\Automated Backups'
@@ -30,6 +31,28 @@ $vshadowVarsPath = Join-Path $stateRoot 'VShadowVars.cmd'
 $vshadowPath = Join-Path $installRoot 'Bin\vshadow.exe'
 $snapshotRunnerPath = Join-Path $installRoot 'Scripts\Run-AustenBackupSnapshotStage.cmd'
 $copyResults = [System.Collections.Generic.List[object]]::new()
+
+# Downloaded packages and caches, skipped everywhere on E:. Rust and Unreal
+# build output is skipped only beside its project file (see
+# Get-AustenBuildOutputPaths): Unreal content folders named Target and
+# packaged games' Binaries are kept.
+$regenerableDirectoryNames = @(
+    'node_modules', '.pnpm-store', '.venv', 'venv', '__pycache__', 'site-packages',
+    '.svelte-kit', '.next', '.turbo', '.cache'
+)
+# The E: copy never starts if it would leave F: with less than this free.
+# Austen set 150 GB on 2026-12-12 for the first E: copy (about 885 GB), which
+# would otherwise stop under the usual 250 GB. Raise it back once the archive
+# files that duplicate E: and the 90-day leftovers have cleared.
+$fFreeFloorBytes = 150GB
+
+# Leftover removal. 'Record' tracks when each backup file lost its original
+# and removes nothing. 'Remove' also deletes backup copies whose original has
+# been missing on every weekly check for 90 days. Austen decides the switch.
+$leftoverMode = 'Record'
+$leftoverStatePath = Join-Path $stateRoot 'leftovers.tsv'
+$leftoverResultPath = Join-Path $manifestRoot 'latest-leftover-pass.json'
+
 $result = [ordered]@{
     RunId = $runId
     StartedAt = (Get-Date).ToString('o')
@@ -39,6 +62,8 @@ $result = [ordered]@{
     CopyResults = @()
     CloudManifestFiles = $null
     ArchivedBundles = $null
+    ECopyEstimate = $null
+    LeftoverPass = $null
     Passed = $false
     ErrorType = $null
     ErrorMessage = $null
@@ -214,6 +239,48 @@ function Remove-OldArchivedBundles {
         Write-AustenBackupLog -LogPath $logPath -Message "ARCHIVED BUNDLE REMOVED run=$($entry.Run) bytes=$bytes" | Out-Null
     }
     return $summary
+}
+
+# Runs on the night into Sunday, or when the last pass is over 8 days old.
+# A failed pass is recorded for the Sunday verification and does not undo a
+# good copy.
+function Invoke-WeeklyLeftoverPass {
+    $last = $null
+    if (Test-Path -LiteralPath $leftoverResultPath -PathType Leaf) {
+        try { $last = Get-Content -LiteralPath $leftoverResultPath -Raw | ConvertFrom-Json } catch { $last = $null }
+    }
+    $lastAt = if ($null -ne $last -and $last.PSObject.Properties['CompletedAt'] -and $last.CompletedAt) {
+        [datetimeoffset]::Parse([string]$last.CompletedAt, [System.Globalization.CultureInfo]::InvariantCulture)
+    } else { $null }
+    $due = (Get-Date).DayOfWeek -eq [System.DayOfWeek]::Sunday -or $null -eq $lastAt -or ([datetimeoffset]::Now - $lastAt).TotalDays -gt 8
+    if (-not $due -or ($null -ne $lastAt -and ([datetimeoffset]::Now - $lastAt).TotalHours -lt 20)) {
+        return $null
+    }
+
+    $roots = @(
+        [pscustomobject]@{ Name = 'C'; Backup = 'C\User\Austen'; Live = 'C:\Users\Austen' },
+        [pscustomobject]@{ Name = 'D'; Backup = 'D'; Live = 'D:\' },
+        [pscustomobject]@{ Name = 'E'; Backup = 'E'; Live = 'E:\' }
+    )
+    # Relative to each root. The archived Git bundles have their own rule
+    # (newest seven plus one per month) and their staged copies on D: are
+    # removed on purpose, so they would otherwise look like leftovers.
+    $protected = @("_DOCUMENTS\Computer Backup\$computerName\Development\TKA Working State")
+    try {
+        $pass = Invoke-AustenLeftoverPass `
+            -BackupRoot $localBackupRoot `
+            -Roots $roots `
+            -StatePath $leftoverStatePath `
+            -Mode $leftoverMode `
+            -LogPath $logPath `
+            -ReportPath (Join-Path $manifestRoot 'latest-leftovers.csv') `
+            -ProtectedRelPaths $protected
+    } catch {
+        Write-AustenBackupLog -LogPath $logPath -Message "LEFTOVER PASS FAILED message=$($_.Exception.Message)" | Out-Null
+        $pass = [pscustomobject]@{ Mode = $leftoverMode; CompletedAt = (Get-Date).ToString('o'); Passed = $false; ErrorMessage = $_.Exception.Message }
+    }
+    [System.IO.File]::WriteAllText($leftoverResultPath, ($pass | ConvertTo-Json -Depth 6), [System.Text.UTF8Encoding]::new($false))
+    $pass
 }
 
 $mutex = $null
@@ -431,8 +498,53 @@ try {
         -Source $repoPath `
         -Destination (Join-Path $localBackupRoot 'E\tka-platform') `
         -LogPath $logPath `
-        -ExcludeDirectories $repoExclusions `
+        -ExcludeDirectories ($repoExclusions + @(Join-Path $repoPath '.claude\worktrees')) `
         -AllowSourceDrift)
+
+    # The rest of E:. Git worktrees are left out: their commits live in the
+    # main repository (copied here), and the prep step stages each one's
+    # uncommitted changes and untracked files under $worktreeStagingRoot,
+    # which this copy picks up. Downloaded packages and build caches are
+    # skipped everywhere.
+    $worktrees = @(Get-AustenGitWorktreePaths -DriveRoot 'E:\')
+    $driveESkippedPaths = @(
+        'E:\$RECYCLE.BIN',
+        'E:\System Volume Information',
+        $repoPath,
+        'E:\launchers'
+    ) + $worktrees
+    $buildOutputPaths = @(Get-AustenBuildOutputPaths -Root 'E:\' -SkipPaths $driveESkippedPaths -SkipNames $regenerableDirectoryNames)
+    Write-AustenBackupLog -LogPath $logPath -Message ("BUILD OUTPUT LEFT OUT folders={0}" -f $buildOutputPaths.Count) | Out-Null
+    $driveEExclusions = $driveESkippedPaths + $regenerableDirectoryNames + $buildOutputPaths
+    $eCopyArguments = @{
+        Source = 'E:\'
+        Destination = (Join-Path $localBackupRoot 'E')
+        LogPath = $logPath
+        ExcludeDirectories = $driveEExclusions
+    }
+
+    # Room check: never let the E: copy take F: below the floor.
+    $eEstimate = Measure-AustenRobocopyBytes @eCopyArguments
+    $fFreeBytes = (Get-PSDrive -Name F).Free
+    $fFreeAfter = $fFreeBytes - $eEstimate
+    Write-AustenBackupLog -LogPath $logPath -Message ("E COPY ESTIMATE worktrees_left_out={0} to_copy={1:N1} GB f_free={2:N1} GB f_free_after={3:N1} GB" -f $worktrees.Count, ($eEstimate / 1GB), ($fFreeBytes / 1GB), ($fFreeAfter / 1GB)) | Out-Null
+    $result.ECopyEstimate = [ordered]@{ WorktreesLeftOut = $worktrees.Count; BytesToCopy = $eEstimate; FFreeBefore = $fFreeBytes; FloorBytes = $fFreeFloorBytes }
+    if ($fFreeAfter -lt $fFreeFloorBytes) {
+        throw ("The E: copy would leave {0:N1} GB free on F:, under the {1:N0} GB floor. It was not started; free space on F: first." -f ($fFreeAfter / 1GB), ($fFreeFloorBytes / 1GB))
+    }
+
+    # The live drive has no snapshot, so verification would only report drift.
+    # The copy's own exit code, with a small allowance for locked files listed
+    # by name, is the check.
+    Add-CopyResult (Invoke-AustenRobocopy @eCopyArguments `
+        -ExcludeViaJobFile `
+        -AllowSourceDrift `
+        -SkipVerification `
+        -MaxFailedFiles 200)
+
+    # Weekly: track leftovers (backup files with no original) and, once
+    # Austen has switched removal on, delete those missing for 90 days.
+    $result.LeftoverPass = Invoke-WeeklyLeftoverPass
 
     $result.Passed = $true
     Write-AustenBackupLog -LogPath $logPath -Message 'BACKUP COMPLETE' | Out-Null

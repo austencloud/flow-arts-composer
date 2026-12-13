@@ -44,17 +44,47 @@ describe("Rewound mixed with the other changes", () => {
     ).toBe("Rewound + ½ Rotated + ½ Swapped");
   });
 
-  it("names Rewound, then X with no fraction after then", () => {
+  it("names Rewound, then X with no fraction after then, unless Rotated is there", () => {
     expect(named({ ...rewound("first"), swapped: { period: 2 } })).toBe(
       "Rewound, then Swapped"
     );
     expect(
       named({
         ...rewound("first"),
-        rotated: { period: 2 },
         swapped: { period: 2 },
+        inverted: { period: 2 },
       })
-    ).toBe("Rewound, then Rotated + Swapped");
+    ).toBe("Rewound, then Swapped + Inverted");
+  });
+
+  // Austen, 2026-12-12: Rotated keeps its ½ after "Rewound, then", and by
+  // his rule of 2026-11-24 every part beside a fractioned Rotated has its own.
+  it("keeps Rotated's ½ after Rewound, then, and gives the parts beside it theirs", () => {
+    const first = (rest: Record<string, ComponentSpecWire>) =>
+      named({ ...rewound("first"), rotated: { period: 2 }, ...rest });
+    expect(first({})).toBe("Rewound, then ½ Rotated");
+    expect(first({ swapped: { period: 2 } })).toBe(
+      "Rewound, then ½ Rotated + ½ Swapped"
+    );
+    expect(first({ inverted: { period: 2 } })).toBe(
+      "Rewound, then ½ Rotated + ½ Inverted"
+    );
+    expect(
+      first({ swapped: { period: 2 }, inverted: { period: 2 } })
+    ).toBe("Rewound, then ½ Rotated + ½ Swapped + ½ Inverted");
+    expect(
+      loopNameParts(
+        spec({
+          ...rewound("first"),
+          rotated: { period: 2 },
+          swapped: { period: 2 },
+        })
+      )
+    ).toEqual({
+      together: [{ word: "rewound" }],
+      then: ["rotated", "swapped"],
+      thenEvery: 2,
+    });
   });
 
   it("names X, then Rewound by X's whole name", () => {

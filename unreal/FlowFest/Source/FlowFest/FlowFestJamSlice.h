@@ -5,6 +5,7 @@
 #include "Components/ActorComponent.h"
 #include "FlowFestActivityPose.h"
 #include "FlowFestJam.h"
+#include "FlowFestClearanceBudget.h"
 #include "FlowFestJamSlice.generated.h"
 
 class ACameraActor;
@@ -151,10 +152,8 @@ private:
     void BudgetClearance();
     double ClearanceBudgetedAt = -10.0;
     TArray<TWeakObjectPtr<USkeletalMeshComponent>> Budgeted;
-    TMap<TWeakObjectPtr<USkeletalMeshComponent>, double> ExactSince;
-    int32 ExactBodies = 0, SkippedBodies = 0, ExactSwitches = 0;
-    /** -FlowFestJamExactBodies=<n>: spinners nearest the camera kept on the exact solve, besides the duet partner. */
-    int32 ExactLimit = 1;
+    /** -FlowFestJamExactBodies=<n> sets its ExactLimit: spinners nearest the camera kept on the exact solve, besides the duet partner. */
+    FFlowFestClearanceBudget Clearance;
     /** -FlowFestJamLevers=<mask>: the frame-rate levers, all on by default; clear a bit to measure without it. */
     enum : uint32 { LeverClearance = 1, LeverShadows = 2, LeverFire = 4, LeverScalability = 8 };
     uint32 Levers = ~0u;

@@ -169,7 +169,7 @@
   onNavigate((navigation) => {
     const to = navigation.to;
     if (!to) return;
-    return followPageLanguage(to.route.id, to.url.pathname);
+    return followPageLanguage(to.url.pathname);
   });
 
   beforeNavigate((navigation) => {

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Vector3 } from "three";
+import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3, type Bone, type Object3D } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { BodyMoves, GRAVITY, SLIDE_SPEED, type MoveOutput } from "./body-moves";
 import { GaitAnimator } from "./gait-animator";
@@ -216,6 +216,25 @@ describe("body moves", () => {
   });
 });
 
+/** A shoe's sole as skin, carried by each foot: its heel 5 cm behind the ankle, and its two sides 5 cm out from the ball, on the floor at rest. */
+function shoeSole(root: Object3D, bone: (name: string) => Bone): SkinnedMesh {
+  root.updateMatrixWorld(true);
+  const feet = ["LeftFoot", "RightFoot"].map(bone);
+  const at = (name: string) => bone(name).getWorldPosition(new Vector3()).setY(0);
+  const points = (["Left", "Right"] as const).flatMap((side) => {
+    const ball = at(`${side}ToeBase`);
+    return [at(`${side}Foot`).add(new Vector3(0, 0, -0.05)), ball.clone().add(new Vector3(0.05, 0, 0)), ball.clone().add(new Vector3(-0.05, 0, 0))];
+  });
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(points.flatMap((p) => p.toArray()), 3));
+  geometry.setAttribute("skinIndex", new Uint16BufferAttribute([0, 0, 0, 1, 1, 1].flatMap((b) => [b, 0, 0, 0]), 4));
+  geometry.setAttribute("skinWeight", new Float32BufferAttribute(points.flatMap(() => [1, 0, 0, 0]), 4));
+  const mesh = new SkinnedMesh(geometry, new MeshBasicMaterial());
+  root.add(mesh);
+  mesh.bind(new Skeleton(feet));
+  return mesh;
+}
+
 /** The clips' skeleton, moved by the moves and drawn by the animator; the most any foot's speed changes in a frame (m). */
 function worstJolt(seconds: number, ask: (t: number) => Ask, from = 0.5): number {
   const { root, bone } = gaitTestBody(clips);
@@ -267,6 +286,34 @@ describe("a move and the walk around it", () => {
     expect(worstJolt(4, (t) => ({ crouch: Math.abs(t - 0.4) < 1 / 120, speed: t < 0.9 ? 0 : t < 2.6 ? 2.5 : t < 3.4 ? 1.09 : 0 }))).toBeLessThan(0.11);
     expect(worstJolt(3, (t) => ({ crouch: Math.abs(t - 0.4) < 1 / 120, jump: Math.abs(t - 1.2) < 1 / 120 }))).toBeLessThan(0.14);
     expect(worstJolt(3.5, (t) => ({ crouch: t < 1 / 120, jump: Math.abs(t - 1.6) < 1 / 120, speed: 2.5 }), 1)).toBeLessThan(0.14);
+  });
+
+  it("keeps the heel and the sides of a shoe out of the floor through the recorded stop from a run", () => {
+    // Let go of the keys at moments through a whole stride.
+    for (let k = 0; k < 14; k++) {
+      const { root, bone } = gaitTestBody(clips);
+      const mesh = shoeSole(root, bone);
+      const animator = new GaitAnimator(clips);
+      animator.attach(root);
+      const moves = new BodyMoves(clips.moves);
+      const until = 1.5 + k * 0.05;
+      let pace = 0;
+      let stopped = false;
+      let lowest = Infinity;
+      for (let i = 0; i < Math.round((until + 1.5) * 60); i++) {
+        const wanted = i / 60 < until ? RUN : 0;
+        const out = moves.step({ dt: 1 / 60, grounded: true, speed: pace, rise: 0, wantsMove: wanted > 0, sprinting: wanted > 1.5, jump: false, crouch: false, roll: false, room: () => true, wantX: 0, wantZ: wanted > 0 ? 1 : 0, yaw: 0, feet: animator });
+        if (!out.air) pace = out.drive ?? wanted;
+        stopped ||= out.move?.name === "stopRun";
+        root.position.z += pace / 60;
+        root.updateMatrixWorld(true);
+        animator.update(1 / 60, { speed: pace, crouched: out.crouched, move: out.move });
+        root.updateMatrixWorld(true);
+        for (let p = 0; p < 6; p++) lowest = Math.min(lowest, mesh.getVertexPosition(p, new Vector3()).applyMatrix4(mesh.matrixWorld).y);
+      }
+      expect(stopped, `keys up at ${until} s`).toBe(true);
+      expect(lowest, `keys up at ${until} s`).toBeGreaterThan(-0.004);
+    }
   });
 
   it("goes down into a crouch and up again without one", () => {

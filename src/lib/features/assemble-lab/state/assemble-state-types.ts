@@ -29,6 +29,19 @@ export interface BuilderStep {
   readonly endOrientation: Orientation;
 }
 
+/**
+ * Which hand the next tap goes to. Beat by beat hands every tap that places a
+ * start or adds a motion over to the other hand, so each beat is whole after
+ * two taps. One hand first keeps the hand until the builder switches it.
+ */
+export type AssembleBuildOrder = "beat-by-beat" | "one-hand-first";
+
+/**
+ * The Assemble tab's order when nothing is saved. The builder state itself
+ * starts in one hand first, so a one-hand builder (Fuse) never switches.
+ */
+export const DEFAULT_ASSEMBLE_BUILD_ORDER: AssembleBuildOrder = "beat-by-beat";
+
 export type BuilderStartPose = BuilderPose;
 export type BuilderStepEditMode = "replace";
 export type AssembleDocumentChange =
@@ -64,6 +77,7 @@ export interface AssembleState {
   readonly hopProgress: number | null;
   readonly activeHand: HandSide;
   readonly gridMode: GridMode;
+  readonly buildOrder: AssembleBuildOrder;
   readonly leftSteps: BuilderStep[];
   readonly rightSteps: BuilderStep[];
   readonly startPoses: Partial<Record<HandSide, BuilderStartPose>>;
@@ -119,6 +133,7 @@ export interface AssembleState {
   setTurnCount(turns: number): void;
   setOrientation(ori: Orientation): void;
   setGridMode(mode: GridMode): void;
+  setBuildOrder(order: AssembleBuildOrder): void;
   setShowCenter(show: boolean): void;
   switchToHand(hand: HandSide): void;
   toggleKeyboardMode(): void;

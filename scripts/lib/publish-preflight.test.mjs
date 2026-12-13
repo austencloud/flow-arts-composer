@@ -263,3 +263,40 @@ test("the local lock admits one owner and clears a dead owner's file", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a leftover lock whose pid another program now has is cleared, not obeyed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "preflight-lock-"));
+  const path = join(dir, "publish-preflight-abcdef1234.lock");
+  try {
+    // This test process stands in for the other program: its pid is alive,
+    // but it did not start when the leftover says its owner did.
+    writeFileSync(path, `${process.pid} 1000`);
+    assert.equal(preflightLockHeld("abcdef1234", dir), false);
+    assert.throws(() => readFileSync(path), { code: "ENOENT" });
+
+    writeFileSync(path, `${process.pid} 1000`);
+    assert.equal(acquirePreflightLock("abcdef1234", dir), true);
+    const mine = readFileSync(path, "utf8");
+    assert.ok(
+      mine.startsWith(`${process.pid} `) && mine !== `${process.pid} 1000`
+    );
+    // Its own lock, with its true start time, is live and is left alone.
+    assert.equal(preflightLockHeld("abcdef1234", dir), true);
+    assert.equal(acquirePreflightLock("abcdef1234", dir), false);
+    releasePreflightLock("abcdef1234", dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a pid-only lock from older tools keeps the old rule: alive means held", () => {
+  const dir = mkdtempSync(join(tmpdir(), "preflight-lock-"));
+  const path = join(dir, "publish-preflight-abcdef1234.lock");
+  try {
+    writeFileSync(path, String(process.pid));
+    assert.equal(preflightLockHeld("abcdef1234", dir), true);
+    assert.equal(readFileSync(path, "utf8"), String(process.pid));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

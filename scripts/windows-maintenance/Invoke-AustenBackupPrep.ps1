@@ -52,6 +52,7 @@ $result = [ordered]@{
     BundleBytes = $null
     StagedBundlesRemoved = 0
     StagedBundleBytesRemoved = 0
+    Worktrees = $null
     ICloudManifestFiles = $null
     CrossDeviceManifestFiles = $null
     Passed = $false
@@ -196,6 +197,137 @@ function Assert-BundleSpace {
     }
 }
 
+# Git worktrees on E: are not copied as checkouts: their commits live in the
+# main repository, which the protected run copies. What exists only in the
+# worktree is staged here each night, and the protected E: copy carries it
+# to F:. Best effort: one broken worktree is logged and skipped, and the
+# staging never fails the prep, because a failed prep stops the whole backup.
+$worktreeStagingRoot = 'E:\.austen-backup-staging\worktrees'
+
+function Invoke-WorktreeGit {
+    param([string]$Path, [string[]]$Arguments)
+    $safe = $Path.Replace('\', '/')
+    $output = & $gitPath -c "safe.directory=$safe" -c 'core.fsmonitor=false' -C $Path @Arguments 2>$null
+    if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed in $Path (exit $LASTEXITCODE)" }
+    @($output)
+}
+
+function Set-StagedText {
+    param([string]$Path, [string[]]$Lines)
+    $text = ($Lines -join "`n") + "`n"
+    if ((Test-Path -LiteralPath $Path -PathType Leaf) -and [System.IO.File]::ReadAllText($Path) -ceq $text) { return }
+    [System.IO.File]::WriteAllText($Path, $text, [System.Text.UTF8Encoding]::new($false))
+}
+
+function Update-WorktreeStage {
+    param([string]$Worktree, [string]$Destination)
+    [System.IO.Directory]::CreateDirectory($Destination) | Out-Null
+    $stats = [ordered]@{ UntrackedFiles = 0; UntrackedBytes = [long]0; SkippedReparse = 0 }
+
+    Set-StagedText (Join-Path $Destination 'worktree.txt') @($Worktree)
+    Set-StagedText (Join-Path $Destination 'head.txt') (Invoke-WorktreeGit $Worktree @('rev-parse', 'HEAD'))
+    Set-StagedText (Join-Path $Destination 'branch.txt') (Invoke-WorktreeGit $Worktree @('rev-parse', '--abbrev-ref', 'HEAD'))
+    Set-StagedText (Join-Path $Destination 'status.txt') (Invoke-WorktreeGit $Worktree @('status', '--porcelain=v2', '--branch', '--untracked-files=no'))
+
+    # git writes the patch bytes itself, so binary and non-UTF-8 text survive.
+    # Deleted files are listed, not patched: a deletion patch carries the whole
+    # old file, which HEAD already holds (one emptied worktree made a 4 GB
+    # patch on 2026-12-12). Restore: check out HEAD, git apply the patch,
+    # then delete the files in deleted.txt.
+    $deleted = (Invoke-WorktreeGit $Worktree @('diff', '--name-only', '--diff-filter=D', '-z', 'HEAD')) -join ''
+    Set-StagedText (Join-Path $Destination 'deleted.txt') @($deleted.Split([char]0, [System.StringSplitOptions]::RemoveEmptyEntries))
+    $patchPath = Join-Path $Destination 'working-tree.patch'
+    $newPatch = "$patchPath.new"
+    Invoke-WorktreeGit $Worktree @('diff', '--no-ext-diff', '--no-textconv', '--binary', '--diff-filter=d', "--output=$newPatch", 'HEAD') | Out-Null
+    if ((Test-Path -LiteralPath $patchPath -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $patchPath).Hash -eq (Get-FileHash -LiteralPath $newPatch).Hash) {
+        Remove-Item -LiteralPath $newPatch -Force
+    } else {
+        Move-Item -LiteralPath $newPatch -Destination $patchPath -Force
+    }
+
+    $worktreeFull = [System.IO.Path]::GetFullPath($Worktree).TrimEnd('\') + '\'
+    $untrackedRoot = Join-Path $Destination 'untracked'
+    $keep = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $listed = (Invoke-WorktreeGit $Worktree @('ls-files', '--others', '--exclude-standard', '-z')) -join ''
+    foreach ($relativePath in $listed.Split([char]0, [System.StringSplitOptions]::RemoveEmptyEntries)) {
+        $sourcePath = [System.IO.Path]::GetFullPath((Join-Path $Worktree $relativePath))
+        if (-not $sourcePath.StartsWith($worktreeFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "git listed an untracked path outside the worktree: $relativePath"
+        }
+        $source = [System.IO.FileInfo]::new($sourcePath)
+        if (-not $source.Exists) { continue }
+        if ($source.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $stats.SkippedReparse++; continue }
+        $destinationPath = Join-Path $untrackedRoot $relativePath
+        [void]$keep.Add($destinationPath)
+        $existing = [System.IO.FileInfo]::new($destinationPath)
+        if (-not ($existing.Exists -and $existing.Length -eq $source.Length -and $existing.LastWriteTimeUtc -eq $source.LastWriteTimeUtc)) {
+            [System.IO.Directory]::CreateDirectory((Split-Path -Parent $destinationPath)) | Out-Null
+            Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
+        }
+        $stats.UntrackedFiles++
+        $stats.UntrackedBytes += $source.Length
+    }
+    # Files that are no longer untracked (committed, ignored or deleted).
+    if (Test-Path -LiteralPath $untrackedRoot -PathType Container) {
+        foreach ($staged in Get-ChildItem -LiteralPath $untrackedRoot -File -Recurse -Force) {
+            if (-not $keep.Contains($staged.FullName)) { Remove-Item -LiteralPath $staged.FullName -Force }
+        }
+    }
+    [pscustomobject]$stats
+}
+
+function Update-WorktreeStaging {
+    $summary = [ordered]@{ Found = 0; Staged = 0; Failed = @(); UntrackedFiles = 0; UntrackedBytes = [long]0; SkippedReparse = 0; StagesRemoved = 0; Passed = $false }
+    try {
+        $stagingFull = [System.IO.Path]::GetFullPath($worktreeStagingRoot).TrimEnd('\') + '\'
+        [System.IO.Directory]::CreateDirectory($worktreeStagingRoot) | Out-Null
+        $worktrees = @(Get-AustenGitWorktreePaths -DriveRoot 'E:\')
+        $summary.Found = $worktrees.Count
+        $current = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $failed = [System.Collections.Generic.List[string]]::new()
+        foreach ($worktree in $worktrees) {
+            $destination = Join-Path $worktreeStagingRoot $worktree.Substring(3)
+            [void]$current.Add($destination)
+            try {
+                $stats = Update-WorktreeStage -Worktree $worktree -Destination $destination
+                $summary.Staged++
+                $summary.UntrackedFiles += $stats.UntrackedFiles
+                $summary.UntrackedBytes += $stats.UntrackedBytes
+                $summary.SkippedReparse += $stats.SkippedReparse
+            } catch {
+                $failed.Add($worktree)
+                Write-AustenBackupLog -LogPath $logPath -Message "WORKTREE STAGE FAILED path=$worktree message=$($_.Exception.Message)" | Out-Null
+            }
+        }
+        # A worktree that is gone: drop its stage. Its copy on F: then counts
+        # as a leftover and is kept for 90 days.
+        $currentPrefixes = @($current | ForEach-Object { "$_\" })
+        foreach ($marker in @(Get-ChildItem -LiteralPath $worktreeStagingRoot -Filter 'worktree.txt' -File -Recurse -Force)) {
+            $stage = $marker.DirectoryName
+            if ($current.Contains($stage)) { continue }
+            # A file of that name inside a live worktree's stage is not a marker.
+            $insideLive = $false
+            foreach ($prefix in $currentPrefixes) {
+                if ($stage.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { $insideLive = $true; break }
+            }
+            if ($insideLive -or -not (Test-Path -LiteralPath $stage -PathType Container)) { continue }
+            $stageItem = Get-Item -LiteralPath $stage -Force
+            if (-not $stage.StartsWith($stagingFull, [System.StringComparison]::OrdinalIgnoreCase) -or
+                ($stageItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { continue }
+            Remove-Item -LiteralPath $stage -Recurse -Force
+            $summary.StagesRemoved++
+            Write-AustenBackupLog -LogPath $logPath -Message "WORKTREE STAGE REMOVED path=$stage" | Out-Null
+        }
+        $summary.Failed = @($failed)
+        $summary.Passed = $failed.Count -eq 0
+        Write-AustenBackupLog -LogPath $logPath -Message ("WORKTREES STAGED found={0} staged={1} failed={2} untracked={3} bytes={4} removed={5}" -f $summary.Found, $summary.Staged, $failed.Count, $summary.UntrackedFiles, $summary.UntrackedBytes, $summary.StagesRemoved) | Out-Null
+    } catch {
+        Write-AustenBackupLog -LogPath $logPath -Message "WORKTREE STAGING FAILED message=$($_.Exception.Message)" | Out-Null
+    }
+    [pscustomobject]$summary
+}
+
 $mutex = $null
 $ownsMutex = $false
 
@@ -294,6 +426,8 @@ try {
     if ($result.HeadBefore -ne $result.HeadAfter) {
         throw "Repository HEAD changed during backup preparation: $($result.HeadBefore) -> $($result.HeadAfter)"
     }
+
+    $result.Worktrees = Update-WorktreeStaging
 
     $result.Passed = $true
     Write-PrepResult

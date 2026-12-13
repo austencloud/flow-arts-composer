@@ -38,6 +38,77 @@ loosening its permissions.
 454 GB on `F:` and filled the archive on 2026-12-12. Only
 `D:\Downloads\_organized\Preserved Media` is still copied, on its own.
 
+## E:
+
+All of `E:` is copied, except downloaded packages and caches
+(`node_modules`, `.pnpm-store`, `.venv`, `venv`, `__pycache__`,
+`site-packages`, `.svelte-kit`, `.next`, `.turbo`, `.cache` (downloaded
+model and tool caches, 35 GB on 2026-12-12)), build output beside its project
+file (`target` beside `Cargo.toml`; `Binaries`, `Intermediate` and
+`DerivedDataCache` beside a `.uproject` or `.uplugin`) and the recycle bin.
+Folders with those build names anywhere else are copied: Unreal content
+folders called `Target`, and packaged games' `Binaries` (about 11 GB on
+2026-12-13). The log line `BUILD OUTPUT LEFT OUT` counts the skipped build
+folders. `E:\tka-platform` and
+`E:\launchers` keep their own copies as before.
+
+Git worktrees are not copied as checkouts. A worktree is a folder under
+`E:\worktrees\<repo>\`, under a repository's `.claude\worktrees\`, or a
+top-level folder whose `.git` is a file. Its commits live in the main
+repository, which is copied with its `.git` folder. Each night the prep step
+stages what exists only in the worktree under
+`E:\.austen-backup-staging\worktrees\<path>`: branch, HEAD, status, a binary
+patch of uncommitted changes (`git apply` restores it on a checkout of that
+HEAD), `deleted.txt` naming tracked files deleted since HEAD (the patch leaves
+their content out, since HEAD holds it; delete them after applying), and
+copies of untracked files. Ignored files in worktrees are not
+saved; the weekly report counts them. Staging is best effort: a worktree git
+cannot read is logged (`WORKTREE STAGE FAILED`) and the prep still passes.
+
+`E:` has no snapshot, so up to 200 files another program holds locked are
+logged by name (`COPY FILE FAILED`) and the copy still passes; more than that
+fails the run. Before the copy, a list-only pass measures what it would write,
+and the copy does not start if it would leave `F:` with less than 150 GB free
+(`$fFreeFloorBytes`; Austen lowered it from 250 GB on 2026-12-12 for the first
+E: copy, to be raised once the space comes back).
+
+## Leftovers and the 90-day rule
+
+The copy never deletes, so a file deleted or moved on a live drive stays on
+`F:`. Once a week (the run on the night into Sunday) the protected task walks
+`F:\Automated Backups\<PC>\C\User\Austen`, `D` and `E` against the live
+drives and records in `C:\ProgramData\AustenBackup\State\leftovers.tsv` when
+each backup file or folder was first seen with no original. The result goes
+to `Manifests\latest-leftover-pass.json` and `Manifests\latest-leftovers.csv`.
+
+`$leftoverMode` in `Invoke-AustenBackup.ps1` decides what happens next:
+
+- `Record` (installed default): track the dates, remove nothing.
+- `Remove`: delete a backup copy once its original has been missing on every
+  check for 90 days and at least 12 weekly checks, one log line per file
+  (`LEFTOVER REMOVED`).
+
+Guards: only those three folders; never the archived Git bundles under
+`D\_DOCUMENTS\Computer Backup\<PC>\Development\TKA Working State`, which keep
+their own rule; never anything else on `F:` (`F:\Archive` included); a root is
+skipped when its live drive is unreachable or more than half its top-level
+backup items have no original; a sudden jump of over 50 GB and 25% newly
+missing holds the root; over 500 GB due in one pass holds every removal; the
+original is checked again at the moment of deletion; a file that comes back
+restarts its clock. A skipped or failed pass removes nothing, and a failed
+pass fails the Sunday verification.
+
+`Test-AustenBackupLeftovers.ps1` and `Test-AustenBackupWorktreeStage.ps1`
+exercise this on scratch folders.
+
+## Weekly report
+
+The Sunday verification appends one line to
+`C:\Users\Austen\Documents\PC Maintenance\Logs\weekly-backup-report.log`: how
+many GB exist only once. That is `F:\Archive`, the backup leftovers, the
+ignored files in E: worktrees (packages and build caches not counted), and
+the E: files the copy could not read.
+
 Robocopy performs a list-only comparison after each stable copy. Open database
 files can retain stale directory-entry sizes inside an otherwise immutable VSS
 snapshot. When Robocopy reports one of those files again after reconciliation,

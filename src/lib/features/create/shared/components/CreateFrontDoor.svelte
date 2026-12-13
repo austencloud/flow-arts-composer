@@ -372,6 +372,7 @@
                       reveal.isInstant(method.id)}
                     playing={turns.playingId === method.id}
                     turn={turns.turn}
+                    onrun={turns.runStarted}
                     onready={handleReady}
                     onfailed={handleFailed}
                     loadBehindBootScreen

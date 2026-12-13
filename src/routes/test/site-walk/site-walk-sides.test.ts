@@ -25,8 +25,8 @@ type Keys = (t: number) => { speed: number; way: number } | null;
 
 interface Frame {
   t: number;
-  /** The balls of the feet and the ankles over the world's floor, and how high each ball is over its rest (m). */
-  feet: Array<{ x: number; z: number; ball: number; ankle: Vector3 }>;
+  /** The balls of the feet and the ankles over the world's floor, how high each ball is over its rest, and how high the heel is (m). */
+  feet: Array<{ x: number; z: number; ball: number; heel: number; ankle: Vector3 }>;
   /** The same ankles from the hips, as the body faces: to its left, up and ahead (m). */
   seen: Vector3[];
   /** Which way the hips, the chest and the head face from the view (degrees, positive to its left). */
@@ -55,6 +55,15 @@ function walk(keys: Keys, seconds: number, options: { crouched?: boolean; view?:
   const at = (name: string) => bone(name).getWorldPosition(new Vector3());
   const turn = (name: string) => bone(name).getWorldQuaternion(new Quaternion());
   host.updateMatrixWorld(true);
+  // A point under each heel, on the floor at rest, carried by the foot.
+  const heels = (["Left", "Right"] as const).map((side) => {
+    const foot = bone(`${side}Foot`);
+    const p = foot.getWorldPosition(new Vector3());
+    const heel = new Group();
+    foot.add(heel);
+    heel.position.copy(foot.worldToLocal(p.set(p.x, 0, p.z - 0.05)));
+    return heel;
+  });
   const rests = (["Left", "Right"] as const).map((side) => at(`${side}ToeBase`).y);
   const restTurns = Object.fromEntries(["Hips", "Spine2", "Head"].map((name) => [name, turn(name).invert()]));
   const limbs = clips.skeleton.bones.filter((name) => !/Hand|Toe/.test(name));
@@ -101,7 +110,7 @@ function walk(keys: Keys, seconds: number, options: { crouched?: boolean; view?:
       t,
       feet: (["Left", "Right"] as const).map((side, k) => {
         const ball = at(`${side}ToeBase`);
-        return { x: ball.x, z: ball.z, ball: ball.y - rests[k]!, ankle: at(`${side}Foot`) };
+        return { x: ball.x, z: ball.z, ball: ball.y - rests[k]!, heel: heels[k]!.getWorldPosition(new Vector3()).y, ankle: at(`${side}Foot`) };
       }),
       seen: (["LeftFoot", "RightFoot"] as const).map((name) => local(at(name))),
       hips: faces("Hips"),
@@ -115,12 +124,13 @@ function walk(keys: Keys, seconds: number, options: { crouched?: boolean; view?:
   return frames;
 }
 
-/** How fast each ball of the foot goes over the floor (m/s), or null where it is off it. */
+/** How fast each ball of the foot goes over the floor (m/s), or null where it is off it: neither its ball nor its heel down. */
 const speeds = (frames: Frame[]) =>
   frames.slice(1).map((f, i) =>
     [0, 1].map((k) => {
       const [a, b] = [frames[i]!.feet[k]!, f.feet[k]!];
-      return a.ball > 0.012 || b.ball > 0.012 ? null : Math.hypot(b.x - a.x, b.z - a.z) / DT;
+      const off = (foot: Frame["feet"][number]) => foot.ball > 0.012 && foot.heel > 0.002;
+      return off(a) || off(b) ? null : Math.hypot(b.x - a.x, b.z - a.z) / DT;
     }),
   );
 
@@ -259,10 +269,14 @@ describe("going any way in first person", () => {
     }
   });
 
-  it("changes its way on the foot it stands on, whenever in a step", () => {
+  it("changes its way on the foot it stands on, whenever in a step, never on a heel through the floor", () => {
     for (const speed of [WALK, RUN]) {
       for (const [from, to] of [[0, 90], [0, 180], [90, 0], [90, -90], [90, 180], [180, 0], [180, -90], [135, -135], [45, 90]] as const) {
-        expect(mean(turnsTo(from, to, speed).map(slid)), `${from} to ${to} at ${speed}: m`).toBeLessThan(speed > 2 ? 0.1 : 0.08);
+        const turns = turnsTo(from, to, speed);
+        expect(mean(turns.map(slid)), `${from} to ${to} at ${speed}: m`).toBeLessThan(speed > 2 ? 0.1 : 0.08);
+        // Turning back, a recorded foot rocks onto its heel.
+        const heel = Math.min(...turns.flatMap((frames) => frames.flatMap((f) => f.feet.map((foot) => foot.heel))));
+        expect(heel, `${from} to ${to} at ${speed}: heel`).toBeGreaterThan(-0.004);
       }
     }
   });

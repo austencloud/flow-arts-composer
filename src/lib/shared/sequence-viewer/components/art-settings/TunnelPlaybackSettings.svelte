@@ -12,6 +12,10 @@
 
   interface Props {
     dense: boolean;
+    /** Tempo and Mode rows. The phone dock leaves them out: the viewer's
+     *  playback bar already holds both behind its ••• button, and with them
+     *  the tray was taller than a phone gives it. */
+    showTransport?: boolean;
     bpm: number;
     playbackMode: PlaybackMode;
     isPlaying: boolean;
@@ -23,6 +27,7 @@
 
   let {
     dense,
+    showTransport = true,
     bpm,
     playbackMode,
     isPlaying,
@@ -50,7 +55,9 @@
   }
 </script>
 
+<div class="playback-host">
 <div class="section-pad playback-rows">
+  {#if showTransport}
   <div class="rt-section">
     <span class="rt-section-label">{t("viewer_ui_tempo")}</span>
     <TempoControl
@@ -72,6 +79,7 @@
       showDescriptions={!dense}
     />
   </div>
+  {/if}
   <!-- Motion paths are playback behavior (they change how the props
            travel), so the tunnel gets them here too — same placement as the
            2D animation dock. The panel brings its own header row. -->
@@ -79,6 +87,7 @@
     onSettingChange={(previousValue, value) =>
       reportSetting("art_path", "shape", previousValue, value)}
   />
+</div>
 </div>
 
 <style>
@@ -113,6 +122,37 @@
   :global(.dock-dense) .playback-rows {
     gap: 6px;
     padding-bottom: 4px;
+  }
+  /* A sideways phone's tray is wide and short: the guide link shares the
+     heading's row there, so the paths fit under them. */
+  :global(.dock-dense) .playback-host {
+    container-type: inline-size;
+  }
+  /* 40rem, not 34rem: the four paths share the row with the link, and each
+     needs room for its picture over its name. */
+  @container (min-width: 40rem) {
+    :global(.dock-dense) .playback-rows {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: 12px;
+      row-gap: 2px;
+      padding-bottom: 0;
+    }
+    :global(.dock-dense) .playback-rows > :global(*) {
+      grid-column: 1 / -1;
+    }
+    /* The link sits beside the four paths rather than beside the header,
+       so the tray is the header line plus one row of buttons. A sideways
+       phone's tray is under 100px tall; two button rows did not fit. */
+    :global(.dock-dense) .playback-rows > :global(.path-shape-grid) {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    :global(.dock-dense) .playback-rows > :global(a) {
+      grid-column: 2;
+      grid-row: 2;
+    }
   }
   :global(.dock-dense) .playback-rows .rt-section {
     flex-direction: row;

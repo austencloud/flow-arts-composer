@@ -17,6 +17,8 @@ if (-not $identity.Name.Equals($expectedAccount, [System.StringComparison]::Ordi
     throw "Backup verification must run as $expectedAccount."
 }
 
+Import-Module -Name 'C:\ProgramData\AustenBackup\Scripts\AustenBackup.Common.psm1' -Force
+
 $computerName = $env:COMPUTERNAME
 $maintenanceRoot = 'C:\Users\Austen\Documents\PC Maintenance'
 $logRoot = Join-Path $maintenanceRoot 'Logs'
@@ -133,7 +135,8 @@ function Test-BackedPath {
 
 $pairDefinitions = @(
     @{ Source = 'D:\Videos\MatthiasBarker'; Destination = "$localBackupRoot\D\Videos\MatthiasBarker" },
-    @{ Source = 'D:\Music\CircusPlaylist'; Destination = "$localBackupRoot\D\Music\CircusPlaylist" },
+    # Austen moved D:\Music into D:\_MUSIC on 2026-12-12.
+    @{ Source = 'D:\_MUSIC\CircusPlaylist'; Destination = "$localBackupRoot\D\_MUSIC\CircusPlaylist" },
     @{ Source = 'D:\Downloads\_organized\Preserved Media'; Destination = "$localBackupRoot\D\Downloads\_organized\Preserved Media" },
     @{
         Source = 'C:\Users\Austen\Documents'
@@ -295,12 +298,92 @@ $snapshotCopyVerificationPassed = (
     $backupResultPassed -and
     @($backupResult.SnapshotStage.CopyResults | Where-Object { -not $_.Skipped -and -not $_.VerificationPassed }).Count -eq 0
 )
+# Copies of a live drive without a snapshot (E:) may drift while they run, so
+# they are judged by their copy result, not by verification.
 $stableCopyVerificationPassed = (
     $backupResultPassed -and
     @($backupResult.CopyResults | Where-Object {
-        $_.Source -ne 'E:\tka-platform' -and -not $_.Skipped -and -not $_.VerificationPassed
+        $driftAllowed = $_.PSObject.Properties['AllowSourceDrift'] -and [bool]$_.AllowSourceDrift
+        $_.Source -ne 'E:\tka-platform' -and -not $driftAllowed -and -not $_.Skipped -and -not $_.VerificationPassed
     }).Count -eq 0
 )
+
+# The weekly leftover pass, once it has run.
+$leftoverResultPath = Join-Path $localBackupRoot 'Manifests\latest-leftover-pass.json'
+$leftoverPass = if (Test-Path -LiteralPath $leftoverResultPath -PathType Leaf) {
+    Get-Content -LiteralPath $leftoverResultPath -Raw | ConvertFrom-Json
+} else {
+    $null
+}
+$leftoverPassPassed = $null -eq $leftoverPass -or [bool]$leftoverPass.Passed
+
+# Weekly report: data with only one copy anywhere.
+# - F:\Archive: files that live nowhere else.
+# - Backup leftovers: backup files whose original is gone.
+# - E: outside the copy: ignored files in Git worktrees other than packages and
+#   build caches (the checkouts are left out; their commits, uncommitted
+#   changes and untracked files are backed up), plus files the E: copy could
+#   not read.
+function Get-FolderBytes {
+    param([string]$Path)
+    $bytes = [long]0
+    $options = [System.IO.EnumerationOptions]::new()
+    $options.RecurseSubdirectories = $true
+    $options.AttributesToSkip = [System.IO.FileAttributes]::ReparsePoint
+    $options.IgnoreInaccessible = $true
+    foreach ($file in [System.IO.DirectoryInfo]::new($Path).EnumerateFiles('*', $options)) { $bytes += $file.Length }
+    $bytes
+}
+$regenerableNames = @('node_modules', '.pnpm-store', '.venv', 'venv', '__pycache__', 'site-packages', '.svelte-kit', '.next', '.turbo', 'target', '.cache', 'Intermediate', 'DerivedDataCache', 'Binaries')
+$gitPath = 'C:\Program Files\Git\cmd\git.exe'
+$singleCopy = [ordered]@{
+    ArchiveBytes = [long]0
+    BackupLeftoverBytes = $null
+    WorktreeIgnoredBytes = [long]0
+    WorktreesMeasured = 0
+    WorktreesNotMeasured = 0
+    ECopyFailedFiles = 0
+    TotalBytes = [long]0
+}
+if (Test-Path -LiteralPath 'F:\Archive' -PathType Container) {
+    $singleCopy.ArchiveBytes = Get-FolderBytes -Path 'F:\Archive'
+}
+if ($null -ne $leftoverPass -and $leftoverPass.PSObject.Properties['MissingBytes']) {
+    $singleCopy.BackupLeftoverBytes = [long]$leftoverPass.MissingBytes
+}
+$worktreeDeadline = (Get-Date).AddMinutes(45)
+foreach ($worktree in @(Get-AustenGitWorktreePaths -DriveRoot 'E:\')) {
+    if ((Get-Date) -gt $worktreeDeadline) { $singleCopy.WorktreesNotMeasured++; continue }
+    try {
+        $safe = $worktree.Replace('\', '/')
+        $ignored = @(& $gitPath -c "safe.directory=$safe" -c 'core.fsmonitor=false' -C $worktree ls-files --others --ignored --exclude-standard --directory 2>$null)
+        if ($LASTEXITCODE -ne 0) { throw "git exit $LASTEXITCODE" }
+        foreach ($relative in $ignored) {
+            $trimmed = $relative.TrimEnd('/')
+            if (@($trimmed.Split('/') | Where-Object { $regenerableNames -contains $_ }).Count -gt 0) { continue }
+            $full = Join-Path $worktree $trimmed
+            if (Test-Path -LiteralPath $full -PathType Container) {
+                $singleCopy.WorktreeIgnoredBytes += Get-FolderBytes -Path $full
+            } elseif (Test-Path -LiteralPath $full -PathType Leaf) {
+                $singleCopy.WorktreeIgnoredBytes += (Get-Item -LiteralPath $full -Force).Length
+            }
+        }
+        $singleCopy.WorktreesMeasured++
+    } catch {
+        $singleCopy.WorktreesNotMeasured++
+    }
+}
+if ($null -ne $backupResult) {
+    $eCopy = @($backupResult.CopyResults | Where-Object { $_.Source -eq 'E:\' -and $_.PSObject.Properties['FailedFiles'] })
+    $singleCopy.ECopyFailedFiles = @($eCopy | ForEach-Object { @($_.FailedFiles) }).Count
+}
+$singleCopy.TotalBytes = $singleCopy.ArchiveBytes + [long]$singleCopy.BackupLeftoverBytes + $singleCopy.WorktreeIgnoredBytes
+$leftoverText = if ($null -eq $singleCopy.BackupLeftoverBytes) { 'not measured yet' } else { '{0:N0} GB' -f ($singleCopy.BackupLeftoverBytes / 1GB) }
+$reportLine = '{0:yyyy-MM-dd} Single copies: {1:N0} GB. F:\Archive {2:N0} GB, backup leftovers {3}, E: worktree ignored files {4:N1} GB ({5} of {6} worktrees measured), E: files the copy could not read: {7}.' -f `
+    (Get-Date), ($singleCopy.TotalBytes / 1GB), ($singleCopy.ArchiveBytes / 1GB), $leftoverText, ($singleCopy.WorktreeIgnoredBytes / 1GB), `
+    $singleCopy.WorktreesMeasured, ($singleCopy.WorktreesMeasured + $singleCopy.WorktreesNotMeasured), $singleCopy.ECopyFailedFiles
+$singleCopy.ReportLine = $reportLine
+[System.IO.File]::AppendAllText((Join-Path $logRoot 'weekly-backup-report.log'), "$reportLine`r`n", [System.Text.UTF8Encoding]::new($false))
 
 $passed = (
     @($pairResults | Where-Object { -not $_.Passed }).Count -eq 0 -and
@@ -313,7 +396,8 @@ $passed = (
     $repositoryBackupPassed -and
     $backupResultPassed -and
     $snapshotCopyVerificationPassed -and
-    $stableCopyVerificationPassed
+    $stableCopyVerificationPassed -and
+    $leftoverPassPassed
 )
 
 $result = [ordered]@{
@@ -330,6 +414,8 @@ $result = [ordered]@{
     BackupResultPassed = $backupResultPassed
     SnapshotCopyVerificationPassed = $snapshotCopyVerificationPassed
     StableCopyVerificationPassed = $stableCopyVerificationPassed
+    LeftoverPassPassed = $leftoverPassPassed
+    SingleCopy = $singleCopy
     Passed = $passed
 }
 

@@ -7,11 +7,16 @@
   import TunnelConfigurationSummary from "./TunnelConfigurationSummary.svelte";
   import TunnelColorSettings from "./TunnelColorSettings.svelte";
   import TunnelCastLinks from "./TunnelCastLinks.svelte";
+  import TunnelFormationDrill from "./TunnelFormationDrill.svelte";
   import type { ArtSettingChangeHandler } from "./art-settings-types";
 
   interface Props {
     controller: TunnelViewController;
     dense: boolean;
+    /** The phone dock: summary boxes, each group its own screen. */
+    drill?: boolean;
+    /** The open drill screen, or null for the boxes. */
+    drillScreen?: string | null;
     onSaveTunnel?: () => void;
     saveTunnelLabel?: string;
     onArtSettingChange?: ArtSettingChangeHandler;
@@ -20,6 +25,8 @@
   let {
     controller,
     dense,
+    drill = false,
+    drillScreen = $bindable(null),
     onSaveTunnel,
     saveTunnelLabel = t("viewer_detail_save_tunnel"),
     onArtSettingChange,
@@ -58,10 +65,7 @@
   }
 </script>
 
-<div class="section-pad">
-  <TunnelConfigurationSummary {controller} {dense} />
-  <TunnelCastLinks links={controller.castLinks} />
-  <TunnelColorSettings {controller} {dense} {onArtSettingChange} />
+{#snippet formationScreen(withSave: boolean)}
   {#if controller.lookEditorOpen}
     <TunnelPrimitiveTuner
       {controller}
@@ -72,7 +76,7 @@
     <TunnelPresetBrowser
       {controller}
       {dense}
-      {onSaveTunnel}
+      onSaveTunnel={withSave ? onSaveTunnel : undefined}
       {saveTunnelLabel}
       onCustomize={(source) => openTuner(source)}
       {onArtSettingChange}
@@ -85,7 +89,31 @@
       weaker devices.
     </p>
   {/if}
+{/snippet}
+
+{#snippet drillFormation()}
+  {@render formationScreen(false)}
+{/snippet}
+
+{#if drill}
+  <TunnelFormationDrill
+    {controller}
+    {dense}
+    bind:screen={drillScreen}
+    formation={drillFormation}
+    {onSaveTunnel}
+    {saveTunnelLabel}
+    {onArtSettingChange}
+    onNavigate={reportDrill}
+  />
+{:else}
+<div class="section-pad">
+  <TunnelConfigurationSummary {controller} {dense} />
+  <TunnelCastLinks links={controller.castLinks} />
+  <TunnelColorSettings {controller} {dense} {onArtSettingChange} />
+  {@render formationScreen(true)}
 </div>
+{/if}
 
 <style>
   .section-pad {

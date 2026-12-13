@@ -8,7 +8,8 @@
  * "+" joins what happens at the same time, "then" what happens one round after
  * the other. ½ means at every half of the round, ¼ at every quarter. With
  * Rotated, every part before "then" carries its own fraction and the parts
- * after it carry none; without Rotated nothing carries one. The order is
+ * after it carry none, except after "Rewound, then" (below); without Rotated
+ * nothing carries one. The order is
  * Rotated, Reflected, Swapped, Inverted, and which line reflects is not part
  * of the name, with one exception: from an adjacent start, Extend's
  * "then Reflected" gives each hand its own line, and the name says
@@ -20,7 +21,9 @@
  * steps and plays them back, then all of that again swapped; "Swapped, then
  * Rewound" plays the whole Swapped LOOP, then all of it backwards. The rest
  * keeps the fractions its own name has before "then", and nothing after
- * "then" carries one.
+ * "then" carries one, with one exception: in "Rewound, then ½ Rotated +
+ * ½ Swapped" Rotated keeps its ½ (Austen, 2026-12-12) and every part beside
+ * it carries its own (his rule of 2026-11-24).
  */
 
 import {
@@ -57,6 +60,11 @@ export interface LoopNameParts {
   together: { word: LoopNameWord; every?: 2 | 4 }[];
   /** What changes for the whole next round. */
   then: LoopNameWord[];
+  /**
+   * The fraction every part of `then` carries. Only "Rewound, then" with
+   * Rotated has one: "Rewound, then ½ Rotated + ½ Swapped".
+   */
+  thenEvery?: 2 | 4;
   /**
    * What changes once all of that is done, played over the whole of it. Only
    * "X, then Rewound" has this: ["rewound"].
@@ -182,7 +190,7 @@ function isCounterpart(then: Change[], start: LoopNameStart): boolean {
 }
 
 /**
- * Rewound comes first in "Rewound + X" (Zeno's order, a proposal for Austen).
+ * Rewound comes first in "Rewound + X": Austen, 2026-12-12, "Rewound first".
  * Set this to false to say "X + Rewound" instead.
  */
 const REWOUND_LEADS = true;
@@ -206,10 +214,17 @@ function rewoundMixParts(spec: LOOPSpec): LoopNameParts | null {
         : [...parts.together, rewound],
       then: parts.then,
     };
-  return {
-    together: [rewound],
-    then: [...parts.together.map(({ word }) => word), ...parts.then],
-  };
+  const then = [...parts.together.map(({ word }) => word), ...parts.then];
+  const rotated = parts.together.find(({ word }) => word === "rotated");
+  if (!rotated?.every) return { together: [rewound], then };
+  // The engine runs only one two-pass move after the rewind, so every part
+  // shares Rotated's half. A mix of fractions would need a name of its own.
+  if (
+    parts.then.length > 0 ||
+    parts.together.some(({ every }) => every !== rotated.every)
+  )
+    return null;
+  return { together: [rewound], then, thenEvery: rotated.every };
 }
 
 function isFraction(value: number): value is 2 | 4 {
@@ -232,29 +247,28 @@ export function loopName(spec: LOOPSpec, start: LoopNameStart = {}): string {
     return plainWords([...(prop?.components.keys() ?? [])]);
   }
   const together = joinTogether(
-    parts.together.map(({ word, every }) => {
-      const part = t(WORD_KEYS[word]);
-      if (!every) return part;
-      const name = t(
-        every === 4
-          ? "generator_loop_name_quarter"
-          : "generator_loop_name_half",
-        { part }
-      );
-      // A fraction never ends a line away from its word.
-      return name.replace(/([½¼]) /, `$1${NBSP}`);
-    })
+    parts.together.map(({ word, every }) => withFraction(word, every))
   );
-  return [parts.then, parts.afterwards ?? []]
+  const then = parts.then.map((word) => withFraction(word, parts.thenEvery));
+  const afterwards = (parts.afterwards ?? []).map((word) => withFraction(word));
+  return [then, afterwards]
     .filter((words) => words.length > 0)
     .reduce(
       (first, words) =>
-        t("generator_loop_name_then", {
-          first,
-          next: joinTogether(words.map((word) => t(WORD_KEYS[word]))),
-        }),
+        t("generator_loop_name_then", { first, next: joinTogether(words) }),
       together
     );
+}
+
+function withFraction(word: LoopNameWord, every?: 2 | 4): string {
+  const part = t(WORD_KEYS[word]);
+  if (!every) return part;
+  const name = t(
+    every === 4 ? "generator_loop_name_quarter" : "generator_loop_name_half",
+    { part }
+  );
+  // A fraction never ends a line away from its word.
+  return name.replace(/([½¼]) /, `$1${NBSP}`);
 }
 
 /**

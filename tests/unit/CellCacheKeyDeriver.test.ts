@@ -259,6 +259,33 @@ describe("CellCacheKeyDeriver (lsp11/lsp12 composition)", () => {
       }
     );
 
+    it.each([0.75, 1.25, 2.75])(
+      "rekeys %s-turn cells for their borrowed arrow, number shown or not",
+      (turns) => {
+        for (const showTKA of [true, false]) {
+          const key = deriver.deriveCacheKey(
+            makeQuarterTurnPictograph(turns),
+            undefined,
+            false,
+            makeOptions({ showTKA })
+          );
+          expect(key).toContain(
+            '"quarterTurnArrowRevision":"borrowed-arrow-v1"'
+          );
+        }
+      }
+    );
+
+    it("keeps 0.25-turn keys free of the borrowed-arrow revision", () => {
+      const key = deriver.deriveCacheKey(
+        makeQuarterTurnPictograph(),
+        undefined,
+        false,
+        makeOptions({ showTKA: false })
+      );
+      expect(key).not.toContain("quarterTurnArrowRevision");
+    });
+
     it("preserves existing keys when the TKA tuple is hidden", () => {
       const key = deriver.deriveCacheKey(
         makeQuarterTurnPictograph(),

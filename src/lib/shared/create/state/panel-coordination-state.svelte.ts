@@ -411,6 +411,9 @@ export interface PanelCoordinationState {
   /** The preview is playing or loading, rather than the card showing or a
    *  failed load waiting on Retry. */
   get isWorkspacePreviewChosen(): boolean;
+  /** The open preview is running rather than paused, as its player last
+   *  reported. Not reactive: read it when asked, not in an effect. */
+  get isWorkspacePlaybackPlaying(): boolean;
   /** The preview's effect list is open as a sheet docked over the workspace's
    *  button row (a phone held upright), so the row steps aside for it. */
   get isWorkspaceEffectSheetOpen(): boolean;
@@ -1343,6 +1346,10 @@ export function createPanelCoordinationState(): PanelCoordinationState {
         (!!workspacePlayback || !!workspacePlaybackPreparation) &&
         !workspacePlaybackPreparationError
       );
+    },
+
+    get isWorkspacePlaybackPlaying() {
+      return !!workspacePlayback && workspacePlaybackPlaying;
     },
 
     get isWorkspaceEffectSheetOpen() {

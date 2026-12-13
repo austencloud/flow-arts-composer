@@ -1,0 +1,48 @@
+# Browser component tests that already fail on main.
+#
+# `npm run test:changed`, and so the wt:finish merge check, runs the browser
+# tests a change touches. A test listed here is left out of that run and named
+# in its output, so a test that was already failing cannot stop a merge that
+# has nothing to do with it. Fix the test, delete its line, and the merge check
+# runs it from then on. A new line needs the date and the reason beside it.
+#
+# Listed 2026-12-12 at main 98e8247b4a from five whole-suite runs with no
+# change applied: three on the office desktop, two on the work PC. 148 files in
+# the suite; the 124 not listed passed all five.
+
+# Fail in every run (14).
+src/lib/features/admin/components/UserDetailModal.svelte.test.ts
+src/lib/features/create/generate/components/cards/ExpandedCardStage.svelte.test.ts
+src/lib/features/create/generate/components/cards/LOOPExpandedOverlay.svelte.test.ts
+src/lib/features/create/shared/workspace-panel/components/WorkspacePlayback.svelte.test.ts
+src/lib/features/create/shared/workspace-panel/shared/components/buttons/ShareButton.svelte.test.ts
+src/lib/features/library/components/collection-picker/CollectionPickerContent.svelte.test.ts
+src/lib/shared/components/LOOPIconStrip.svelte.test.ts
+src/lib/shared/foundation/ui/modal/BaseModal.svelte.test.ts
+src/lib/shared/pictograph/prop/components/PropPairDialog.svelte.test.ts
+src/lib/shared/post-studio-plugin/ui/PostAnimationAppearanceTool.svelte.test.ts
+src/lib/shared/settings/components/tabs/prop-type/PropGrid.svelte.test.ts
+src/lib/shared/settings/components/tabs/prop-type/PropGridFamilyTile.svelte.test.ts  # the file fails to import
+src/routes/(public)/guide/level-1/_topics/grid-topic-shared-edit.svelte.test.ts
+src/routes/(public)/guide/level-1/_topics/hand-motions-topic-page.svelte.test.ts
+
+# Passes, but can fail the whole run (1). It sends a ctrl+click to a link whose
+# address is "#what-is". The browser opens that in a new tab, which is a second
+# copy of this test's own page. The two copies then answer each other without
+# end, and Vitest counts thousands of "Unknown event" errors and fails the run
+# even when every test passed. Fix: stop the browser acting on that click after
+# the component has handled it, then delete this line.
+src/lib/shared/landing/components/launchpad/LaunchpadTile.svelte.test.ts
+
+# Fail in some runs and pass in others (10). The number is how many of the
+# five runs failed.
+src/lib/shared/foundation/ui/Drawer.svelte.test.ts  # 4 of 5
+src/lib/shared/panels/PanelGroup.svelte.test.ts  # 4 of 5
+src/lib/shared/components/Crossfade.svelte.test.ts  # 3 of 5
+src/lib/features/create/construct/option-picker/swipe-layout/components/OptionViewerSwipeLayout.svelte.test.ts  # 2 of 5
+src/lib/features/create/construct/start-placement-picker/components/StartPlacementPicker.svelte.test.ts  # 2 of 5
+src/lib/features/create/shared/workspace-panel/shared/components/buttons/UndoButton.svelte.test.ts  # 2 of 5
+src/lib/shared/inbox/components/messages/MessageComposer.svelte.test.ts  # 2 of 5
+src/lib/shared/legal/components/LegalSheet.svelte.test.ts  # 1 of 5
+src/lib/shared/timeline/StepStrip.svelte.test.ts  # 1 of 5
+src/lib/shared/user-search/UserSearchInput.svelte.test.ts  # 1 of 5

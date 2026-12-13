@@ -1,14 +1,20 @@
 <!--
   Compact, phase-aware chips stacked in the grid's top-right corner: the grid
-  shape before the first point, then orientation and turns. Each opens its
-  settings in a popover, so the chips stay small and off the dots.
+  shape and the build order before the first tap, then orientation and turns.
+  The grid, orientation and turn chips open their settings in a popover; the
+  build-order chip has two choices, so a tap switches it. The chips stay small
+  and off the dots.
 -->
 <script lang="ts">
   import { Popover } from "bits-ui";
+  import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { RotationDirection } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
   import { GridMode } from "#lib/shared/pictograph/grid/domain/enums/grid-enums.js";
   import type { AssembleState } from "../state/assemble-state.svelte";
-  import { getBuilderControlVisibility } from "../services/builder-phase-presentation";
+  import {
+    getBuilderControlVisibility,
+    showsSetupChips,
+  } from "../services/builder-phase-presentation";
   import BuilderMotionSettings from "./BuilderMotionSettings.svelte";
   import BuilderOrientationPicker from "./BuilderOrientationPicker.svelte";
   import GridModePicker from "./GridModePicker.svelte";
@@ -20,10 +26,21 @@
   const controlVisibility = $derived(
     getBuilderControlVisibility(builderState.phase)
   );
-  // The grid is chosen before the first point; once a start point exists the
-  // corner belongs to the orientation and turn settings.
-  const showGridChip = $derived(
-    builderState.canChangeGridMode && builderState.phase === "idle"
+  // The grid and the build order are chosen before the first tap; once a
+  // start point exists the corner belongs to the orientation and turn settings.
+  const showSetup = $derived(showsSetupChips(builderState));
+  const orderChip = $derived(
+    builderState.buildOrder === "beat-by-beat"
+      ? {
+          label: t("create_ui_assemble_order_beat_by_beat"),
+          icon: "fa-right-left",
+          next: "one-hand-first" as const,
+        }
+      : {
+          label: t("create_ui_assemble_order_one_hand_first"),
+          icon: "fa-hand",
+          next: "beat-by-beat" as const,
+        }
   );
   const gridChip = $derived.by(() => {
     switch (builderState.gridMode) {
@@ -65,8 +82,8 @@
 
 <!-- Turns sits above orientation, so it keeps its place when orientation
      leaves after the start point. -->
-<div class="phase-controls">
-  {#if showGridChip}
+<div class="phase-controls" class:setup={showSetup}>
+  {#if showSetup}
     <div class="control-slot" in:popIn>
       <Popover.Root bind:open={gridPopoverOpen}>
         <Popover.Trigger>
@@ -102,6 +119,18 @@
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+    </div>
+    <div class="control-slot" in:popIn>
+      <button
+        type="button"
+        class="phase-trigger order-trigger"
+        title={orderChip.label}
+        data-build-order={builderState.buildOrder}
+        onclick={() => builderState.setBuildOrder(orderChip.next)}
+      >
+        <i class="fas {orderChip.icon}" aria-hidden="true"></i>
+        <span class="order-label">{orderChip.label}</span>
+      </button>
     </div>
   {/if}
 
@@ -240,6 +269,42 @@
 
   .turns-trigger {
     font-variant-numeric: tabular-nums;
+  }
+
+  .order-trigger {
+    position: relative;
+  }
+
+  /* On phones a chip stacked under the grid chip reaches the grid's corner
+     point (both grids at 360 wide, the Box grid at 390), so the two setup
+     chips share the top row beside Undo and Redo: the grid chip keeps the
+     far right and the build-order chip sits just left of it. Its words stay
+     on one line: neither icon names the order alone (the arrows read as
+     swap, the palm as stop). Wren's rule, 12-12. */
+  @container tool-panel (max-width: 440px) {
+    .phase-controls.setup {
+      flex-direction: row-reverse;
+      align-items: center;
+    }
+
+    /* The corner is physical, so the grid chip keeps the far right in
+       right-to-left languages too. */
+    :global([dir="rtl"]) .phase-controls.setup {
+      flex-direction: row;
+    }
+
+    .order-label {
+      white-space: nowrap;
+    }
+  }
+
+  /* Below 381 wide the longest words (Spanish, Italian) would reach Redo
+     with the icon beside them, so the chip keeps its words and drops the
+     icon. */
+  @container tool-panel (max-width: 380px) {
+    .phase-controls.setup .order-trigger i {
+      display: none;
+    }
   }
 
   .phase-trigger:hover,

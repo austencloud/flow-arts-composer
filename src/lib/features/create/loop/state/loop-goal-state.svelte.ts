@@ -15,6 +15,7 @@ import type {
   MadeLoop,
 } from "../services/loop-step-workshop";
 import type { LoopTabMemory } from "../services/loop-tab-memory";
+import { carryTurnChange, changedTurn } from "../services/loop-turn-carry";
 
 /**
  * Where the person is with the LOOP they chose:
@@ -92,9 +93,17 @@ export function createLoopGoalState({
   // news has taken the keyboard. Nothing else that shows a made LOOP (a
   // reload, Undo, Redo, coming back from another tab) moves the focus.
   let pressedIds = "";
+  // The last grid of the standing LOOP that came home. A turn changed by hand
+  // is always compared with it, so two quick presses, Undo and Redo all start
+  // from a whole LOOP.
+  let whole = $state.raw<SequenceData | null>(null);
+  // A grid whose turn change could not go to every repeat: it stays as the
+  // person left it and says it is no longer a LOOP, as it always has.
+  let uncarried = $state("");
   let prepareRun = 0;
   let compareRun = 0;
   let chooseRun = 0;
+  let carryRun = 0;
 
   const sequence = $derived(source.sequence);
   const key = $derived(sequenceKey(sequence));
@@ -118,10 +127,23 @@ export function createLoopGoalState({
         )
       : null
   );
+  // One turn changed by hand on a LOOP that came home. Until it has gone to
+  // every repeat the LOOP is on its way, not broken, so "This is no longer a
+  // LOOP" never flashes up for a change the tab is about to carry.
+  const carrying = $derived(
+    standing !== null &&
+      sequence !== null &&
+      whole !== null &&
+      uncarried !== key &&
+      stepIdsKey(whole) === ids &&
+      !workshop.closes(sequence) &&
+      changedTurn(whole, sequence) !== null
+  );
   const broken = $derived(
     standing !== null &&
       standing.closed &&
       sequence !== null &&
+      !carrying &&
       !workshop.closes(sequence)
   );
 
@@ -243,6 +265,31 @@ export function createLoopGoalState({
       });
   });
 
+  $effect(() => {
+    if (standing && sequence && workshop.closes(sequence)) whole = sequence;
+  });
+
+  // A turn changed on any step of a made LOOP goes to its own step and every
+  // repeat. The carried LOOP takes the place of the person's edit without an
+  // Undo stop of its own, so one Undo takes the whole change back.
+  $effect(() => {
+    const run = ++carryRun;
+    const base = whole;
+    const current = sequence;
+    const from = standing;
+    const at = key;
+    if (!carrying || !base || !current || !from) return;
+    void carryTurnChange(workshop, from.made, base, current)
+      .catch((error: unknown) => {
+        console.error("[LOOP tab]", error);
+        return null;
+      })
+      .then((result) => {
+        if (run !== carryRun) return;
+        if (!result || !carry(result)) uncarried = at;
+      });
+  });
+
   // Once the steps can close, or none can be picked to close them, the page
   // of closing steps has done its job.
   $effect(() => {
@@ -307,6 +354,21 @@ export function createLoopGoalState({
     preparedKey = `${recipeKey(result.recipe)} ${sequenceKey(result.seed)}`;
     dismissed = "";
     return true;
+  }
+
+  /**
+   * Puts a carried turn change on the grid. The LOOP is not remembered
+   * afresh: its turns were still changed by hand, so picking another kind
+   * keeps an Undo stop for it.
+   */
+  function carry(result: MadeLoop): boolean {
+    try {
+      source.replace(result.sequence);
+      return true;
+    } catch (error) {
+      onFailure("make", error);
+      return false;
+    }
   }
 
   function backToTools(): void {

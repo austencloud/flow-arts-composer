@@ -20,10 +20,18 @@
   interface Props {
     controller: TunnelViewController;
     dense: boolean;
+    /** Which group to draw. The phone dock gives each group its own screen,
+     *  whose back header names it, so a single group drops its own label. */
+    part?: "all" | "tunnel" | "performers";
     onArtSettingChange?: ArtSettingChangeHandler;
   }
 
-  let { controller, dense, onArtSettingChange }: Props = $props();
+  let {
+    controller,
+    dense,
+    part = "all",
+    onArtSettingChange,
+  }: Props = $props();
   let selectedId = $state<string | null>(null);
   const selected = $derived(
     controller.colorPerformers.find((p) => p.id === selectedId) ??
@@ -100,8 +108,11 @@
   ]);
 </script>
 
-<div class="tunnel-colors">
-  <span class="section-label">{t("viewer_detail_tunnel_colors")}</span>
+<div class="tunnel-colors" class:single={part !== "all"}>
+  {#if part !== "performers"}
+  {#if part === "all"}
+    <span class="section-label">{t("viewer_detail_tunnel_colors")}</span>
+  {/if}
   <SegmentedControl
     options={colorOptions}
     value={controller.colorMode}
@@ -117,6 +128,8 @@
       <LabeledColorPairPicker
         left={controller.customPropColors.left}
         right={controller.customPropColors.right}
+        showPairPreview={!dense}
+        compact={dense}
         onchange={(hand: HandSide, value: string) => {
           const previous = controller.customPropColors[hand];
           controller.setCustomPropColor(hand, value);
@@ -143,17 +156,28 @@
       </p>
     {/if}
   </Crossfade>
-  {#if selected}
-    <span class="section-label">{t("viewer_detail_performer_colors")}</span>
-    <SegmentedControl
-      options={performerOptions}
-      value={selected.id}
-      onchange={(id) => (selectedId = id)}
-      columns={4}
-      ariaLabel={t("viewer_ui_performer_to_color")}
-      size="sm"
-    />
-    <span class="performer-label">{selected.label}</span>
+  {/if}
+  {#if selected && part !== "tunnel"}
+    {#if part === "all"}
+      <span class="section-label">{t("viewer_detail_performer_colors")}</span>
+    {/if}
+    <!-- On its own screen the performer's name sits beside the numbered
+         buttons instead of under them, which keeps Shared hue in the tray. -->
+    <div
+      class="performer-pick"
+      class:beside={part === "performers"}
+      style:--performer-count={performerOptions.length}
+    >
+      <SegmentedControl
+        options={performerOptions}
+        value={selected.id}
+        onchange={(id) => (selectedId = id)}
+        columns={4}
+        ariaLabel={t("viewer_ui_performer_to_color")}
+        size="sm"
+      />
+      <span class="performer-label">{selected.label}</span>
+    </div>
     <SegmentedControl
       options={performerModes}
       value={override?.mode ?? "inherit"}
@@ -178,6 +202,8 @@
         <LabeledColorPairPicker
           left={preview.left}
           right={preview.right}
+          showPairPreview={!dense}
+          compact={dense}
           groupLabel={`${selected.label} prop colors`}
           onchange={(hand, value) =>
             updatePerformer({
@@ -195,7 +221,7 @@
             })}
         />
       {:else if override?.mode === "hue"}
-        <div class="hue-controls">
+        <div class="hue-controls" class:pairs={dense}>
           <ScrubbableNumber
             label={t("viewer_ui_shared_hue")}
             value={editingColors.hue}
@@ -235,6 +261,7 @@
             onchange={(rightLightness) =>
               updatePerformer({ ...editingColors, rightLightness })}
           />
+          {#if !dense}
           <div class="shade-preview">
             <span
               ><i style:background={preview.left}></i>{t("viewer_detail_left")} {preview.left.toUpperCase()}</span
@@ -243,8 +270,10 @@
               ><i style:background={preview.right}></i>{t("viewer_detail_right")} {preview.right.toUpperCase()}</span
             >
           </div>
+          {/if}
         </div>
-      {:else}
+      {:else if part === "all"}
+        <!-- On its own screen the tunnel colors are no longer "above". -->
         <p class="section-hint">{t("viewer_detail_uses_the_tunnel_colors_above")}</p>
       {/if}
     </Crossfade>
@@ -256,10 +285,76 @@
     font-size: var(--font-size-compact, 12px);
     font-weight: 600;
   }
+  .performer-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .performer-pick.beside {
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 10px;
+  }
+  .performer-pick.beside .performer-label {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .performer-pick.beside :global(.segmented-control) {
+    flex: 0 1 calc(min(var(--performer-count), 4) * 3.25rem);
+    min-width: 0;
+  }
   .hue-controls {
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  /* On a phone the four numbers sit two to a row, each name beside its
+     number and free to wrap, so Shared hue fits the tray. The stage above
+     already shows the pair, so the gradient bars and the hex line are left
+     out there; with Arabic and German names wrapping, the hex line was what
+     pushed the screen past a 360x591 phone's tray. */
+  .hue-controls.pairs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 10px;
+  }
+  .hue-controls.pairs .shade-preview {
+    grid-column: 1 / -1;
+  }
+  .hue-controls.pairs :global(.scrubbable-number) {
+    justify-content: space-between;
+  }
+  .hue-controls.pairs :global(.scrub-label) {
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.15;
+  }
+  /* A sideways phone's screen is wide and short (its drill screen is the
+     container): the performer buttons and the mode share one row, and the
+     four numbers go four across. */
+  @container (min-width: 34rem) {
+    /* The performer pick takes only its own width, so the mode buttons
+       get the rest and a long name ("Gemeinsamer Farbton") stays on one
+       line: on a sideways phone that line was the overflow. */
+    .tunnel-colors.single {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 4px 12px;
+    }
+    .tunnel-colors.single > :global(*) {
+      grid-column: 1 / -1;
+    }
+    .tunnel-colors.single > .performer-pick {
+      grid-column: 1;
+    }
+    .tunnel-colors.single > .performer-pick + :global(*) {
+      grid-column: 2;
+    }
+    .hue-controls.pairs {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
   }
   .shade-preview {
     display: flex;
@@ -305,5 +400,12 @@
 
   :global(.dock-dense) .tunnel-colors {
     padding-top: 8px;
+  }
+  /* A group on its own drill screen sits under the screen's back header,
+     which already draws the dividing line. */
+  .tunnel-colors.single,
+  :global(.dock-dense) .tunnel-colors.single {
+    padding-top: 0;
+    border-top: none;
   }
 </style>

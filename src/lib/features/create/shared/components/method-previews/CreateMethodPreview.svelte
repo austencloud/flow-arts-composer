@@ -11,7 +11,8 @@
    * When the scene reports ready and the front door reveals the card (the
    * cards arrive together, in board order), the box crossfades from the tint
    * to the scene, so nothing around it moves. Turns arrive from the front
-   * door's coordinator as `playing` and `turn`.
+   * door's coordinator as `playing` and `turn`, and the scene's runs report
+   * back through `onrun`, so a slow run can finish instead of being cut.
    *
    * On a first visit the box may start from a still of the scene's finished
    * picture instead of the tint (method-preview-stills.ts). The scene then
@@ -30,7 +31,10 @@
   import { onDestroy } from "svelte";
   import DualSourceCrossfade from "#lib/shared/components/DualSourceCrossfade.svelte";
   import LazyMount from "#lib/shared/components/LazyMount.svelte";
-  import { METHOD_PREVIEW_TIMING } from "../../state/method-preview-turns.svelte";
+  import {
+    METHOD_PREVIEW_TIMING,
+    provideSceneRuns,
+  } from "../../state/method-preview-turns.svelte";
   import { bootScreenCovers } from "#lib/shared/application/services/boot-screen.js";
   import { awaitAccountSettings } from "#lib/shared/settings/state/account-settings-ready.js";
   import { runAfterNamedRouteMorphIdle } from "#lib/shared/transitions/named-route-morph-state.svelte.js";
@@ -49,6 +53,7 @@
     instant = false,
     playing = false,
     turn = 0,
+    onrun,
     onready,
     onfailed,
     loader,
@@ -84,6 +89,8 @@
     playing?: boolean;
     /** The coordinator's turn number. */
     turn?: number;
+    /** The scene began a run; the function returned hears it end. */
+    onrun?: (methodId: string) => () => void;
     /** Fires once, when the scene has drawn its finished picture. */
     onready?: (methodId: string) => void;
     /** Fires once, when the scene's code could not load. */
@@ -116,6 +123,8 @@
   } = $props();
 
   const sceneLoader = $derived(loader ?? METHOD_PREVIEW_SCENES[methodId]);
+
+  provideSceneRuns(() => onrun?.(methodId) ?? (() => {}));
 
   let box = $state<HTMLElement | null>(null);
   let width = $state(0);

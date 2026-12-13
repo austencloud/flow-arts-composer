@@ -18,6 +18,11 @@ const TOES_ON = 0.07;
 // No further than this, at the clips' size, whatever a stray weight in the skin says (m): a long boot reaches 0.11 past the ball.
 const HEEL_BACK_MOST = 0.12;
 const TOES_ON_MOST = 0.15;
+/** Half the width of a bare foot across its ball, and the most a shoe's skin is taken to reach out to either side, at the clips' size (m). */
+const SOLE_HALF = 0.04;
+const SOLE_HALF_MOST = 0.08;
+/** How far along the foot from the ball the skin counts toward its width there, at the clips' size (m). */
+const BALL_SPAN = 0.03;
 
 export interface Leg {
   side: GaitSide;
@@ -34,6 +39,8 @@ export interface Leg {
   tip: number;
   /** Under the heel, the ball and the toes' tip, each in the frame of the bone it is on. */
   sole: Array<{ on: Object3D; at: Vector3 }>;
+  /** Under the two sides of the ball, as wide as the sole is there, in the foot's frame: a foot that rolls comes down on one. */
+  sides: Array<{ on: Object3D; at: Vector3 }>;
   ankleRest: number;
   toeRest: number;
   legLength: number;
@@ -166,6 +173,10 @@ export class GaitRig {
         return { on, at: on.worldToLocal(p.set(p.x, 0, p.z + z).applyMatrix4(this.frame)) };
       };
       const middle = part(`${S}ToeBase`).sub(part(`${S}Foot`)).divideScalar(2);
+      const beside = (across: number) => {
+        const on = named.get(`${S}Foot`)!;
+        return { on, at: on.worldToLocal(part(`${S}ToeBase`).addScaledVector(reach[side].across, across).setY(0).applyMatrix4(this.frame)) };
+      };
       return {
         side,
         thigh: named.get(`${S}UpLeg`)!,
@@ -177,6 +188,7 @@ export class GaitRig {
         middle,
         tip: middle.z + TOES_ON * this.scale,
         sole: [under("Foot", -reach[side].back), under("ToeBase", 0), under("ToeBase", reach[side].ahead)],
+        sides: reach[side].sides.map(beside),
         ankleRest: part(`${S}Foot`).y,
         toeRest: part(`${S}ToeBase`).y,
         legLength: length(part(`${S}UpLeg`), part(`${S}Leg`), part(`${S}Foot`)),
@@ -199,16 +211,22 @@ export class GaitRig {
   }
 
   /**
-   * How far each foot reaches behind its ankle and past its ball, at rest (m): its skin's own reach below the ankle, a
-   * boot's or a bare foot's, and never less than a bare foot's. A body with no skin has the bare foot's.
+   * How far each foot reaches behind its ankle and past its ball, and out to either side of its ball, at rest (m): its
+   * skin's own reach below the ankle, a boot's or a bare foot's, and never less than a bare foot's. A body with no skin
+   * has the bare foot's. `across` is the way across the foot, the sides being so far along it.
    */
-  private soleReach(named: Map<string, Object3D>, toRoot: Matrix4): Record<GaitSide, { back: number; ahead: number }> {
+  private soleReach(named: Map<string, Object3D>, toRoot: Matrix4): Record<GaitSide, { back: number; ahead: number; across: Vector3; sides: [number, number] }> {
     const place = (node: Object3D) => node.getWorldPosition(new Vector3()).applyMatrix4(toRoot);
     const feet = (["left", "right"] as const).map((side) => {
       const S = side === "left" ? "Left" : "Right";
       const foot = named.get(`${S}Foot`)!;
       const toe = named.get(`${S}ToeBase`)!;
-      return { side, foot, toe, ankle: place(foot), ball: place(toe), back: HEEL_BACK * this.scale, ahead: TOES_ON * this.scale };
+      const ankle = place(foot);
+      const ball = place(toe);
+      const along = ball.clone().sub(ankle).setY(0).normalize();
+      const across = new Vector3(along.z, 0, -along.x);
+      const sides: [number, number] = [-SOLE_HALF * this.scale, SOLE_HALF * this.scale];
+      return { side, foot, toe, ankle, ball, along, across, sides, back: HEEL_BACK * this.scale, ahead: TOES_ON * this.scale };
     });
     this.root.traverse((node) => {
       const mesh = node as SkinnedMesh;
@@ -234,9 +252,20 @@ export class GaitRig {
         if (p.y > f.ankle.y) continue;
         if (k & 1) f.ahead = Math.max(f.ahead, p.z - f.ball.z);
         else f.back = Math.max(f.back, f.ankle.z - p.z);
+        const off = skinOff.subVectors(p, f.ball).setY(0);
+        if (Math.abs(off.dot(f.along)) > BALL_SPAN * this.scale) continue;
+        const out = off.dot(f.across);
+        f.sides[0] = Math.min(f.sides[0], out);
+        f.sides[1] = Math.max(f.sides[1], out);
       }
     });
-    const [left, right] = feet.map(({ back, ahead }) => ({ back: Math.min(back, HEEL_BACK_MOST * this.scale), ahead: Math.min(ahead, TOES_ON_MOST * this.scale) }));
+    const half = SOLE_HALF_MOST * this.scale;
+    const [left, right] = feet.map(({ back, ahead, across, sides }) => ({
+      back: Math.min(back, HEEL_BACK_MOST * this.scale),
+      ahead: Math.min(ahead, TOES_ON_MOST * this.scale),
+      across,
+      sides: [Math.max(sides[0], -half), Math.min(sides[1], half)] as [number, number],
+    }));
     return { left: left!, right: right! };
   }
 
@@ -390,13 +419,9 @@ export function reach(leg: Leg, target: Vector3, footTurn: Quaternion): void {
   const lower = B.distanceTo(C);
   const full = (upper + lower) * REACH;
   const least = Math.abs(upper - lower) + 1e-3;
-  const flexAt = (d: number) => {
-    const reachable = clamp(d, least, full);
-    return Math.PI - Math.acos(clamp((upper * upper + lower * lower - reachable * reachable) / (2 * upper * lower), -1, 1));
-  };
   axis.copy(leg.hinge).applyQuaternion(thigh.getWorldQuaternion(local)).normalize();
   // The knee's bend, then the thigh's swing onto the new line.
-  premultiplyWorld(shin, turn.setFromAxisAngle(axis, flexAt(A.distanceTo(target)) - flexAt(A.distanceTo(C))));
+  premultiplyWorld(shin, turn.setFromAxisAngle(axis, kneeTurn(axis, clamp(A.distanceTo(target), least, full))));
   shin.updateWorldMatrix(false, true);
   ankle.getWorldPosition(C);
   ac.subVectors(C, A).normalize();
@@ -408,6 +433,36 @@ export function reach(leg: Leg, target: Vector3, footTurn: Quaternion): void {
   ankle.updateWorldMatrix(false, true);
 }
 
+/**
+ * How far to turn the knee about its hinge for the ankle to be `far` from the hip, bending it forward: worked out from
+ * where the shin is now, so a knee the pose bends partly off its hinge still comes to that distance.
+ */
+function kneeTurn(hinge: Vector3, far: number): number {
+  thighArm.subVectors(A, B);
+  shinArm.subVectors(C, B);
+  // The shin turns about the hinge in the plane across it: its part along the hinge stays.
+  const along = shinArm.dot(hinge);
+  shinAcross.copy(shinArm).addScaledVector(hinge, -along);
+  quarter.crossVectors(hinge, shinAcross);
+  // |hip - ankle|² = |thigh|² + |shin|² - 2 thigh·shin, where thigh·shin goes as a cos + b sin of the turn.
+  const a = thighArm.dot(shinAcross);
+  const b = thighArm.dot(quarter);
+  const c = (thighArm.lengthSq() + shinArm.lengthSq() - far * far) / 2 - thighArm.dot(hinge) * along;
+  const r = Math.hypot(a, b);
+  if (r < 1e-9) return 0;
+  const middle = Math.atan2(b, a);
+  const half = Math.acos(clamp(c / r, -1, 1));
+  down.copy(thighArm).addScaledVector(hinge, -thighArm.dot(hinge)).negate();
+  const bend = (t: number) => {
+    shinTo.copy(shinAcross).multiplyScalar(Math.cos(t)).addScaledVector(quarter, Math.sin(t));
+    return Math.atan2(hinge.dot(bent.crossVectors(down, shinTo)), down.dot(shinTo));
+  };
+  const [first, second] = [middle + half, middle - half].map((t) => Math.atan2(Math.sin(t), Math.cos(t)));
+  const forward = (t: number) => bend(t) >= -1e-6;
+  if (forward(first!) !== forward(second!)) return forward(first!) ? first! : second!;
+  return Math.abs(first!) <= Math.abs(second!) ? first! : second!;
+}
+
 /** Turn a bone by a rotation given in the world. */
 export function premultiplyWorld(bone: Object3D, world: Quaternion): void {
   bone.parent!.getWorldQuaternion(parentQ);
@@ -416,6 +471,7 @@ export function premultiplyWorld(bone: Object3D, world: Quaternion): void {
 
 const ONE = new Vector3(1, 1, 1);
 const skinAt = new Vector3();
+const skinOff = new Vector3();
 const UP = new Vector3(0, 1, 0);
 const seenAt = new Vector3();
 const seenScale = new Vector3();
@@ -431,4 +487,11 @@ const aim = new Vector3();
 const turn = new Quaternion();
 const local = new Quaternion();
 const footQ = new Quaternion();
+const thighArm = new Vector3();
+const shinArm = new Vector3();
+const shinAcross = new Vector3();
+const quarter = new Vector3();
+const down = new Vector3();
+const shinTo = new Vector3();
+const bent = new Vector3();
 const parentQ = new Quaternion();

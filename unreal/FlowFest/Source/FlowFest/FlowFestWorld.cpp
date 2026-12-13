@@ -3,6 +3,8 @@
 #include "FlowFestPropComponent.h"
 #include "FlowFestActivityPose.h"
 #include "FlowFestAnimInstance.h"
+#include "FlowFestCharacter.h"
+#include "FlowFestJam.h"
 #include "FlowArtsPerformanceSession.h"
 #include "FlowFestEcologyComponent.h"
 #include "FlowFestSoundscapeComponent.h"
@@ -32,6 +34,9 @@
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/Actor.h"
@@ -203,6 +208,7 @@ void AFlowFestWorld::Tick(float DeltaSeconds)
             if (FVector::DistSquared(Player->GetActorLocation(), BreezeCenter) > FMath::Square(1000.f)) UpdateBreeze();
     }
     Crowd.Tick(DeltaSeconds);
+    BudgetCrowdClearance();
     static const bool bClearanceStats = FParse::Param(FCommandLine::Get(), TEXT("FlowFestClearanceStats"));
     ClearanceStatsElapsed += DeltaSeconds;
     const bool bReportClearance = bClearanceStats && ClearanceStatsElapsed >= 1.f;
@@ -1209,6 +1215,14 @@ void AFlowFestWorld::BuildPeople()
         RoadLines.Add(Road.Points);
     Crowd.Initialize(Landmarks, RoadLines, TimeOfDay);
     People.Reset();
+    CrowdBodies.Reset();
+    const TCHAR* Line = FCommandLine::Get();
+    bCrowdExactAll = FParse::Param(Line, TEXT("FlowFestCrowdExactAll"));
+    // Nobody in the festival crowd keeps the exact solve (Austen, 2026-12-12, "Lighter for all"):
+    // one exact spinner within 9 m cost about 190 ms a frame beside the hoopers (5 fps against 87)
+    // and moved the hoop and arm by a few pixels.
+    CrowdClearance.ExactLimit = 0;
+    FParse::Value(Line, TEXT("FlowFestCrowdExactBodies="), CrowdClearance.ExactLimit);
     const TArray<FFlowFestCrowdAgent>& Agents = Crowd.GetAgents();
     for (const FFlowFestCrowdAgent& Agent : Agents)
     {
@@ -1252,11 +1266,30 @@ void AFlowFestWorld::BuildPeople()
             }
             Person.Avatar->SetMotion(FVector::ZeroVector, false, false);
         }
+        if (IsValid(Person.Avatar) && Person.Avatar->GetBodyMesh()) CrowdBodies.Add(Person.Avatar->GetBodyMesh());
         People.Add(Person);
     }
+    // The jam's own people stand in the festival too, and outside the slice nobody budgets them.
+    if (const UFlowFestJamComponent* JamSite = FindComponentByClass<UFlowFestJamComponent>()) JamSite->AppendBodies(CrowdBodies);
     UE_LOG(LogTemp, Display, TEXT("Flow Fest living crowd: %d persistent identities, %d road lines"),
            People.Num(), RoadLines.Num());
     SetActorTickEnabled(People.Num() > 0 || !TreeLiveGroups.IsEmpty());
+}
+
+void AFlowFestWorld::BudgetCrowdClearance()
+{
+    // Every visible crowd body used to solve arm clearance exactly every frame: about 16 ms a
+    // pose and 10 fps at the camp (2026-12-06). The jam slice already budgets every body,
+    // the festival's included, so the crowd leaves it alone there.
+    if (bCrowdExactAll || CrowdBodies.IsEmpty()) return;
+    const double Now = FPlatformTime::Seconds();
+    if (Now - CrowdClearanceAt < .25) return;
+    CrowdClearanceAt = Now;
+    const APlayerController* Controller = UGameplayStatics::GetPlayerController(this, 0);
+    if (!Controller || !Controller->PlayerCameraManager) return;
+    if (const AFlowFestCharacter* Traveler = Cast<AFlowFestCharacter>(Controller->GetPawn()))
+        if (Traveler->IsJamSlice()) return;
+    CrowdClearance.Apply(CrowdBodies, Controller->PlayerCameraManager->GetCameraLocation(), nullptr, Now);
 }
 
 void AFlowFestWorld::SetSoundEnabled(bool bEnabled)

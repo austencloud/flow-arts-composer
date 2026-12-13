@@ -64,6 +64,10 @@ export function createAssembleTabState(
   let lastSynchronizedDocument: SequenceData | null = null;
   let lastDraftSessionId = sequencePersister?.getSessionId?.("assemble");
   const letterCache = new Map<string, Letter | null>();
+  // Letters still being looked up. Each one that lands rewrites the sequence,
+  // so Complete waits for them before it starts the player (a new revision
+  // would stop it again).
+  let pendingLetterLookups = $state(0);
 
   // The builder reports document changes at the mutation boundary. This keeps
   // sequence edits and builder edits out of competing reactive effects.
@@ -307,12 +311,16 @@ export function createAssembleTabState(
         builderState.gridMode
       );
       letterCache.set(key, null);
+      pendingLetterLookups += 1;
       void lookupLetter(leftMotion, rightMotion, builderState.gridMode)
         .then((letter) => {
           letterCache.set(key, letter);
           applyResolvedLetter(index, key, letter);
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          pendingLetterLookups -= 1;
+        });
     }
   }
 
@@ -437,6 +445,11 @@ export function createAssembleTabState(
     // Sequence state (consumed by StepGrid via SequenceState)
     get sequenceState() {
       return sequenceState;
+    },
+
+    /** A step's letter is still on its way; its arrival rewrites the sequence. */
+    get lettersPending() {
+      return pendingLetterLookups > 0;
     },
 
     // History is owned by the builder and delegated through CreateModuleState.

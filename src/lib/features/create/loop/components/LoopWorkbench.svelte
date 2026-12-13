@@ -13,6 +13,7 @@
   import { getLoopBuilderContext } from "../context/loop-builder-context";
   import { recipeLook } from "../domain/loop-families";
   import { pickKey } from "../domain/loop-words";
+  import { madeLoopPanelAsk } from "../domain/made-loop-fit";
   import LoopBar from "./LoopBar.svelte";
   import LoopCompare from "./LoopCompare.svelte";
   import LoopDone from "./LoopDone.svelte";
@@ -49,7 +50,8 @@
   // While its panel shows, the tool panel asks the layout for only the height
   // the bar and that panel fill, and the grid takes the rest. The film, all
   // five, the pickers, Sequence Actions' drawer (it asks for its own height),
-  // side by side and wider screens keep the usual split.
+  // a step open in the editor, side by side and wider screens keep the usual
+  // split (madeLoopPanelAsk).
   let workbenchHeight = $state(0);
   let workbenchWidth = $state(0);
   let doneNeed = $state(0);
@@ -64,13 +66,15 @@
     })
   );
   const ask = $derived(
-    shown === "done" &&
-      compact &&
-      !panelState.isSequenceActionsPanelOpen &&
-      doneNeed > 0 &&
-      workbenchHeight > 0
-      ? workbenchHeight - stageHeight + doneNeed + 1
-      : 0
+    madeLoopPanelAsk({
+      showsMade: shown === "done",
+      compact,
+      drawerOpen: panelState.isSequenceActionsPanelOpen,
+      stepOpen: panelState.isStepEditorPanelOpen,
+      doneNeed,
+      workbenchHeight,
+      stageHeight,
+    })
   );
   $effect(() => {
     loopMadeFit.set(ask);

@@ -1545,13 +1545,12 @@ export class GaitAnimator {
     if (on > 0) foot.offsetSpeed.addScaledVector(ahead, -on);
   }
 
-  /** How high the lowest of a foot's heel, ball and toes' tip (`from` up to `to`) is in the pose, each of them on the floor at rest (m). */
-  private lowestSole(foot: Foot, from: number, to: number): number {
-    let y = Infinity;
-    for (let i = from; i < to; i++) {
-      const { on, at } = foot.sole[i]!;
-      y = Math.min(y, on.localToWorld(soleAt.copy(at)).y);
-    }
+  /** How high the lowest of a foot's heel, ball and the two sides of its ball is in the pose, each of them on the floor at rest (m). */
+  private lowestSole(foot: Foot): number {
+    const heel = foot.sole[0]!;
+    const ball = foot.sole[1]!;
+    let y = Math.min(heel.on.localToWorld(soleAt.copy(heel.at)).y, ball.on.localToWorld(soleAt.copy(ball.at)).y);
+    for (const { on, at } of foot.sides) y = Math.min(y, on.localToWorld(soleAt.copy(at)).y);
     return y;
   }
 
@@ -1652,11 +1651,11 @@ export class GaitAnimator {
     vertical.v = rise;
     foot.offset.y = spring(vertical, over > 0 ? Math.max(floor, (down ? -sole : 0) + over) : floor, FLOOR_HALF_LIFE, dt);
     foot.offsetSpeed.y = vertical.v;
-    // Heel and ball stay out of the floor, however the pose tips the foot and however long it is: lifted for this
-    // frame only, so the foot goes up again with the clip, not after it. A planted foot minds only its ball, its heel
-    // being up. The toes bend up off the floor rather than go through it (`toesUp`).
+    // Heel, ball and the sides of the ball stay out of the floor, however the pose tips or rolls the foot and however
+    // long and wide it is, planted or not: lifted for this frame only, so the foot goes up again with the clip, not
+    // after it. The toes bend up off the floor rather than go through it (`toesUp`).
     const floored = !air && this.near <= 0;
-    const lift = floored ? Math.max(0, groundAt.y - this.lowestSole(foot, foot.held ? 1 : 0, 2) - foot.offset.y) : 0;
+    const lift = floored ? Math.max(0, groundAt.y - this.lowestSole(foot) - foot.offset.y) : 0;
     if (!foot.held && !this.move && !this.stairs && this.near > 0 && foot.goes > 0) this.waits(foot);
 
     const twist = foot.twist.x;

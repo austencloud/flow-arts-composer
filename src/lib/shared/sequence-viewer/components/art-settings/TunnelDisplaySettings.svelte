@@ -27,6 +27,7 @@
       {propType}
       fill={!dense}
       grow={!dense}
+      dock={dense}
       onSettingChange={(group, setting, previousValue, value, options) =>
         reportArtSetting(
           onArtSettingChange,
@@ -57,5 +58,16 @@
   .display-rows.dense,
   .display-rows.dense .rt-section {
     flex: 0 0 auto;
+  }
+
+  /* The phone dock lays its four-across tiles out from the height it is
+     given (the 2D phone tray's rule), so the tray hands it one: the dock's
+     cap less the tray's handle, border and bottom padding. All ten tiles
+     then fit; before, they stacked 765px tall in a 190px tray. */
+  .display-rows.dense {
+    height: calc(var(--dock-tray-max, 250px) - 29px);
+  }
+  .display-rows.dense .rt-section {
+    flex: 1 1 0;
   }
 </style>

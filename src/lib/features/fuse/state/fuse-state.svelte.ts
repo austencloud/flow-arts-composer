@@ -73,10 +73,22 @@ import {
   parseFuseRule,
   type FuseRule,
 } from "../domain/fuse-rule";
-import { coerceToTnDRule, resolveFuseRule } from "../domain/fuse-tnd-rule";
+import {
+  coerceToTnDRule,
+  fuseRuleMode,
+  resolveFuseRule,
+} from "../domain/fuse-tnd-rule";
 import { t } from "#lib/shared/i18n/i18n.svelte.js";
 import { fusedDisplayName, fuseSequences } from "../services/sequence-fuser";
 import { createCircularFuseSoloSequence } from "../services/fuse-solo-sequence";
+import {
+  createFuseStepRecorder,
+  fuseAnalyticsSink,
+  type FuseRecordedResult,
+  type FuseRecordedSource,
+  type FuseRecordReading,
+  type FuseStepSink,
+} from "../services/fuse-step-recording";
 import {
   createFuseShufflePool,
   type FuseBrowseLoader,
@@ -209,6 +221,11 @@ export interface FuseStateDeps {
     length: FuseLength,
     recipe: SoloLoopGenerationRecipe
   ) => Promise<GeneratedSoloLoop>;
+  /** Where the visitor's choices are recorded. The shared analytics service
+   * unless a test passes its own. */
+  recordStep?: FuseStepSink;
+  /** How long a choice stands before it is recorded. */
+  recordSettleMs?: number;
 }
 
 /** Kind of a non-shuffle source injected via {@link setSource}. */
@@ -695,6 +712,8 @@ export function createFuseState({
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   generateSoloLoop,
+  recordStep = fuseAnalyticsSink,
+  recordSettleMs,
 }: FuseStateDeps) {
   let persisted = readPersistedState();
   const cachedBrowseLoader = createHydrationCache(browseLoader);
@@ -858,6 +877,57 @@ export function createFuseState({
   let lastStepPersistAt: number | null = null;
   let startHoldTimer: ReturnType<typeof setTimeout> | null = null;
   let waitingAtStart = $state(false);
+
+  // Recording for the visitor counts (fuse-step-recording.ts). Only the
+  // visitor actions below call it; opening and restoring never do.
+  const recorder = createFuseStepRecorder({
+    settleMs: recordSettleMs,
+    sink: recordStep,
+    readSource: (side) => {
+      if (disposed) return null;
+      if (isLoadingLength || pendingSide === side) return "busy";
+      return pickedSourceFor(side);
+    },
+    readResult: () => {
+      if (disposed) return null;
+      if (
+        isLoadingLength ||
+        pendingSide !== null ||
+        isFusing ||
+        isDeriving ||
+        relationshipDraftKey !== null ||
+        activePreviewLetterDerivation !== null
+      ) {
+        return "busy";
+      }
+      return recordedResult();
+    },
+  });
+
+  /** The kind of path the visitor put on this hand. */
+  function pickedSourceFor(side: FuseSide): FuseRecordedSource {
+    return injectedOriginFor(side)?.origin.kind ?? "catalog";
+  }
+
+  /** What this hand plays in the result: in Linked, the follower is the rule's. */
+  function recordedSourceFor(side: FuseSide): FuseRecordedSource {
+    if (mode === "symmetry" && side !== driverSide) return "linked";
+    return pickedSourceFor(side);
+  }
+
+  function recordedResult(): FuseRecordReading<FuseRecordedResult> {
+    if (error || !previewSequence) return null;
+    return {
+      sequenceId: previewSequence.id,
+      word: previewWord,
+      length: previewSequence.steps.length,
+      leftSource: recordedSourceFor("left"),
+      rightSource: recordedSourceFor("right"),
+      leftLength: recipes.left.length,
+      rightLength: recipes.right.length,
+      transform: mode === "symmetry" ? fuseRuleMode(rule) : null,
+    };
+  }
 
   function poolFor(side: FuseSide): FuseShufflePool {
     return side === "left" ? leftPool : rightPool;
@@ -1781,6 +1851,8 @@ export function createFuseState({
       // In symmetry, a new driver source re-derives the follower over the top of
       // the independent preview shuffle just published.
       if (mode === "symmetry" && side === driverSide) void deriveFollower();
+      recorder.sourceSet(side);
+      recorder.result();
     } catch (shuffleError) {
       if (!isCurrentSideGeneration(side, generation)) return;
       error = {
@@ -1894,6 +1966,8 @@ export function createFuseState({
       readyMessage = sourceReadyMessage(side, committed, false);
       // A newly injected driver source re-derives the symmetry follower.
       if (mode === "symmetry" && side === driverSide) void deriveFollower();
+      recorder.sourceSet(side);
+      recorder.result();
     } catch (sourceError) {
       if (!isCurrentSideGeneration(side, generation)) return;
       error = {
@@ -2016,6 +2090,8 @@ export function createFuseState({
           : "fuse_status_right_adjusted"
       );
       if (mode === "symmetry" && side === driverSide) void deriveFollower();
+      recorder.sourceSet(side);
+      recorder.result();
     } catch (adjustmentError) {
       if (!isCurrentSideGeneration(side, generation)) return;
       error = {
@@ -2428,6 +2504,7 @@ export function createFuseState({
       symmetryPreview = null;
       restoreIndependentPreview();
     }
+    recorder.result();
   }
 
   /** Commit the whole pairing decision together. The relationship composer
@@ -2452,6 +2529,7 @@ export function createFuseState({
         persistModeState();
       }
       void deriveFollower();
+      if (changed) recorder.result();
     };
     void whenSettled(apply, { applying: true });
   }
@@ -2483,7 +2561,10 @@ export function createFuseState({
     rule = nextRule;
     ruleAdjusted = false;
     persistModeState();
-    if (mode === "symmetry") void deriveFollower();
+    if (mode === "symmetry") {
+      void deriveFollower();
+      recorder.result();
+    }
   }
 
   function previous(side: FuseSide): void {
@@ -2524,6 +2605,8 @@ export function createFuseState({
       error = null;
       readyMessage = sourceReadyMessage(side, previousEntry.sequence, true);
       if (mode === "symmetry" && side === driverSide) void deriveFollower();
+      recorder.sourceSet(side);
+      recorder.result();
     } catch (previewError) {
       error = {
         kind: "preview",
@@ -2643,6 +2726,7 @@ export function createFuseState({
     previewLetterGeneration += 1;
     activePreviewLetterDerivation = null;
     stopClock();
+    recorder.dispose();
   }
 
   function sourceState(side: FuseSide, pool: FuseShufflePool) {

@@ -369,6 +369,11 @@ Generate's first roll (added 2026-10-10).
   then a gap of about half a second before the next card. Generate's turn runs
   4.6 s so its four steps can play their moves (2026-10-11). One constant in the
   turn coordinator owns these timings, including the hover delay below.
+- A scene still playing when its turn's time is up finishes before the turn
+  passes on, for up to three seconds more, and then settles as it does on a
+  fast device. On a slowed phone Assemble's 2.7 s run ran up to 0.6 s past
+  its 3 s turn; cutting it faded the card through its tint, so the card went
+  empty for a moment (2026-12-11). A held card still cuts whatever plays.
 - Turns begin after the board has painted, the browser is idle, any chooser
   crossfade has finished, and the cards' arrival wave has settled, so opening
   Create is not slowed and no card starts moving while others fade in.

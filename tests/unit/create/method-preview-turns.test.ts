@@ -137,6 +137,67 @@ describe("method preview turns", () => {
     ]);
   });
 
+  it("lets a scene still playing when its turn runs out finish first", () => {
+    // A slow phone: the card's run outlasts its turn. Cutting it would fade
+    // the card through its tint, so it went empty for a moment.
+    const { turns } = setup({ timing: { ...TIMING, overrunMs: 200 } });
+    turns.start();
+    let ended = (): void => {};
+    const plays = tick(turns, 200, {
+      5: () => (ended = turns.runStarted("a")),
+      140: () => ended(),
+    });
+    expect(plays).toEqual([
+      [5, "a"],
+      [150, "b"],
+    ]);
+  });
+
+  it("cuts a run that outlasts its turn by more than the limit", () => {
+    const { turns } = setup({ timing: { ...TIMING, overrunMs: 30 } });
+    turns.start();
+    const plays = tick(turns, 200, { 5: () => turns.runStarted("a") });
+    expect(plays).toEqual([
+      [5, "a"],
+      [145, "b"],
+    ]);
+  });
+
+  it("keeps a turn its length when the run finished inside it", () => {
+    const { turns } = setup({ timing: { ...TIMING, overrunMs: 200 } });
+    turns.start();
+    let ended = (): void => {};
+    const plays = tick(turns, 200, {
+      5: () => (ended = turns.runStarted("a")),
+      60: () => ended(),
+    });
+    expect(plays).toEqual([
+      [5, "a"],
+      [115, "b"],
+    ]);
+  });
+
+  it("does not let a cut run's end shorten the turn that cut it", () => {
+    const { turns } = setup({ timing: { ...TIMING, overrunMs: 200 } });
+    turns.start();
+    let endA = (): void => {};
+    let endC = (): void => {};
+    const plays = tick(turns, 300, {
+      5: () => (endA = turns.runStarted("a")),
+      30: () => turns.hold("c"),
+      51: () => (endC = turns.runStarted("c")),
+      52: () => endA(),
+      180: () => endC(),
+      190: () => turns.release("c"),
+    });
+    // c's turn ran out at 150 and waited for its run, which ended at 180.
+    expect(plays).toEqual([
+      [5, "a"],
+      [50, "c"],
+      [200, "a"],
+    ]);
+  });
+
   it("plays a held card now and replays the card it cut once released", () => {
     const { turns } = setup();
     turns.start();

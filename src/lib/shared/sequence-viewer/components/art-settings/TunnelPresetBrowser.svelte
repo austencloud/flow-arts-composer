@@ -261,8 +261,22 @@
   {/if}
 </div>
 
+<!-- On a phone the Edit button shares the Grid row, so the Formation screen
+     fits its tray (the design on vy-112). -->
+{#snippet customizeButton()}
+  <button
+    class="customize-btn"
+    type="button"
+    onclick={() => onCustomize?.("customize_button")}
+  >
+    <i class="fas fa-sliders" aria-hidden="true"></i>
+    {controller.presetRecipe
+      ? t("viewer_ui_edit_named", { name: controller.presetRecipe.name })
+      : t("viewer_ui_edit_configuration")}
+  </button>
+{/snippet}
 {#if showGridControl}
-  <div class="prim-row">
+  <div class="prim-row" class:with-edit={dense && showCustomizeButton}>
     <span class="row-lbl">{t("generator_grid")}</span>
     <button
       class="grid-toggle"
@@ -288,20 +302,12 @@
     <span class="prim-count"
       >{t("viewer_ui_prop_count", { count: controller.propCount })}</span
     >
+    {#if dense && showCustomizeButton}{@render customizeButton()}{/if}
   </div>
 {/if}
 
-{#if showCustomizeButton}
-  <button
-    class="customize-btn"
-    type="button"
-    onclick={() => onCustomize?.("customize_button")}
-  >
-    <i class="fas fa-sliders" aria-hidden="true"></i>
-    {controller.presetRecipe
-      ? t("viewer_ui_edit_named", { name: controller.presetRecipe.name })
-      : t("viewer_ui_edit_configuration")}
-  </button>
+{#if showCustomizeButton && !(dense && showGridControl)}
+  {@render customizeButton()}
 {/if}
 {#if onSaveTunnel}
   <button
@@ -537,6 +543,17 @@
     color: var(--theme-text-dim, rgba(255, 255, 255, 0.55));
     font-variant-numeric: tabular-nums;
   }
+  .prim-row.with-edit .prim-count {
+    margin-left: 0;
+    white-space: nowrap;
+  }
+  .prim-row.with-edit .customize-btn {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    min-height: var(--min-touch-target, 44px);
+    padding: 6px 10px;
+  }
 
   /* Dock composition preserves the shared touch floor while tightening gaps. */
   :global(.dock-dense) .preset-grid {
@@ -545,5 +562,31 @@
   :global(.dock-dense) .prim-row {
     min-height: 40px;
     gap: 6px;
+  }
+
+  /* A sideways phone's tray is about 116px tall: room for one row of
+     formations and the Grid row, not two rows of formations. Like Display's
+     tiles at that height, the formations drop their pictures and keep their
+     names, each tile as wide as its name, so all of them and Custom share
+     one row and fewer names are cut than with pictures. The stage above
+     shows the formation picked. */
+  @media (orientation: landscape) and (max-height: 400px) {
+    :global(.dock-dense) .preset-grid {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    :global(.dock-dense) .preset-grid > .preset-card,
+    :global(.dock-dense) .preset-grid > .preset-card-wrap {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    :global(.dock-dense) .preset-grid .preset-card {
+      justify-content: center;
+      padding-inline: 8px;
+    }
+    :global(.dock-dense) .preset-grid .preset-card :global(svg),
+    :global(.dock-dense) .preset-grid .preset-card > i {
+      display: none;
+    }
   }
 </style>

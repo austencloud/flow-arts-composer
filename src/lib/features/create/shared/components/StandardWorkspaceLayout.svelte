@@ -33,6 +33,7 @@
   // it and warm it on idle instead.
   import CreationToolPanelSlot from "./CreationToolPanelSlot.svelte";
   import GenerateEmptyState from "../../generate/components/GenerateEmptyState.svelte";
+  import { firstTapLineKey } from "#lib/features/assemble-lab/services/builder-phase-presentation.js";
   import type { createCreateModuleState as CreateModuleStateType } from "../state/create-module-state.svelte";
   import type { PanelCoordinationState } from "../state/panel-coordination-state.svelte";
   import type {
@@ -63,6 +64,12 @@
   import { pictographDrawState } from "#lib/shared/pictograph/shared/utils/pictograph-draw-state.js";
   import SavePreviewSwitch from "./SavePreviewSwitch.svelte";
   import { playsInWorkspace } from "../services/workspace-playback-tabs";
+  import {
+    ASSEMBLE_COMPLETE_ROW_ROOM,
+    assembleCompletePlayback,
+    type AssembleCompleteView,
+  } from "../services/assemble-complete-playback";
+  import AssembleCompleteActions from "#lib/features/assemble-lab/components/AssembleCompleteActions.svelte";
   import {
     isTheaterViewport,
     workspaceTheaterActive,
@@ -186,7 +193,43 @@
       CreateModuleState.assembleTabState?.assembleBuilderState?.phase ===
         "complete"
   );
+  // Complete plays the finished sequence in place, both hands together, the
+  // way Play does on Construct; stepping back out of Complete stops it. It
+  // waits for a step letter still on its way, and starts nothing sideways on
+  // a phone (see assemble-complete-playback.ts).
+  let assembleCompleteSeen: AssembleCompleteView | null = null;
+  // Before the DOM update, so the start lands in the same update as the phase
+  // change: the fold then takes the compositor move and the player's poster
+  // measures the full stage (see playFoldMoves below).
+  $effect.pre(() => {
+    const view: AssembleCompleteView = {
+      tab: navigationState.activeTab,
+      phase: CreateModuleState.assembleTabState?.assembleBuilderState?.phase,
+      lettersPending: CreateModuleState.assembleTabState?.lettersPending,
+      theater: isTheaterViewport(),
+    };
+    untrack(() => {
+      const change = assembleCompletePlayback(assembleCompleteSeen, view);
+      assembleCompleteSeen = view;
+      if (change === "start" && currentSequence) {
+        panelState.startWorkspacePlayback(
+          currentSequence,
+          CreateModuleState.getActiveTabSequenceState().currentSequenceRevision,
+          "assemble"
+        );
+      } else if (
+        change === "stop" &&
+        (panelState.workspacePlayback ?? panelState.workspacePlaybackPreparation)
+          ?.sourceTab === "assemble"
+      ) {
+        panelState.stopWorkspacePlayback();
+      }
+    });
+  });
   const isWorkspacePlayback = $derived(!!panelState.workspacePlayback);
+  // Assemble's Multiply tunnel over the workspace: what it covers is inert,
+  // as it is under the player.
+  let assembleTunnelCovers = $state(false);
   // Save mode: the tool panel becomes the save view and the step grid, or the
   // animation if that was playing, stays where it is as the preview, sliding
   // wider to be the subject. The workspace's own controls fade and stop taking
@@ -203,6 +246,12 @@
       preparationFailed: !!panelState.workspacePlaybackPreparationError,
       saveViewOpen: isSaveView,
     })
+  );
+  // The tunnel's own flag keeps its last value when Assemble's finished row
+  // unmounts (another tab, Undo out of Complete, Build Another), so it
+  // counts only while that row can be showing.
+  const assembleTunnelShown = $derived(
+    assembleTunnelCovers && isAssembleComplete && !isWorkspaceTheater
   );
   // The step editor takes the tool panel's place the same way (see
   // CreationToolPanelSlot), but the workspace stays fully live beside it:
@@ -619,8 +668,10 @@
   // is still loading, and a failed load brings them back the same way. That
   // change, and Stop's, moves on the compositor: the panels take their end
   // layout at once and the tools and the button row travel by transform, so
-  // the motion keeps going while the player mounts. Other causes of the fold
-  // (assemble complete, the save view) keep the layout slide.
+  // the motion keeps going while the player mounts. Assemble's Complete takes
+  // the same move when it starts the player; when it does not (a letter still
+  // on its way, a sideways phone), and for the save view, the fold keeps the
+  // layout slide.
   const isPreviewFold = $derived(panelState.isWorkspacePreviewChosen);
   let appliedPreviewFold = false;
   const playFoldMoves = () =>
@@ -768,9 +819,13 @@
           currentDisplayWord,
           roomHeight: showSavePreviewSwitch
             ? saveSwitchRoom
-            : buttonPanelHeight,
+            : buttonPanelHeight +
+              (isAssembleComplete && !isWorkspaceTheater
+                ? ASSEMBLE_COMPLETE_ROW_ROOM
+                : 0),
           roomEases: saveRoomEases,
           theater: isWorkspaceTheater,
+          stageInert: assembleTunnelShown,
           headerFolded: foldHeaderForPreview,
           compactToolbar: useCompactToolbar,
           onHeaderHeightChange: noteWorkspaceHeaderHeight,
@@ -792,7 +847,14 @@
       {#if !hasWorkspaceContent && isAssembleTab}
         <div class="assemble-workspace-placeholder">
           <i class="fas fa-layer-group" aria-hidden="true"></i>
-          <p>{t("create_ui_build_on_the_grid_pictographs_appear_here")}</p>
+          <p>
+            {t(
+              firstTapLineKey(
+                CreateModuleState.assembleTabState?.assembleBuilderState
+                  ?.activeHand
+              )
+            )}
+          </p>
         </div>
       {/if}
     </div>
@@ -800,7 +862,7 @@
     {#if shouldShowWorkspace && !useCompactToolbar && !controlsStepAside}
       <div
         class="workspace-history-actions"
-        inert={!!panelState.workspacePlayback}
+        inert={!!panelState.workspacePlayback || assembleTunnelShown}
         in:controlArrive={topControlPresence}
         out:controlLeave={topControlPresence}
       >
@@ -857,18 +919,20 @@
       </div>
     {/if}
 
-    <!-- Build Another overlay - shown when assemble sequence is complete.
-         Positioned above the ButtonPanel using its measured height. -->
-    {#if isAssembleComplete}
-      <div
-        class="build-another-overlay"
-        style:bottom="{buttonPanelHeight + 16}px"
-      >
-        <button class="build-another-btn" onclick={onClearSequence}>
-          <i class="fas fa-plus" aria-hidden="true"></i>
-          <span>{t("create_ui_build_another")}</span>
-        </button>
-      </div>
+    <!-- Assemble's Complete row (Multiply, Build Another) and its tunnel,
+         above the ButtonPanel by its measured height. -->
+    {#if isAssembleComplete && !isWorkspaceTheater}
+      <AssembleCompleteActions
+        {panelState}
+        sequence={currentSequence}
+        revision={CreateModuleState.getActiveTabSequenceState()
+          .currentSequenceRevision}
+        top={workspaceHeaderHeight}
+        barHeight={buttonPanelHeight}
+        saveView={isSaveView}
+        onbuildanother={onClearSequence}
+        bind:covering={assembleTunnelCovers}
+      />
     {/if}
   </div>
 {/snippet}
@@ -887,7 +951,7 @@
     {#if showCompactHistory && !isSaveView}
       <div
         class="compact-history-actions"
-        inert={isWorkspacePlayback}
+        inert={isWorkspacePlayback || assembleTunnelShown}
         in:controlArrive={topControlPresence}
         out:controlLeave={topControlPresence}
       >
@@ -1301,63 +1365,6 @@
       .clear-recovery-action {
       top: calc(14px + (56px - var(--min-touch-target, 44px)) / 2);
       left: clamp(24px, 2.5vw, 64px);
-    }
-  }
-
-  /* Build Another overlay - appears over workspace when assemble is complete */
-  .build-another-overlay {
-    position: absolute;
-    /* bottom is set dynamically via inline style based on buttonPanelHeight */
-    left: 0;
-    right: 0;
-    display: flex;
-    justify-content: center;
-    z-index: 20;
-    pointer-events: none;
-  }
-
-  .build-another-btn {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 24px;
-    border-radius: 14px;
-    border: 1.5px solid var(--theme-accent, #6366f1);
-    background: color-mix(
-      in srgb,
-      var(--theme-accent, #6366f1) 15%,
-      var(--theme-panel-bg, rgba(18, 18, 28, 0.98))
-    );
-    color: var(--theme-text, #fff);
-    font-size: var(--font-size-min, 14px);
-    font-weight: 600;
-    cursor: pointer;
-    pointer-events: auto;
-    min-height: var(--min-touch-target, 44px);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-    transition: background var(--duration-fast) var(--ease-standard);
-  }
-
-  .build-another-btn:hover {
-    background: color-mix(
-      in srgb,
-      var(--theme-accent, #6366f1) 30%,
-      var(--theme-panel-bg, rgba(18, 18, 28, 0.98))
-    );
-  }
-
-  .build-another-btn:focus-visible {
-    outline: 2px solid #ffffff;
-    outline-offset: 3px;
-  }
-
-  .build-another-btn i {
-    font-size: 12px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .build-another-btn {
-      transition: none;
     }
   }
 

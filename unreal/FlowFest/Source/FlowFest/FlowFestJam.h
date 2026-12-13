@@ -10,6 +10,7 @@ class UFlowFestPropComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
+class USkeletalMeshComponent;
 
 // The jam at the fire circle, "Dusk at Middle Earth": a roped circle of fire spinners
 // with safety stations on its edge, LED spinners outside it, an archway entry with one
@@ -161,6 +162,8 @@ public:
     int32 CountFireLit() const;
     int32 CountNearEntrance(float Radius) const;
     bool OwnsActor(const AActor* Actor) const;
+    /** Every jam person's body, for the festival's arm clearance budget outside the slice. */
+    void AppendBodies(TArray<TWeakObjectPtr<USkeletalMeshComponent>>& Bodies) const;
     /** The Nth shown watcher in a camp chair: the chair's ground point and yaw (jam frame, radians). */
     bool GetChairSitter(int32 Nth, FVector2D& ChairAt, float& ChairYaw) const;
     bool HasDuetPartner() const { return DuetIndex != INDEX_NONE; }

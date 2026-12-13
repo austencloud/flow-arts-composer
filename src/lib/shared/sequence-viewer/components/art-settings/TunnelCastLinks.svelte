@@ -9,13 +9,26 @@
   import LinkChip from "#lib/shared/ui/components/LinkChip.svelte";
   import type { ViewerCastLink } from "../../services/viewer-cast";
 
-  let { links }: { links: readonly ViewerCastLink[] } = $props();
+  let {
+    links,
+    showLabel = true,
+  }: {
+    links: readonly ViewerCastLink[];
+    /** Off on the phone dock's own Performers screen, whose header names it. */
+    showLabel?: boolean;
+  } = $props();
   const labelId = $props.id();
 </script>
 
 {#if links.length > 0}
-  <section class="tunnel-cast" aria-labelledby={labelId}>
-    <span id={labelId} class="section-label">{t("viewer_ui_performers")}</span>
+  <section
+    class="tunnel-cast"
+    aria-labelledby={showLabel ? labelId : undefined}
+    aria-label={showLabel ? undefined : t("viewer_ui_performers")}
+  >
+    {#if showLabel}
+      <span id={labelId} class="section-label">{t("viewer_ui_performers")}</span>
+    {/if}
     <ul>
       {#each links as link (link.performerId)}
         <li>

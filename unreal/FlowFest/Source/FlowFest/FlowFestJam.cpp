@@ -1248,6 +1248,12 @@ bool UFlowFestJamComponent::OwnsActor(const AActor* Actor) const
     return People.ContainsByPredicate([Actor](const FPerson& P) { return P.Actor == Actor; });
 }
 
+void UFlowFestJamComponent::AppendBodies(TArray<TWeakObjectPtr<USkeletalMeshComponent>>& Bodies) const
+{
+    for (const FPerson& P : People)
+        if (USkeletalMeshComponent* Body = P.Avatar ? P.Avatar->GetBodyMesh() : nullptr) Bodies.Add(Body);
+}
+
 const AActor* UFlowFestJamComponent::GetDuetPartner() const
 {
     return People.IsValidIndex(DuetIndex) ? People[DuetIndex].Actor : nullptr;

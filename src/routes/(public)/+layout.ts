@@ -7,9 +7,9 @@ export const prerender = true;
 export const ssr = true;
 
 // A localized page's HTML (/de/guide/...) is already in its language. Load
-// that catalog before hydration so the first browser render matches it, and
-// return to English on unprefixed public pages. Neither is saved to the
-// visitor's cookie: public pages follow their URL.
+// that catalog before hydration so the first browser render matches it. Other
+// public pages show the reader's own language, as app pages do. Neither is
+// saved to the visitor's cookie.
 //
 // Only for the page the browser is showing. Links preload on hover, and this
 // load then runs for a page nobody has opened yet; switching here turned the
@@ -22,7 +22,8 @@ export const load: LayoutLoad = async ({ url }) => {
   if (withoutSlash(url.pathname) !== withoutSlash(location.pathname)) {
     return {};
   }
-  const { setPageLocale } = await import("#lib/shared/i18n/i18n.svelte.js");
-  await setPageLocale(localizedPageLocale(url.pathname) ?? "en");
+  const { getInitialLocale, setPageLocale } =
+    await import("#lib/shared/i18n/i18n.svelte.js");
+  await setPageLocale(localizedPageLocale(url.pathname) ?? getInitialLocale());
   return {};
 };

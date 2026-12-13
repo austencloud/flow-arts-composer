@@ -3,7 +3,8 @@
  * shows, and the analytics for it.
  *
  * Create calls `offer("first_sequence")` once the person has made something
- * this visit. The menu's "Get the app" button calls `openFromMenu()`. Both
+ * this visit (inside an app's browser, once they have also played it: see
+ * `waitsForPlay`). The menu's "Get the app" button calls `openFromMenu()`. Both
  * land on InstallNudgeCard.svelte, mounted once in PWAInstallationManager.
  *
  * Events (all carry the `display_mode` super property from posthog.ts):
@@ -133,6 +134,17 @@ export const installNudge = {
 
   /** Called once from InstallNudgeCard's onMount. Safe to call again. */
   init,
+
+  /**
+   * Inside Instagram's or Facebook's browser nothing can be installed, and the
+   * card arriving right after a first sequence sat over its Play button. There
+   * Create holds its automatic offer until the sequence has been played.
+   */
+  waitsForPlay(): boolean {
+    init();
+    refreshRoute();
+    return route === "in-app";
+  },
 
   /** The person just got something out of the app. Show once, if welcome. */
   offer(from: NudgeSource): void {

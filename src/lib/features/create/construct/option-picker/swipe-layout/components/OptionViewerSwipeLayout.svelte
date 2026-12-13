@@ -22,10 +22,15 @@ Features:
   import { bootProfiler } from "#lib/shared/analytics/boot-profiler.js";
   import SegmentedControl from "#lib/shared/ui/components/SegmentedControl.svelte";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
-  import { flyFade, growFade } from "#lib/shared/transitions/motion.js";
+  import {
+    flyFade,
+    growFade,
+    opaqueFade,
+  } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
   import LetterTypeGuide from "../../components/LetterTypeGuide.svelte";
   import OptionPickerIconButton from "../../components/OptionPickerIconButton.svelte";
+  import { tryGetOptionMarkContext } from "../../context/option-mark-context";
   import type { OrganizedSection } from "../../domain/option-picker-types";
   import {
     getLetterTypeGroupDescriptor,
@@ -306,6 +311,24 @@ Features:
       ? t("create_deep_option_settings")
       : t("create_deep_letter_type_guide")
   );
+  // The tab around the list can point out some steps (the LOOP tab marks the
+  // ones that close the LOOP). A marked step on a page that is not open would
+  // go unseen, so the tab of every page that holds one carries the same mark.
+  const optionMarks = tryGetOptionMarkContext();
+  const tabMark = $derived(optionMarks?.mark ?? null);
+  const markedGroups = $derived(
+    new Set(
+      tabMark
+        ? organizedPictographs
+            .filter((section: OrganizedSection) =>
+              section.pictographs.some((option) =>
+                optionMarks!.isMarked(option)
+              )
+            )
+            .map((section: OrganizedSection) => section.title)
+        : []
+    )
+  );
   const typeOptions = $derived(
     LETTER_TYPE_GROUP_DESCRIPTORS.map((group, index) => {
       const presentation = getLocalizedGroupPresentation(group);
@@ -313,10 +336,17 @@ Features:
         organizedPictographs.find(
           (section: OrganizedSection) => section.title === group.key
         )?.pictographs.length ?? 0;
+      const counted = optionCountLabel(
+        presentation.accessibleName,
+        optionCount
+      );
       return {
         value: group.key,
         label: presentation.accessibleName,
-        ariaLabel: optionCountLabel(presentation.accessibleName, optionCount),
+        ariaLabel:
+          tabMark && markedGroups.has(group.key)
+            ? `${counted}. ${tabMark.label}.`
+            : counted,
         id: `${componentId}-type-tab-${index}`,
         controls: `${componentId}-type-panel-${index}`,
       };
@@ -451,7 +481,15 @@ Features:
   {@const presentation = getLocalizedGroupPresentation(group)}
   <span class="letter-type-group-label" aria-hidden="true">
     <span class="letter-type-group-compact">
-      <span class="letter-type-group-number">{group.shortLabel}</span>
+      <span class="letter-type-group-number"
+        >{group.shortLabel}{#if tabMark && markedGroups.has(group.key)}<span
+            class="letter-type-group-mark"
+            style:--mark-color={tabMark.color}
+            style:--mark-on={tabMark.on}
+            transition:opaqueFade={{ duration: DURATION.normal }}
+            ><i class="fas {tabMark.icon}"></i></span
+          >{/if}</span
+      >
       <span class="letter-type-group-palette">
         {#each presentation.paletteColors as color}
           <span
@@ -999,7 +1037,35 @@ Features:
   }
 
   .letter-type-group-number {
+    position: relative;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* The mark hangs off the number's top corner and takes no room of its
+     own, so no tab changes size when it comes or goes. */
+  .letter-type-group-mark {
+    position: absolute;
+    top: -7px;
+    inset-inline-start: calc(100% - 2px);
+    display: grid;
+    width: 12px;
+    aspect-ratio: 1;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--mark-color);
+    color: var(--mark-on);
+    /* 7px, written as seven twelfths of the smallest text size: sizes here
+       come from the type roles, never a bare number. */
+    font-size: calc(var(--font-size-compact) * 7 / 12);
+    pointer-events: none;
+  }
+
+  /* The rail's tabs are narrow: beside "4-6" the mark would sit about 1 px
+     from the tab's edge. Up and in a little, it keeps 3 px clear and stays
+     off the number. */
+  .type-rail .letter-type-group-mark {
+    top: -9px;
+    inset-inline-start: calc(100% - 4px);
   }
 
   .letter-type-group-palette {

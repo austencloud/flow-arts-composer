@@ -96,6 +96,35 @@ describe("scene turns", () => {
     expect(runs).toHaveLength(0);
   });
 
+  it("tells its host when each run starts and when it ends", async () => {
+    // The turn coordinator lets a slow run finish instead of cutting it,
+    // so it must hear both ends of every run, finished or cut.
+    const heard: string[] = [];
+    const { play } = recorder(true);
+    const { harness } = setup(play, {
+      runs: () => {
+        heard.push("start");
+        return () => heard.push("end");
+      },
+    });
+    harness.set({ playing: true, turn: 1 });
+    expect(heard).toEqual(["start"]);
+    await flushRun();
+    expect(heard).toEqual(["start", "end"]);
+    harness.dispose();
+    const cut = recorder();
+    const second = setup(cut.play, {
+      runs: () => {
+        heard.push("start");
+        return () => heard.push("end");
+      },
+    });
+    second.harness.set({ playing: true, turn: 1 });
+    second.harness.set({ playing: false });
+    await flushRun();
+    expect(heard).toEqual(["start", "end", "start", "end"]);
+  });
+
   it("settles at once when a finished run ends", async () => {
     const { runs, play } = recorder(true);
     const { element, animations } = fadingRoot();

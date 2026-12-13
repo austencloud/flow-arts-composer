@@ -144,7 +144,7 @@ if (import.meta.hot) {
 /**
  * Get initial locale from cookie or browser preference
  */
-function getInitialLocale(): Locale {
+export function getInitialLocale(): Locale {
   if (typeof document !== "undefined") {
     // Try cookie first
     const match = document.cookie.match(
@@ -334,21 +334,15 @@ export async function setPageLocale(locale: Locale): Promise<void> {
 }
 
 /**
- * Show the language the page being moved to is written in: a public page its
- * URL's language (English until its copy is translated), any other page the
- * reader's own choice. Without the second half, a German reader who tapped
- * through to About and pressed Back found the home page in English until a
- * fresh load. Run on client navigations only: a link preloaded on hover must
- * not switch the page still being read.
+ * Show the language the page being moved to is written in: a page with a
+ * language in its address (/de/guide) that language, any other page the
+ * reader's own choice. Public pages without one used to turn English here,
+ * so a French reader who tapped Learn read the lessons in English, though the
+ * same page opened fresh was French. Run on client navigations only: a link
+ * preloaded on hover must not switch the page still being read.
  */
-export async function followPageLanguage(
-  routeId: string | null,
-  pathname: string
-): Promise<void> {
-  const pageLocale =
-    localizedPageLocale(pathname) ??
-    (routeId?.startsWith("/(public)/") ? baseLocale : undefined);
-  await applyLocale(pageLocale ?? getInitialLocale(), false);
+export async function followPageLanguage(pathname: string): Promise<void> {
+  await applyLocale(localizedPageLocale(pathname) ?? getInitialLocale(), false);
 }
 
 async function applyLocale(locale: Locale, persist: boolean): Promise<void> {

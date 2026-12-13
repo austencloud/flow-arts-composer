@@ -43,10 +43,22 @@ function normalizeOrientation(
     : undefined;
 }
 
+/**
+ * Only 0.25 has its own quarter-turn arrow. Until 0.75, 1.25 and the rest are
+ * drawn, each borrows the arrow a quarter turn below it (0.75 draws 0.5, 1.25
+ * draws 1). The turn number on the step stays true; only the arrow is shared.
+ */
+function drawnTurns(turns: number): number {
+  const quarters = Math.round(turns * 4);
+  const isOddQuarter = quarters % 2 !== 0;
+  return isOddQuarter && quarters > 1 ? (quarters - 1) / 4 : turns;
+}
+
 function formatTurns(turns: FullArrowAssetPathInput["turns"]): string {
   if (turns === "fl") return "fl";
   if (typeof turns !== "number") return "0.0";
-  return Number.isInteger(turns) ? `${turns}.0` : turns.toString();
+  const drawn = drawnTurns(turns);
+  return Number.isInteger(drawn) ? `${drawn}.0` : drawn.toString();
 }
 
 function resolveOrientationFolder({

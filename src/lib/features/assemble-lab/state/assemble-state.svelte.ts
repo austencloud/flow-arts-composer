@@ -20,6 +20,7 @@ import type {
 } from "./assemble-state-types";
 
 export type {
+  AssembleBuildOrder,
   AssembleDocumentChange,
   AssembleState,
   AssembleStateHydration,
@@ -69,6 +70,9 @@ export function createAssembleState(
     },
     get gridMode() {
       return document.gridMode;
+    },
+    get buildOrder() {
+      return document.buildOrder;
     },
     get leftSteps() {
       return document.leftSteps;
@@ -181,6 +185,7 @@ export function createAssembleState(
     setTurnCount: settings.setTurnCount,
     setOrientation: settings.setOrientation,
     setGridMode: settings.setGridMode,
+    setBuildOrder: settings.setBuildOrder,
     setShowCenter: settings.setShowCenter,
     switchToHand: path.switchToHand,
     toggleKeyboardMode: settings.toggleKeyboardMode,

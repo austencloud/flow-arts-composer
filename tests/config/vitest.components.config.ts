@@ -16,6 +16,13 @@ export default defineConfig({
   // This checkout's packages/*, not the primary's, in a task worktree.
   plugins: [svelte(svelteOptions), ...workspaceResolvePlugins(projectRoot)],
 
+  // Each checkout keeps its own dependency cache. node_modules is a junction
+  // into the primary checkout, so Vite's default cache there is one folder
+  // shared by every worktree, and its key includes this checkout's absolute
+  // paths. Every run rebuilt it under the others, and two runs at once hung
+  // (2026-12-12). `.cache/` is ignored and is removed with the worktree.
+  cacheDir: path.resolve(projectRoot, ".cache/vitest-components"),
+
   // The locale loader's template import prevents Vite's dependency scanner
   // from completing in CI. List the browser suite's runtime dependencies so
   // none are discovered halfway through a test and reload the page underneath
@@ -119,6 +126,10 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
+      // The first run in a new checkout builds its dependency cache before the
+      // browser can connect. On a loaded machine that took longer than the
+      // default minute and the run ended with no tests (d2, 2026-12-12).
+      connectTimeout: 180_000,
       provider: playwright({}),
       instances: [{ browser: "chromium" }],
       commands: {

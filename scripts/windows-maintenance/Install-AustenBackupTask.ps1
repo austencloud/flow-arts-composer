@@ -305,6 +305,7 @@ function Grant-TaskReadExecute {
 
 $sourceFiles = @(
     'AustenBackup.Common.psm1',
+    'AustenBackup.Leftovers.psm1',
     'Invoke-AustenBackup.ps1',
     'Invoke-AustenBackupSnapshotStage.ps1',
     'Invoke-AustenBackupPrep.ps1',

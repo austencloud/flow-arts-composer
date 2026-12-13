@@ -175,7 +175,7 @@ void UFlowFestJamSlice::BeginPlay()
     FParse::Value(Line, TEXT("FlowFestJamRecordSeconds="), RecordSeconds);
     FParse::Value(Line, TEXT("FlowFestJamNightSeconds="), NightSeconds);
     FParse::Value(Line, TEXT("FlowFestJamExitAfter="), ExitAfter);
-    FParse::Value(Line, TEXT("FlowFestJamExactBodies="), ExactLimit);
+    FParse::Value(Line, TEXT("FlowFestJamExactBodies="), Clearance.ExactLimit);
     FParse::Value(Line, TEXT("FlowFestJamLevers="), Levers);
     FParse::Value(Line, TEXT("FlowFestJamFireDistance="), FireDistanceCm);
     bThrottleSpinners = FParse::Param(Line, TEXT("FlowFestJamThrottleSpinners"));
@@ -660,7 +660,7 @@ void UFlowFestJamSlice::LogStats(float DeltaTime)
     const double SpinShare = SpinSamples > 0 ? static_cast<double>(SpinAdvances) / SpinSamples : 0.0;
     UE_LOG(LogTemp, Display, TEXT("FlowFestJam stat unit [%s]: fps %.1f  frame %.1f ms  game %.1f  draw %.1f  gpu %.1f  (%d frames, clock %.2f, %d lit, %d near the entrance, %d bodies budgeted, clearance %d exact %d capsules %d skipped, %d exact switches, resolution %.0f%%, %d spinning, on-screen spinners pose %.0f%% of frames = %.1f poses/s%s)"),
         *StageName(), 1000.0 / Wall, Wall, StatGame / StatFrames, StatDraw / StatFrames, StatGpu / StatFrames, StatFrames,
-        World ? World->GetTimeOfDay() : 0.f, Jam ? Jam->CountFireLit() : 0, Jam ? Jam->CountNearEntrance(6.f) : 0, BudgetedBodies, ExactBodies, Budgeted.Num() - ExactBodies - SkippedBodies, SkippedBodies, ExactSwitches,
+        World ? World->GetTimeOfDay() : 0.f, Jam ? Jam->CountFireLit() : 0, Jam ? Jam->CountNearEntrance(6.f) : 0, BudgetedBodies, Clearance.ExactBodies, Budgeted.Num() - Clearance.ExactBodies - Clearance.SkippedBodies, Clearance.SkippedBodies, Clearance.ExactSwitches,
         ResolutionPercent(), SpinningBodies, 100.0 * SpinShare, SpinShare * 1000.0 / Wall, bThrottleSpinners ? TEXT(", spinners throttled") : TEXT(""));
     StatFrame = StatGame = StatDraw = StatGpu = 0.0;
     StatFrames = 0;
@@ -746,72 +746,12 @@ void UFlowFestJamSlice::RateSpinners()
 
 void UFlowFestJamSlice::BudgetClearance()
 {
-    // Arm clearance keeps a spun prop off the body. Empty-handed watchers have nothing to keep
-    // off, so they skip it. The duet partner and the spinner nearest the camera, within
-    // 9 m, keep the exact solve; every other spinner solves against the estimated body
-    // capsules. A body newly made exact pays for a few cold solves and its prepared motion for
-    // several seconds, so the choice changes rarely: an exact body stays exact for at least
-    // 6 s, counts as 40% nearer than it is, and lets go only past 12 m.
+    // Arm clearance keeps a spun prop off the body; FFlowFestClearanceBudget picks who solves it
+    // exactly. The duet partner always does.
     if (!(Levers & LeverClearance)) return;
     const APlayerController* Controller = Cast<APlayerController>(Character->GetController());
     if (!Controller || !Controller->PlayerCameraManager) return;
-    const FVector Eye = Controller->PlayerCameraManager->GetCameraLocation();
-    const AActor* Partner = Jam->GetDuetPartner();
-    const double Now = FPlatformTime::Seconds();
-    struct FSpinner { USkeletalMeshComponent* Body; UFlowFestAnimInstance* Anim; float Score; bool bHeld; };
-    TArray<FSpinner> Spinners;
-    TMap<TWeakObjectPtr<USkeletalMeshComponent>, double> NextExact;
-    ExactBodies = SkippedBodies = 0;
-    Budgeted.RemoveAll([](const TWeakObjectPtr<USkeletalMeshComponent>& Body) { return !Body.IsValid(); });
-    const auto MakeExact = [&](USkeletalMeshComponent* Body, UFlowFestAnimInstance* Anim)
-    {
-        const double* Since = ExactSince.Find(Body);
-        if (!Since) ++ExactSwitches;
-        NextExact.Add(Body, Since ? *Since : Now);
-        Anim->SetClearanceBudget(EFlowFestClearanceBudget::Exact);
-        ++ExactBodies;
-    };
-    for (const TWeakObjectPtr<USkeletalMeshComponent>& Weak : Budgeted)
-    {
-        USkeletalMeshComponent* Body = Weak.Get();
-        UFlowFestAnimInstance* Anim = Cast<UFlowFestAnimInstance>(Body->GetAnimInstance());
-        if (!Anim) continue;
-        const UFlowFestPropComponent* Prop = Body->GetOwner()->FindComponentByClass<UFlowFestPropComponent>();
-        if (!Prop || !Prop->HasVisibleGrip())
-        {
-            Anim->SetClearanceBudget(EFlowFestClearanceBudget::Skip);
-            ++SkippedBodies;
-            continue;
-        }
-        if (Body->GetOwner() == Partner)
-        {
-            MakeExact(Body, Anim);
-            continue;
-        }
-        const double* Since = ExactSince.Find(Body);
-        const float Distance = FVector::Dist(Eye, Body->Bounds.Origin);
-        const bool bHeld = Since && Now - *Since < 6.0;
-        if (!bHeld && Distance > (Since ? 1200.f : 900.f))
-        {
-            if (Since) ++ExactSwitches;
-            Anim->SetClearanceBudget(EFlowFestClearanceBudget::Capsules);
-            continue;
-        }
-        Spinners.Add({Body, Anim, Distance * (Since ? .6f : 1.f), bHeld});
-    }
-    // Held bodies first, then nearest.
-    Spinners.Sort([](const FSpinner& A, const FSpinner& B) { return A.bHeld != B.bHeld ? A.bHeld : A.Score < B.Score; });
-    for (int32 Index = 0; Index < Spinners.Num(); ++Index)
-    {
-        if (Index < ExactLimit)
-        {
-            MakeExact(Spinners[Index].Body, Spinners[Index].Anim);
-            continue;
-        }
-        if (ExactSince.Contains(Spinners[Index].Body)) ++ExactSwitches;
-        Spinners[Index].Anim->SetClearanceBudget(EFlowFestClearanceBudget::Capsules);
-    }
-    ExactSince = MoveTemp(NextExact);
+    Clearance.Apply(Budgeted, Controller->PlayerCameraManager->GetCameraLocation(), Jam->GetDuetPartner(), FPlatformTime::Seconds());
 }
 
 void UFlowFestJamSlice::TickShots(float DeltaTime)

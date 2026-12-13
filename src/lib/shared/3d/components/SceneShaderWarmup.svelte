@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { useThrelte } from "@threlte/core";
+  import { WebGLRenderTarget, type Object3D } from "three";
 
   import { getSceneFeatureContext } from "../scene-features/context/scene-feature-context";
   import {
@@ -21,6 +22,14 @@
     cacheKey?: string | null;
     /** Hosts with async cast assets can hold warm-up until those settle. */
     additionalReady?: boolean;
+    /**
+     * Draw no frames behind the opaque first-load curtain until the warm-up
+     * has prepared every program. A hidden frame builds each new mesh's
+     * programs one at a time on the main thread; 9 to 11 s of a frozen page
+     * with a cast of five on the winter scene (measured 2026-12-12). Only the
+     * first opening holds: a later scene switch keeps the live scene moving.
+     */
+    holdFramesUntilWarm?: boolean;
   }
 
   let {
@@ -28,6 +37,7 @@
     waitForAllFeatures = false,
     cacheKey = null,
     additionalReady = true,
+    holdFramesUntilWarm = false,
   }: Props = $props();
 
   const sceneFeatures = getSceneFeatureContext();
@@ -37,6 +47,40 @@
   // Compile fills the first four fifths of the warm-up bar; the smoothness gate
   // rides the rest, so the curtain keeps moving until the scene really is ready.
   const COMPILE_PROGRESS_SHARE = 0.8;
+
+  // A mirror (three's Reflector, the winter pond) draws the scene into its
+  // own picture every frame, so the scene's off-screen programs are needed
+  // even when nothing else composes.
+  function hasMirrorPass(scene: Object3D): boolean {
+    let found = false;
+    scene.traverse((object) => {
+      const pass = object as Object3D & {
+        isReflector?: boolean;
+        isRefractor?: boolean;
+      };
+      if (pass.isReflector || pass.isRefractor) found = true;
+    });
+    return found;
+  }
+
+  // Threlte's render stage carries every scene draw: its own auto-render,
+  // the bloom composer and, inside them, the pond mirror.
+  const renderStage = (threlte as unknown as { renderStage?: { stop(): void; start(): void } })
+    .renderStage;
+  let framesHeld = false;
+  let firstOpeningDone = false;
+  function holdFrames(): void {
+    if (framesHeld || firstOpeningDone || !holdFramesUntilWarm || !renderStage)
+      return;
+    renderStage.stop();
+    framesHeld = true;
+  }
+  function releaseFrames(): void {
+    if (!framesHeld) return;
+    framesHeld = false;
+    renderStage?.start();
+  }
+  onDestroy(releaseFrames);
 
   const afterPaint = () =>
     new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -53,6 +97,7 @@
     const requestedCacheKey = cacheKey;
     onReadyChange?.(false);
     if (!featuresReady || !additionalReady) {
+      holdFrames();
       if (!assetSpanOpen) {
         resetBootSpans();
         beginBootSpan("assets");
@@ -80,11 +125,24 @@
           handles;
       }
       beginBootSpan("compile");
-      await warmupRenderer(handles, {
-        signal: abort.signal,
-        onProgress: (fraction) =>
-          sceneFeatures.reportWarmupProgress(fraction * COMPILE_PROGRESS_SHARE),
-      });
+      // The bloom composer turns Threlte's own render off and draws every
+      // frame off-screen, so the on-screen programs would go unused.
+      const composed = threlte.autoRender?.current === false;
+      const offscreen = composed || hasMirrorPass(handles.scene);
+      const offscreenTarget = offscreen ? new WebGLRenderTarget(1, 1) : null;
+      try {
+        await warmupRenderer(handles, {
+          signal: abort.signal,
+          offscreenTarget,
+          includeScreen: !composed,
+          onProgress: (fraction) =>
+            sceneFeatures.reportWarmupProgress(
+              fraction * COMPILE_PROGRESS_SHARE
+            ),
+        });
+      } finally {
+        offscreenTarget?.dispose();
+      }
       endBootSpan("compile");
     }
 
@@ -144,7 +202,11 @@
     }
 
     async function warmScene(): Promise<void> {
+      holdFrames();
       await compileShaders();
+      // The smoothness check needs real frames, and they now find every
+      // program prepared.
+      releaseFrames();
       if (cancelled) return;
 
       beginBootSpan("settle");
@@ -154,6 +216,7 @@
 
       sceneFeatures.reportWarmupProgress(1);
       recordReveal();
+      firstOpeningDone = true;
       if (requestedCacheKey) compiledKeys.add(requestedCacheKey);
       onReadyChange?.(true);
     }
@@ -163,6 +226,7 @@
     return () => {
       cancelled = true;
       abort.abort();
+      releaseFrames();
     };
   });
 </script>

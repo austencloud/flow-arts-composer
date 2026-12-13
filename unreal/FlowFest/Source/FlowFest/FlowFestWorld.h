@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "FlowFestCrowd.h"
+#include "FlowFestClearanceBudget.h"
 #include "FlowFestWorld.generated.h"
 
 class UDirectionalLightComponent;
@@ -190,6 +191,17 @@ private:
     float OriginElevation = 270.f;
     float TimeOfDay = 18.5f;
     float ClearanceStatsElapsed = 0.f;
+    /**
+     * The festival crowd's arm clearance budget, every quarter second outside the jam slice (which
+     * budgets every body itself). -FlowFestCrowdExactAll keeps every visible body exact, as before
+     * 2026-12-09, to measure against; -FlowFestCrowdExactBodies=<n> sets how many spinners nearest
+     * the camera keep the exact solve (0 by default here; the jam slice keeps 1).
+     */
+    void BudgetCrowdClearance();
+    FFlowFestClearanceBudget CrowdClearance;
+    TArray<TWeakObjectPtr<USkeletalMeshComponent>> CrowdBodies;
+    double CrowdClearanceAt = -10.0;
+    bool bCrowdExactAll = false;
 
     bool LoadSite();
     void PlantWoods();

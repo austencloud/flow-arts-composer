@@ -181,7 +181,10 @@ export function setupEffects(config: CreateModuleEffectConfig): () => void {
 
     // PWA engagement tracking
     cleanups.push(
-      createPWAEngagementEffect({ CreateModuleState: createModuleState })
+      createPWAEngagementEffect({
+        CreateModuleState: createModuleState,
+        panelState,
+      })
     );
   }
 

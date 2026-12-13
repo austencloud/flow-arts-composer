@@ -42,22 +42,36 @@ export function createAssemblePathController(
     | null = null;
   let pendingAction: (() => void) | null = null;
 
+  /**
+   * Beat by beat: the tap that just placed a start or added a motion hands
+   * the next tap to the other hand. It runs before the tap's snapshot is
+   * recorded, so one Undo takes back the tap and the switch together. The
+   * other hand's own cursor decides the phase, which keeps a hand that has
+   * moved out of "placing" and its start orientation locked.
+   */
+  function handOverAfterTap(): void {
+    if (document.buildOrder !== "beat-by-beat") return;
+    document.activeHand =
+      document.activeHand === HandSide.LEFT ? HandSide.RIGHT : HandSide.LEFT;
+    document.stepEditMode = null;
+    document.syncActiveCursor();
+  }
+
   function placeFirstPoint(location: GridLocation): void {
     const before = history.takeSnapshot();
+    const hand = document.activeHand;
     const orientation =
       location === GridLocation.CENTER ? Orientation.CENTER_N : Orientation.IN;
     document.currentPosition = location;
     document.currentOrientation = orientation;
     document.startPoses = {
       ...document.startPoses,
-      [document.activeHand]: { location, orientation },
+      [hand]: { location, orientation },
     };
     document.phase = "placing";
+    handOverAfterTap();
     history.notifyDocumentChange();
-    history.recordSnapshot(
-      `Place ${handLabel(document.activeHand)} start`,
-      before
-    );
+    history.recordSnapshot(`Place ${handLabel(hand)} start`, before);
   }
 
   async function addMotion(endLocation: GridLocation): Promise<void> {
@@ -99,6 +113,7 @@ export function createAssemblePathController(
     } finally {
       document.phase = "building";
       document.hopProgress = null;
+      handOverAfterTap();
       const handSteps =
         hand === HandSide.LEFT ? document.leftSteps : document.rightSteps;
       history.recordSnapshot(

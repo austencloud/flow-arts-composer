@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { resolveFullArrowAssetPath } from "../src/calculations/arrow-asset-path.js";
 
@@ -87,6 +89,45 @@ describe("full arrow asset paths", () => {
           skewArc,
         })
       ).toBe(`images/arrows/anti/from_radial/anti_0.0_${skewArc}.svg`);
+    }
+  );
+
+  it.each([
+    [0.75, "0.5"],
+    [1.25, "1.0"],
+    [1.75, "1.5"],
+    [2.25, "2.0"],
+    [2.75, "2.5"],
+  ] as const)(
+    "borrows the arrow a quarter turn below %s until its own is drawn",
+    (turns, drawn) => {
+      for (const motionType of ["pro", "anti", "static", "dash"] as const) {
+        for (const startOrientation of ["in", "clock", "clockIn"] as const) {
+          const path = resolveFullArrowAssetPath({
+            motionType,
+            startOrientation,
+            turns,
+          });
+          expect(path).toMatch(new RegExp(`_${drawn}\\.svg$`));
+          const onDisk = fileURLToPath(
+            new URL(`../../../static/${path}`, import.meta.url)
+          );
+          expect(existsSync(onDisk), path).toBe(true);
+        }
+      }
+    }
+  );
+
+  it.each([0, 0.25, 0.5, 1, 1.5, 3] as const)(
+    "keeps the arrow drawn for %s turns",
+    (turns) => {
+      const path = resolveFullArrowAssetPath({
+        motionType: "pro",
+        startOrientation: "in",
+        turns,
+      });
+      const label = Number.isInteger(turns) ? `${turns}.0` : `${turns}`;
+      expect(path).toBe(`images/arrows/pro/from_radial/pro_${label}.svg`);
     }
   );
 

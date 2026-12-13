@@ -78,7 +78,10 @@ with `npm run test:packages` (five packages have a `test` script).
 
 - `npm run wt:finish` runs `check`, the changed-component compile gate,
   `check:tsc`, `specs:check`, `specs:test` and `test:changed` for the branch.
-  Documentation-only branches run the spec checks alone.
+  `test:changed` runs the main-config tests the branch touches, then the
+  browser component tests it touches, leaving out the ones named in
+  `tests/browser-known-red.txt`. Documentation-only branches run the spec
+  checks alone.
 - GitHub CI (`web-ci.yml`) runs the main suite, the package tests, the
   components config (failures ignored except four QR files), the card parity
   job, the type checks and the build.

@@ -3,18 +3,19 @@
  *
  * One turn passes around the cards in board order. A turn plays one card's
  * scene for about three seconds (Generate's runs longer), then a short gap
- * passes it on. After two
- * rounds every card rests on its finished picture. A pointer resting on a
- * card, or keyboard focus, plays that card now; those extra turns do not
- * count toward the rounds and keep working after them. Automatic turns wait
- * while any card is held, then resume where they left off, replaying the
- * card an extra turn cut short.
+ * passes it on. After two rounds every card rests on its finished picture.
+ * A scene still playing when its turn runs out (a slow phone) finishes
+ * first, up to a limit, so it settles as it does on a fast one instead of
+ * being cut. A pointer resting on a card, or keyboard focus, plays that
+ * card now; those extra turns do not count toward the rounds and keep
+ * working after them. Automatic turns wait while any card is held, then
+ * resume where they left off, replaying the card an extra turn cut short.
  *
  * Spec: docs/superpowers/specs/2026-10-06-create-method-previews-design.md
  * (Turns). Owns order, rounds, holds, and pauses only: scenes own their
  * drawing, and the front door's render gate calls setActive().
  */
-import { untrack } from "svelte";
+import { getContext, setContext, untrack } from "svelte";
 import { getSettings } from "#lib/shared/application/state/app-state.svelte.js";
 import { DURATION, STAGGER } from "#lib/shared/transitions/transitions.js";
 import { reducedMotion as systemReducedMotion } from "#lib/shared/transitions/motion.js";
@@ -29,11 +30,36 @@ export function previewMotionReduced(): boolean {
   return systemReducedMotion() || (getSettings().reducedMotion ?? false);
 }
 
+/** Hears a scene's run start; the function it returns hears that run end. */
+export type SceneRunListener = () => () => void;
+
+const SCENE_RUNS = Symbol("method-preview-scene-runs");
+
+/** A scene's host, during init: its scene reports each run here. */
+export function provideSceneRuns(listener: SceneRunListener): void {
+  setContext(SCENE_RUNS, listener);
+}
+
+/** A scene, during init: its host's listener, if the host gave one. */
+export function sceneRunListener(): SceneRunListener | undefined {
+  try {
+    return getContext<SceneRunListener | undefined>(SCENE_RUNS);
+  } catch {
+    // Outside a component (a test harness) there is no host to tell.
+    return undefined;
+  }
+}
+
 export interface MethodPreviewTiming {
   /** How long one card's scene plays. */
   turnMs: number;
   /** Cards whose scene needs a longer turn, by method id. */
   longTurnsMs: Readonly<Record<string, number>>;
+  /**
+   * How long a turn that ran out waits for its scene's run to finish before
+   * cutting it. A cut fades the card through its tint, so it goes empty.
+   */
+  overrunMs: number;
   /** The pause between one card's turn and the next. */
   gapMs: number;
   /** How long a pointer rests on a card, or focus stays, before it plays. */
@@ -65,6 +91,10 @@ export const METHOD_PREVIEW_TIMING: Readonly<MethodPreviewTiming> =
     // the farthest crossing 1.4 s in; its stage then grows and draws, with
     // half a second to spare (2026-11-26).
     longTurnsMs: Object.freeze({ generate: 4600, "shape-engine": 3300 }),
+    // Slowed like a mid-range phone, Assemble's run (2.7 s at full speed)
+    // ran up to 0.6 s past its turn while the board was still loading
+    // (2026-12-11).
+    overrunMs: 3000,
     gapMs: 500,
     hoverDelayMs: 350,
     readyWaitMs: 2500,
@@ -122,6 +152,8 @@ export interface MethodPreviewTurns {
   release(id: string): void;
   /** A card's scene finished loading. */
   notifyReady(id: string): void;
+  /** A card's scene began a run; the function returned hears it end. */
+  runStarted(id: string): () => void;
   dispose(): void;
 }
 
@@ -165,6 +197,10 @@ export function createMethodPreviewTurns(
   let cancelDefer: (() => void) | null = null;
   /** Counts start() calls, so a stale settle callback can be told apart. */
   let startCount = 0;
+  /** The scene run under way, if its card's scene reported one. */
+  let running: { id: string } | null = null;
+  /** The turn ran out while its scene still played; it ends when the run does. */
+  let overrun = false;
   /** A card whose scene has not loaded yet; its turn waits a while for it. */
   let waitingFor: string | null = null;
   /** Holds per card: a pointer and focus can hold one card at once. */
@@ -190,11 +226,23 @@ export function createMethodPreviewTurns(
     playingId = id;
     playingKind = kind;
     turn += 1;
-    schedule(methodPreviewTurnMs(id, timing), endTurn);
+    overrun = false;
+    schedule(methodPreviewTurnMs(id, timing), turnRanOut);
+  }
+
+  function turnRanOut(): void {
+    timer = null;
+    if (playingId !== null && running?.id === playingId) {
+      overrun = true;
+      schedule(timing.overrunMs, endTurn);
+      return;
+    }
+    endTurn();
   }
 
   function endTurn(): void {
-    timer = null;
+    clearTimer();
+    overrun = false;
     if (playingKind === "auto") cursor += 1;
     playingId = null;
     playingKind = null;
@@ -255,6 +303,7 @@ export function createMethodPreviewTurns(
 
   function stop(): void {
     open = false;
+    overrun = false;
     clearTimer();
     cancelDefer?.();
     cancelDefer = null;
@@ -292,6 +341,7 @@ export function createMethodPreviewTurns(
     active = value;
     if (!value) {
       // The cut card keeps its place and replays on resume.
+      overrun = false;
       clearTimer();
       clearPendingHold();
       waitingFor = null;
@@ -359,6 +409,16 @@ export function createMethodPreviewTurns(
     if (waited) advance();
   }
 
+  function runStarted(id: string): () => void {
+    const run = { id };
+    running = run;
+    return () => {
+      if (running !== run) return;
+      running = null;
+      if (overrun && playingId === id && !disposed) endTurn();
+    };
+  }
+
   function dispose(): void {
     stop();
     disposed = true;
@@ -377,6 +437,7 @@ export function createMethodPreviewTurns(
     hold: untracked(hold),
     release: untracked(release),
     notifyReady: untracked(notifyReady),
+    runStarted: (id: string) => untrack(() => runStarted(id)),
     dispose,
   };
 }

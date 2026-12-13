@@ -79,6 +79,8 @@ export interface LoopGoalHarness {
   /** Shows a sequence the way Undo, Redo or a new step would. */
   show(next: SequenceData): void;
   readonly sequence: SequenceData | null;
+  /** How many changes the tab put on the grid with an Undo stop. */
+  readonly applies: number;
   destroy(): void;
 }
 
@@ -87,9 +89,15 @@ export function createLoopGoalHarness(
   {
     made = null,
     chosen = null,
-  }: { made?: MadeRecord | null; chosen?: LoopRecipe | null } = {}
+    workshop = fakeWorkshop(),
+  }: {
+    made?: MadeRecord | null;
+    chosen?: LoopRecipe | null;
+    workshop?: LoopStepWorkshop;
+  } = {}
 ): LoopGoalHarness {
   let sequence = $state.raw<SequenceData | null>(first);
+  let applies = 0;
   const memory: LoopTabMemory = {
     loadRecipe: () => chosen,
     saveRecipe: () => {},
@@ -101,13 +109,14 @@ export function createLoopGoalHarness(
   let state!: LoopGoalState;
   const destroy = $effect.root(() => {
     state = createLoopGoalState({
-      workshop: fakeWorkshop(),
+      workshop,
       memory,
       source: {
         get sequence() {
           return sequence;
         },
         apply(next) {
+          applies += 1;
           sequence = next;
         },
         replace(next) {
@@ -127,6 +136,9 @@ export function createLoopGoalHarness(
     },
     get sequence() {
       return sequence;
+    },
+    get applies() {
+      return applies;
     },
     destroy,
   };

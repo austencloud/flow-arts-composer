@@ -8,6 +8,7 @@ import {
   RotationDirection,
 } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 import type {
+  AssembleBuildOrder,
   BuilderPhase,
   BuilderStartPose,
   BuilderStep,
@@ -24,6 +25,8 @@ export interface AssembleDocumentState {
   hopProgress: number | null;
   activeHand: HandSide;
   gridMode: GridMode;
+  /** A setting, not part of the drawing: snapshots and undo leave it alone. */
+  buildOrder: AssembleBuildOrder;
   showCenter: boolean;
   keyboardMode: boolean;
   leftSteps: BuilderStep[];
@@ -78,6 +81,7 @@ export function createAssembleDocumentState(): AssembleDocumentState {
   let hopProgress = $state<number | null>(null);
   let activeHand = $state<HandSide>(HandSide.LEFT);
   let gridMode = $state<GridMode>(GridMode.DIAMOND);
+  let buildOrder = $state<AssembleBuildOrder>("one-hand-first");
   let showCenter = $state(false);
   let keyboardMode = $state(false);
   let leftSteps = $state<BuilderStep[]>([]);
@@ -206,6 +210,12 @@ export function createAssembleDocumentState(): AssembleDocumentState {
     },
     set gridMode(value) {
       gridMode = value;
+    },
+    get buildOrder() {
+      return buildOrder;
+    },
+    set buildOrder(value) {
+      buildOrder = value;
     },
     get showCenter() {
       return showCenter;

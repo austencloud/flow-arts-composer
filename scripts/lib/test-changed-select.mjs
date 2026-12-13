@@ -17,6 +17,10 @@
  * The import-graph reason (`imports`) is not decided here. Vitest's own
  * related mode owns that, so `$lib`, `#lib` and workspace aliases resolve
  * exactly as they do in a run; `relatedSources` is what to hand it.
+ *
+ * Browser component tests (`*.svelte.test.ts`, the browser config) are tied
+ * to a change by that same import graph, walked through the browser config.
+ * The only rule for them here is the known-red list: see `splitKnownRed`.
  */
 
 /** Forward slashes, no leading `./`. */
@@ -297,7 +301,47 @@ export const APP_WIDE_RULE_TESTS = [
   },
 ];
 
-const COMPONENT_TEST = /\.svelte\.(?:test|spec)\.[jt]s$/;
+/**
+ * The test files in the output of `vitest list --filesOnly`. A config that
+ * names its project prints `[components (chromium)] path`; an unnamed one
+ * prints the bare path. Lines that are not test files (warnings) are dropped.
+ */
+export function parseTestList(text) {
+  return text
+    .split(/\r?\n/)
+    .map((line) => normalizePath(line.trim().replace(/^\[[^\]]*\]\s+/, "")))
+    .filter((line) => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(line));
+}
+
+/**
+ * The paths in the known-red list (tests/browser-known-red.txt): one browser
+ * test per line; `#` starts a comment, to the end of the line.
+ */
+export function parseKnownRed(text) {
+  return [
+    ...new Set(
+      text
+        .split(/\r?\n/)
+        .map((line) => normalizePath(line.replace(/#.*$/, "").trim()))
+        .filter(Boolean)
+    ),
+  ].sort();
+}
+
+/**
+ * Browser tests a change touches, split into the ones to run and the ones the
+ * known-red list holds back. A listed test fails on main already, so it would
+ * stop every merge that reaches it; it is named in the output instead, and
+ * runs again once its line is deleted.
+ */
+export function splitKnownRed(tests, knownRed) {
+  const red = new Set(knownRed.map(normalizePath));
+  const touched = [...new Set(tests.map(normalizePath))].sort();
+  return {
+    run: touched.filter((test) => !red.has(test)),
+    held: touched.filter((test) => red.has(test)),
+  };
+}
 
 /**
  * @param {object} input
@@ -308,7 +352,6 @@ const COMPONENT_TEST = /\.svelte\.(?:test|spec)\.[jt]s$/;
  * @param {Record<string,{hasTest:boolean}>} [input.packages]
  *        package dir name -> facts; a changed package missing here has no
  *        package.json
- * @param {string[]} [input.componentTests]   `*.svelte.test.ts` files
  * @param {boolean} [input.packageJsonScriptsOnly]
  */
 export function selectTests({
@@ -316,7 +359,6 @@ export function selectTests({
   index,
   mentions = {},
   packages = {},
-  componentTests = [],
   packageJsonScriptsOnly = false,
 }) {
   const changedPaths = [...new Set(changed.map(normalizePath))].sort();
@@ -374,21 +416,6 @@ export function selectTests({
     }
   }
 
-  // `Foo.svelte` and `foo.svelte.ts` both pair with `Foo.svelte.test.ts`.
-  const subjects = new Set([
-    ...changedPaths,
-    ...changedPaths.map((path) => withoutLastExtension(path)),
-  ]);
-  const components = componentTests
-    .map(normalizePath)
-    .filter((test) => COMPONENT_TEST.test(test))
-    .filter(
-      (test) =>
-        subjects.has(test) ||
-        subjects.has(test.replace(/\.(?:test|spec)\.[jt]s$/, ""))
-    )
-    .sort();
-
   const byReason = {};
   for (const [test, reasons] of tests)
     for (const reason of reasons.keys()) (byReason[reason] ??= []).push(test);
@@ -400,12 +427,13 @@ export function selectTests({
     tests: [...tests.keys()].sort(),
     reasons: tests,
     byReason,
-    // Changed tests are already listed; Vitest needs only the sources.
+    // Changed tests are already listed; Vitest needs only the sources. A
+    // changed browser test is not in the main index, so it stays in here and
+    // the browser config's walk picks it up by its own path.
     relatedSources: changedPaths.filter(
       (path) => isRelatableSource(path) && !indexSet.has(path)
     ),
     packages: [...packageRuns.keys()].sort(),
     packagesWithoutTests: [...packagesWithoutTests].sort(),
-    componentTests: components,
   };
 }

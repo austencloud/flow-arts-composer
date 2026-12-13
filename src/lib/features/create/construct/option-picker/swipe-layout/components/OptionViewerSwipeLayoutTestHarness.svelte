@@ -5,6 +5,11 @@
   import OptionPickerHeader from "../../components/OptionPickerHeader.svelte";
   import { RotationDirection } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
   import type { TurnLevel } from "#lib/shared/create/services/level-turn-values.js";
+  import type { PictographData } from "#lib/shared/pictograph/shared/domain/models/pictograph-data.js";
+  import {
+    setOptionMarkContext,
+    type OptionMarkLook,
+  } from "../../context/option-mark-context";
 
   const {
     organizedPictographs,
@@ -19,6 +24,7 @@
     touchTarget = 44,
     settingsLevel,
     hiddenCount = 0,
+    optionMark,
   } = $props<{
     organizedPictographs: OrganizedSection[];
     onSectionChange?: (index: number) => void;
@@ -37,7 +43,20 @@
     settingsLevel?: TurnLevel;
     /** Options the Continuous filter hides, shown under its label. */
     hiddenCount?: number;
+    /** Stands in for a tab that marks some steps, as the LOOP tab does. */
+    optionMark?: { look: OptionMarkLook; marked: readonly PictographData[] };
   }>();
+
+  if (optionMark) {
+    setOptionMarkContext({
+      mark: optionMark.look,
+      onlyMarked: false,
+      title: () => null,
+      showAll: { label: "", press: () => {} },
+      isMarked: (option) => optionMark.marked.includes(option),
+      onListed: () => {},
+    });
+  }
 </script>
 
 <div

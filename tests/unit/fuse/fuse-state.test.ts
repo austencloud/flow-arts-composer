@@ -1284,3 +1284,154 @@ describe("Fuse state", () => {
     });
   });
 });
+
+// What Fuse records for the visitor counts (fuse-step-recording.ts): a hand's
+// pick and the result it made, each once it has stood, and never on opening
+// or restoring the page.
+describe("Fuse step recording", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  function recordingState(settleMs = 30) {
+    const sink = { sourceSet: vi.fn(), result: vi.fn() };
+    const generator = createSoloGenerator();
+    const state = createState(createLoader([]), {
+      generateSoloLoop: generator,
+      recordStep: sink,
+      recordSettleMs: settleMs,
+    });
+    return { sink, state, generator };
+  }
+
+  const settle = (ms = 150) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+
+  it("records nothing on opening Fuse or restoring the last session", async () => {
+    const opened = recordingState();
+    await opened.state.initialize();
+    await settle();
+    expect(opened.sink.sourceSet).not.toHaveBeenCalled();
+    expect(opened.sink.result).not.toHaveBeenCalled();
+    expect(opened.generator).toHaveBeenCalledTimes(2);
+    opened.state.dispose();
+
+    // The second open brings both paths back from storage: nothing is
+    // generated, yet a result is showing.
+    const restored = recordingState();
+    await restored.state.initialize();
+    await settle();
+    expect(restored.generator).not.toHaveBeenCalled();
+    expect(restored.state.previewSequence).not.toBeNull();
+    expect(restored.sink.sourceSet).not.toHaveBeenCalled();
+    expect(restored.sink.result).not.toHaveBeenCalled();
+    restored.state.dispose();
+  });
+
+  it("records the hand's new path and the result it made when the visitor taps New", async () => {
+    const { sink, state } = recordingState();
+    await state.initialize();
+
+    await state.shuffle("left");
+    await settle();
+
+    expect(sink.sourceSet).toHaveBeenCalledTimes(1);
+    expect(sink.sourceSet).toHaveBeenCalledWith("left", "generated");
+    expect(sink.result).toHaveBeenCalledTimes(1);
+    expect(sink.result).toHaveBeenCalledWith({
+      sequenceId: state.previewSequence?.id,
+      word: "A".repeat(8),
+      length: 8,
+      leftSource: "generated",
+      rightSource: "generated",
+      leftLength: 8,
+      rightLength: 8,
+      transform: null,
+    });
+    state.dispose();
+  });
+
+  it("records three quick New taps as the one path that stayed", async () => {
+    const { sink, state } = recordingState(250);
+    await state.initialize();
+
+    await state.shuffle("left");
+    await state.shuffle("left");
+    await state.shuffle("left");
+    await settle(600);
+
+    expect(sink.sourceSet).toHaveBeenCalledTimes(1);
+    expect(sink.result).toHaveBeenCalledTimes(1);
+    expect(sink.result.mock.calls[0]![0].sequenceId).toBe(
+      state.previewSequence?.id
+    );
+    state.dispose();
+  });
+
+  it("records a saved sequence by its kind, never its id, word or name", async () => {
+    const { sink, state } = recordingState();
+    await state.initialize();
+    const built = makeUnstructuredBuiltPath();
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+
+    await state.setSource("right", built.sequence, {
+      kind: "library",
+      id: "saved-sequence-id",
+      word: "SAVEDWORD",
+      name: "A visitor's title",
+    });
+    await settle();
+
+    expect(sink.sourceSet).toHaveBeenCalledWith("right", "library");
+    expect(sink.result).toHaveBeenCalledTimes(1);
+    expect(sink.result.mock.calls[0]![0].rightSource).toBe("library");
+    const recorded = JSON.stringify([
+      sink.sourceSet.mock.calls,
+      sink.result.mock.calls,
+    ]);
+    expect(recorded).not.toContain("saved-sequence-id");
+    expect(recorded).not.toContain("SAVEDWORD");
+    expect(recorded).not.toContain("A visitor's title");
+    state.dispose();
+  });
+
+  it("records a Rule draft only once the visitor applies it", async () => {
+    const { sink, state } = recordingState();
+    await state.initialize();
+    const rotate = createFuseRule({ rotationSteps: 2 });
+
+    await state.previewRelationship("right", rotate);
+    await settle();
+    state.cancelRelationshipPreview();
+    await settle();
+    expect(sink.result).not.toHaveBeenCalled();
+
+    state.setRelationship("right", rotate);
+    await vi.waitFor(() => {
+      expect(state.statusMessage).toBe("Left follows Right (Rotate 90°).");
+    });
+    await settle();
+
+    expect(sink.sourceSet).not.toHaveBeenCalled();
+    expect(sink.result).toHaveBeenCalledTimes(1);
+    const made = sink.result.mock.calls[0]![0];
+    expect(made.sequenceId).toBe(state.previewSequence?.id);
+    expect(made.leftSource).toBe("linked");
+    expect(made.rightSource).toBe("generated");
+    expect(made.transform).toBe(classifyFuseRule(state.rule)?.mode);
+    state.dispose();
+  });
+
+  it("records nothing when Fuse closes before a pick has stood", async () => {
+    const { sink, state } = recordingState(200);
+    await state.initialize();
+
+    await state.shuffle("right");
+    state.dispose();
+    await settle(400);
+
+    expect(sink.sourceSet).not.toHaveBeenCalled();
+    expect(sink.result).not.toHaveBeenCalled();
+  });
+});

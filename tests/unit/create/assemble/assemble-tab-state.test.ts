@@ -23,11 +23,18 @@ vi.mock("#lib/shared/gamification/get-prop-unlock-manager.js", () => ({
   getPropUnlockManager: () => ({ recordCreation: vi.fn() }),
 }));
 
+const letterLookup = vi.hoisted(() => ({
+  hold: null as Promise<void> | null,
+}));
+
 vi.mock(
   "#lib/shared/pictograph/shared/services/motion-query-handler.js",
   () => ({
     motionQueryHandler: {
-      findLetterByMotionConfiguration: vi.fn(async () => Letter.A),
+      findLetterByMotionConfiguration: vi.fn(async () => {
+        if (letterLookup.hold) await letterLookup.hold;
+        return Letter.A;
+      }),
     },
   })
 );
@@ -400,5 +407,44 @@ describe("Assemble tab document synchronization", () => {
     expect(tabState.undo()).toBe(true);
     expect(sequenceState.currentSequence?.steps[0]?.duration).toBe(2);
     expect(tabState.assembleBuilderState.canUndo).toBe(false);
+  });
+});
+
+// Complete in Assemble starts the in-place player, which stops on any sequence
+// it did not start from. A letter that lands after Complete rewrites the
+// sequence, so the layout waits while lettersPending is true.
+describe("Assemble letters still on their way", () => {
+  it("reports a slow letter lookup as pending until it lands", async () => {
+    let release!: () => void;
+    letterLookup.hold = new Promise<void>((resolve) => (release = resolve));
+    try {
+      const tabState = createAssembleTabState(sequenceRepository);
+      states.push(tabState);
+      const sequenceState = tabState.sequenceState!;
+      sequenceState.setCurrentSequence(makeBlueSequence());
+      await Promise.resolve();
+      expect(tabState.lettersPending).toBe(false);
+
+      tabState.assembleBuilderState.handlePointClick(GridLocation.WEST);
+      tabState.assembleBuilderState.handlePointClick(GridLocation.SOUTH);
+      await vi.waitFor(() => {
+        expect(
+          sequenceState.currentSequence?.steps[0]?.motions.right.isVisible
+        ).toBe(true);
+      });
+      expect(tabState.lettersPending).toBe(true);
+      const revisionBefore = sequenceState.currentSequenceRevision;
+
+      release();
+      await vi.waitFor(() => {
+        expect(tabState.lettersPending).toBe(false);
+      });
+      expect(sequenceState.currentSequence?.steps[0]?.letter).toBe(Letter.A);
+      expect(sequenceState.currentSequenceRevision).toBeGreaterThan(
+        revisionBefore
+      );
+    } finally {
+      letterLookup.hold = null;
+    }
   });
 });

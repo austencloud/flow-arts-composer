@@ -380,4 +380,30 @@ describe("Assemble state invariants", () => {
       GridLocation.SOUTH,
     ]);
   });
+
+  // The orientation a motion starts in is where the last motion ended, so
+  // only the starting pose can be turned. The numpad "/" key once reached
+  // setOrientation mid-sequence and made the next beat jump (12 → 13).
+  it("keeps orientation chained once a hand has a motion", async () => {
+    const state = createAssembleState();
+    state.handlePointClick(GridLocation.NORTH);
+    dispatchAssembleKeyboardAction(state, { type: "cycleOrientation" });
+    expect(state.currentOrientation).toBe(Orientation.OUT);
+
+    await addMotion(state, GridLocation.EAST);
+    const endOfFirst = state.leftSteps[0]?.endOrientation;
+    expect(state.currentOrientation).toBe(endOfFirst);
+
+    dispatchAssembleKeyboardAction(state, { type: "cycleOrientation" });
+    state.setOrientation(Orientation.CLOCK);
+    expect(state.currentOrientation).toBe(endOfFirst);
+
+    await addMotion(state, GridLocation.SOUTH);
+    expect(state.leftSteps[1]?.startOrientation).toBe(endOfFirst);
+
+    state.switchToHand(HandSide.RIGHT);
+    state.handlePointClick(GridLocation.WEST);
+    state.setOrientation(Orientation.COUNTER);
+    expect(state.currentOrientation).toBe(Orientation.COUNTER);
+  });
 });

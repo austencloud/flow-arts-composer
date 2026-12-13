@@ -13,6 +13,7 @@
   import BuilderStageActions from "#lib/features/assemble-lab/components/BuilderStageActions.svelte";
   import InteractiveGrid from "#lib/features/assemble-lab/components/InteractiveGrid.svelte";
   import { attachAssembleKeyboard } from "#lib/features/assemble-lab/services/assemble-keyboard-dispatcher.js";
+  import { DEFAULT_ASSEMBLE_BUILD_ORDER } from "#lib/features/assemble-lab/state/assemble-state-types.js";
   import type { SettingsState } from "#lib/shared/settings/state/settings-state.svelte.js";
   import { authState } from "#lib/shared/auth/state/auth-state.svelte.js";
   import { authDrawerState } from "#lib/shared/auth/state/auth-drawer-state.svelte.js";
@@ -118,11 +119,13 @@
   // which is exactly what the first grid click creates -> effect_update_depth_exceeded.
   let settingsState: SettingsState | null = null;
   $effect.pre(() => {
+    let preferredBuildOrder = DEFAULT_ASSEMBLE_BUILD_ORDER;
     try {
       settingsState = settingsService as SettingsState;
       const saved = settingsState.currentSettings;
       const preferredGridMode = saved.preferredGridMode;
       const preferredShowCenter = saved.preferredShowCenter;
+      preferredBuildOrder = saved.preferredBuildOrder ?? preferredBuildOrder;
       untrack(() => {
         if (preferredGridMode) {
           props.tabState.assembleBuilderState.setGridMode(preferredGridMode);
@@ -136,6 +139,9 @@
     } catch {
       // Settings unavailable - use defaults
     }
+    untrack(() =>
+      props.tabState.assembleBuilderState.setBuildOrder(preferredBuildOrder)
+    );
   });
 
   // Persist grid mode changes for next session
@@ -145,6 +151,22 @@
     if (settingsState) {
       void settingsState.updateSetting("preferredGridMode", mode);
       void settingsState.updateSetting("preferredShowCenter", center);
+    }
+  });
+
+  // Save the build order once someone picks one. Opening Assemble saves
+  // nothing, so a changed default still reaches people who never chose.
+  $effect(() => {
+    const order = builderState.buildOrder;
+    const settings = settingsState;
+    if (!settings) return;
+    const saved = untrack(
+      () =>
+        settings.currentSettings.preferredBuildOrder ??
+        DEFAULT_ASSEMBLE_BUILD_ORDER
+    );
+    if (order !== saved) {
+      void settings.updateSetting("preferredBuildOrder", order);
     }
   });
 </script>

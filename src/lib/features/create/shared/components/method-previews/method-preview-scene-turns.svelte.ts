@@ -10,9 +10,17 @@
  * picture fades in (spec: Turns; plan: Spec Corrections 12). A run that
  * already finished, reduced motion, or a scene leaving the page settles at
  * once.
+ *
+ * The host may say when each run starts and ends (provideSceneRuns), so the
+ * turn coordinator can let a slow run finish instead of cutting it when its
+ * turn runs out.
  */
 import { untrack } from "svelte";
-import { previewMotionReduced } from "#lib/features/create/shared/state/method-preview-turns.svelte.js";
+import {
+  previewMotionReduced,
+  sceneRunListener,
+  type SceneRunListener,
+} from "#lib/features/create/shared/state/method-preview-turns.svelte.js";
 import { startSceneRun, type SceneRun } from "./method-preview-run";
 
 /** The fade through the tint when a run is cut. */
@@ -25,6 +33,8 @@ export interface SceneTurnHooks {
   settle: () => void;
   /** Defaults to previewMotionReduced(): the system and app settings. */
   reducedMotion?: () => boolean;
+  /** Hears each run start and end. Defaults to the host's (provideSceneRuns). */
+  runs?: SceneRunListener;
 }
 
 export function playSceneTurns(
@@ -33,6 +43,7 @@ export function playSceneTurns(
   hooks: SceneTurnHooks
 ): void {
   const isReduced = hooks.reducedMotion ?? previewMotionReduced;
+  const runs = hooks.runs ?? sceneRunListener();
   /** The fade of a cut run, until it finishes. */
   let fading: Animation | null = null;
 
@@ -91,12 +102,14 @@ export function playSceneTurns(
     let finished = false;
     untrack(() => {
       finishFade();
+      const ended = runs?.();
       void (async () => play(run))()
         .catch((error: unknown) => {
           console.error("[method preview] scene run failed", error);
         })
         .finally(() => {
           finished = true;
+          ended?.();
         });
     });
     return () => {

@@ -45,6 +45,7 @@
     SvgPropAnimator,
   } from "../services/svg-prop-animator";
   import { getBuilderComparisonStep } from "../services/builder-path-editor";
+  import { targetsGlow } from "../services/builder-phase-presentation";
   import type {
     AssembleState,
     BuilderStep,
@@ -56,6 +57,7 @@
   // (bundled static prop SVGs), never user or external input, so it is a
   // trusted, non-XSS surface with no sanitization pass.
   import { loadBuilderPropArt } from "../services/builder-prop-art";
+  import { inactiveHandPose } from "../services/builder-phase-presentation";
   import { PropRotAngleManager } from "#lib/shared/pictograph/prop/services/prop-rot-angle-manager.js";
   import { LOCATION_ANGLES } from "#lib/shared/foundation/domain/math-constants.js";
   import { getSettings } from "#lib/shared/application/state/app-state.svelte.js";
@@ -351,8 +353,9 @@
                 propCenter: leftPropData.svgData.center,
               })
             );
-          } else {
-            // Blue has no step here - fade out in sync with the active prop's animation
+          } else if (builderState.buildOrder !== "beat-by-beat") {
+            // Blue has no step here - fade out in sync with the active prop's
+            // animation. Beat by beat it moves next, so it waits where it is.
             animations.push(
               fadeOutElement(
                 ghostLeftPropGroupRef,
@@ -384,8 +387,9 @@
                 propCenter: rightPropData.svgData.center,
               })
             );
-          } else {
-            // Red has no step here - fade out in sync with the active prop's animation
+          } else if (builderState.buildOrder !== "beat-by-beat") {
+            // Red has no step here - fade out in sync with the active prop's
+            // animation. Beat by beat it moves next, so it waits where it is.
             animations.push(
               fadeOutElement(
                 ghostRightPropGroupRef,
@@ -545,54 +549,28 @@
     return steps[steps.length - 1]!.endOrientation;
   });
 
-  // Ghost blue: tracks rest position during red building (syncs with red step count).
-  // Returns null once red goes past blue's last step - the ghost fades out.
+  // Ghost blue: blue's pose at the beat red is on (syncs with red step count).
   const ghostLeftState = $derived.by(() => {
     if (builderState.activeHand !== HandSide.RIGHT) return null;
-    if (builderState.leftSteps.length === 0) return null;
     if (builderState.phase === "complete") return null;
-
-    const rightStepsDone = builderState.rightSteps.length;
-
-    // Red has gone past all blue steps - blue doesn't exist at this beat.
-    // Use > not >= so the ghost stays visible when both hands are at the same count.
-    if (rightStepsDone > builderState.leftSteps.length) return null;
-
-    if (rightStepsDone === 0) {
-      return {
-        position: builderState.leftSteps[0]!.startLocation,
-        orientation: builderState.leftSteps[0]!.startOrientation,
-      };
-    }
-    return {
-      position: builderState.leftSteps[rightStepsDone - 1]!.endLocation,
-      orientation: builderState.leftSteps[rightStepsDone - 1]!.endOrientation,
-    };
+    return inactiveHandPose(
+      builderState.leftSteps,
+      builderState.startPoses[HandSide.LEFT],
+      builderState.rightSteps.length,
+      builderState.buildOrder
+    );
   });
 
-  // Ghost red: tracks rest position during blue building when red has steps ahead.
-  // Returns null once blue goes past red's last step - the ghost fades out.
+  // Ghost red: red's pose at the beat blue is on (syncs with blue step count).
   const ghostRightState = $derived.by(() => {
     if (builderState.activeHand !== HandSide.LEFT) return null;
-    if (builderState.rightSteps.length === 0) return null;
     if (builderState.phase === "complete") return null;
-
-    const leftStepsDone = builderState.leftSteps.length;
-
-    // Blue has gone past all red steps - red doesn't exist at this beat.
-    // Use > not >= so the ghost stays visible when both hands are at the same count.
-    if (leftStepsDone > builderState.rightSteps.length) return null;
-
-    if (leftStepsDone === 0) {
-      return {
-        position: builderState.rightSteps[0]!.startLocation,
-        orientation: builderState.rightSteps[0]!.startOrientation,
-      };
-    }
-    return {
-      position: builderState.rightSteps[leftStepsDone - 1]!.endLocation,
-      orientation: builderState.rightSteps[leftStepsDone - 1]!.endOrientation,
-    };
+    return inactiveHandPose(
+      builderState.rightSteps,
+      builderState.startPoses[HandSide.RIGHT],
+      builderState.leftSteps.length,
+      builderState.buildOrder
+    );
   });
 
   // Active prop position (for non-animating rest state)
@@ -926,7 +904,7 @@
     {activePhaseHand}
     currentPosition={builderState.currentPosition}
     disabled={targetsDisabled}
-    pulseTargets={false}
+    pulseTargets={targetsGlow(builderState.phase)}
     aimEnabled={startAimEnabled && builderState.phase === "idle"}
     keyLabels={builderState.keyboardMode ? LOCATION_TO_KEY_LABEL : {}}
     labelForLocation={getTargetLabel}

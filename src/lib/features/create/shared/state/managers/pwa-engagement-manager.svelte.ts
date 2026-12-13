@@ -7,11 +7,16 @@
  * something they just did, not the page loading. On a guest's later day the
  * returning-guest note takes that moment instead (guest-note-state).
  *
+ * Inside an app's browser (Instagram, Facebook) the card also waits until the
+ * person has played that sequence and the player is closed or paused. Whether
+ * it is playing is the workspace preview's own state (panel coordination).
+ *
  * Domain: Create module - PWA Engagement Tracking
  */
 
 import { getPWAEngagementTracker } from "#lib/shared/mobile/get-pwa-engagement-tracker.js";
 import type { createCreateModuleState as CreateModuleStateType } from "../create-module-state.svelte";
+import type { PanelCoordinationState } from "#lib/shared/create/state/panel-coordination-state.svelte.js";
 import { createComponentLogger } from "#lib/shared/utils/debug-logger.js";
 import { installNudge } from "#lib/shared/pwa/install-nudge-state.svelte.js";
 import { guestNote } from "#lib/shared/guest-note/guest-note-state.svelte.js";
@@ -35,6 +40,14 @@ const getLogger = () => {
 
 export interface PWAEngagementConfig {
   CreateModuleState: CreateModuleState;
+  /** Owns Create's in-place player: whether it is open, loading or running. */
+  panelState: Pick<
+    PanelCoordinationState,
+    | "workspacePlayback"
+    | "workspacePlaybackPreparation"
+    | "isWorkspacePlaybackPlaying"
+    | "isSequenceViewerOpen"
+  >;
 }
 
 // A tool restores its saved sequence a moment after it first appears. Changes
@@ -48,7 +61,7 @@ const RESTORE_SETTLE_MS = 2500;
 export function createPWAEngagementEffect(
   config: PWAEngagementConfig
 ): () => void {
-  const { CreateModuleState } = config;
+  const { CreateModuleState, panelState } = config;
   let hasTrackedSequenceCreation = false;
   // What each Create tool held when this visit first saw it, so a restored
   // sequence reads as the starting point rather than as something made.
@@ -57,9 +70,24 @@ export function createPWAEngagementEffect(
     { signature: string; seenAt: number }
   >();
   let hasOfferedInstall = false;
+  // A Play pressed after the sequence that armed the offer was made.
+  let playedSinceOffer = false;
   let cancelIdleWait: (() => void) | null = null;
 
+  // Loading, running, or carried into the full viewer. Paused in place counts
+  // as stopped: the person is looking, not watching it move.
+  const isPlayerBusy = () =>
+    !!panelState.workspacePlaybackPreparation ||
+    panelState.isWorkspacePlaybackPlaying ||
+    panelState.isSequenceViewerOpen;
+
   const stop = $effect.root(() => {
+    $effect(() => {
+      const session =
+        panelState.workspacePlayback ?? panelState.workspacePlaybackPreparation;
+      if (session && hasOfferedInstall) playedSinceOffer = true;
+    });
+
     $effect(() => {
       if (hasTrackedSequenceCreation) return;
       if (!CreateModuleState.hasSequence) return;
@@ -106,6 +134,13 @@ export function createPWAEngagementEffect(
         // A returning guest's note goes first; the install card waits for
         // another visit, so nobody gets both at once.
         if (guestNote.offer("create")) return true;
+        // In an app's browser, someone who never plays gets no card this
+        // visit, and nobody gets it while their sequence is moving.
+        if (
+          installNudge.waitsForPlay() &&
+          (!playedSinceOffer || isPlayerBusy())
+        )
+          return false;
         installNudge.offer("first_sequence");
         return true;
       });

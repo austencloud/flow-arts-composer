@@ -63,6 +63,7 @@ interface PictographKeyInput {
   turnGlyphRevision?: string;
   gridPointRevision?: string;
   skewedGridRevision?: string;
+  quarterTurnArrowRevision?: string;
   visibility: {
     fanAppearance?: string;
     // Present only when a triangle is drawn with the side grip, so corner-grip
@@ -121,6 +122,10 @@ const JOINED_GRID_TINT_REVISION = "align-v1";
 // Bump when a skewed cell's points or arrows change again.
 const SKEWED_GRID_REVISION = "eight-points-v1";
 const COMPLETED_QUARTER_TURN_VALUES = new Set([0.75, 1.25, 1.75, 2.25, 2.75]);
+// Steps at 0.75, 1.25 and up had no arrow art, so they were stored with no
+// arrow. They now borrow the arrow a quarter turn below, so every cell kept
+// from before must miss, whether or not the turn number shows.
+const QUARTER_TURN_ARROW_REVISION = "borrowed-arrow-v1";
 const PROP_APPEARANCE_REVISIONS: Readonly<Record<string, string>> = {
   // The original club raster was a single flat silhouette. The regular-club
   // material artwork changes those pixels without changing PropType.CLUB, so
@@ -335,6 +340,12 @@ export class PictographKeyHasher {
       data,
       visibility.showTKA ?? true
     );
+    const drawsBorrowedArrow = Object.values(data.motions ?? {}).some(
+      (motion) =>
+        !!motion &&
+        motion.isVisible !== false &&
+        COMPLETED_QUARTER_TURN_VALUES.has(Number(motion.turns))
+    );
 
     return {
       letter: data.letter ?? undefined,
@@ -360,6 +371,9 @@ export class PictographKeyHasher {
         }),
       ...(drawnGridMode(data) === GridMode.SKEWED && {
         skewedGridRevision: SKEWED_GRID_REVISION,
+      }),
+      ...(drawsBorrowedArrow && {
+        quarterTurnArrowRevision: QUARTER_TURN_ARROW_REVISION,
       }),
       visibility: {
         ...(visibility.fanAppearance &&

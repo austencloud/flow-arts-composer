@@ -74,6 +74,7 @@ describe("SegmentedControl", () => {
 - **Assertions auto-retry:** `await expect.element(locator).toBeVisible()` / `.toHaveAttribute(...)` retries until satisfied — no manual `waitFor`/`act`. For an out-of-band rune-state mutation made directly in the test, call `flushSync()` before a synchronous assertion.
 - **Controlled components** (most TKA primitives): clicking fires the callback; the visible state only changes when the parent passes a new prop. So assert the **spy** on interaction, then `rerender` with the new value and assert the **DOM**. Don't expect a click alone to flip the rendered state.
 - **Callbacks:** pass `vi.fn()` spies as props; assert call count + args (`toHaveBeenCalledWith`, `toHaveBeenCalledTimes`).
+- **Never let the browser act on a link click.** A click the component does not cancel is carried out for real: a plain click moves the test page away, and a ctrl+click opens the link in a new tab. A link to `#something` then opens a second copy of the test's own page, the two copies answer each other without end, and the run fails with thousands of `Unknown event: response:response:…` errors although every test passed. When a test must send such a click, read `event.defaultPrevented` in a `window` listener and call `event.preventDefault()` there, after the component has handled it.
 - **Toggles / segmented / chips:** assert `aria-pressed` / `aria-checked` + active class, not internal state. A toggle is a `<button aria-pressed>` (per [no-checkboxes.md](../../.claude/rules/no-checkboxes.md)), never `role="switch"` unless it also sets `aria-checked`, and never `<input type=checkbox>`.
 
 ## Portalled / floating content (popovers, overlays, tooltips)
@@ -98,6 +99,16 @@ Every primitive gets `await expectNoA11yViolations()` — runs axe with the WCAG
 - `region` — isolated components have no page landmarks.
 
 While remediating a component with a pre-existing violation, you may pass `{ soft: true }` to log without failing — but that is a temporary state; the goal is a hard assertion. (The layer's first run already caught and fixed a real one: `FilterChipBase` had `role="switch"` + `aria-pressed`, invalid ARIA — now a plain toggle button.)
+
+## In the merge check
+
+`npm run test:changed`, and so the `wt:finish` gate, runs the browser tests a change touches, after the main config's tests. They are chosen by import graph: a browser test runs when the test itself changed, or when its component or anything that component imports changed. A failure stops the merge. A test that fails once is tried once more, because these tests time real rendering.
+
+`tests/browser-known-red.txt` lists the browser tests that already fail on `main`. The check leaves those out and names them in its output, so they cannot stop a merge that has nothing to do with them. When you fix one, delete its line; the check runs it from then on. A new line needs the date and the reason beside it.
+
+Each checkout keeps its own Vite dependency cache for this config in `.cache/vitest-components` (ignored, removed with the worktree), so the first browser run in a new worktree builds that cache first. The shared `node_modules/.vite` cache is not used: every worktree rewrote it under the others, and two browser runs at once hung. A browser run that has not finished after 15 minutes is stopped and fails the check.
+
+The check installs the pinned headless Chromium first when the machine has none (`playwright install --only-shell chromium`); with the browser in place that step takes under a second. `npm run test:changed -- --no-browser` skips the browser tests while iterating; the gate never passes that flag.
 
 ## CI
 
