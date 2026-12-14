@@ -54,8 +54,45 @@ export function localBodyReady(body: AvatarDefinition): Promise<boolean> {
   return answer;
 }
 
-if (import.meta.env?.DEV === true) {
-  for (const { person: _person, ...definition } of LOCAL_METAHUMAN_BODIES) {
-    if (!AVATAR_DEFINITIONS.some(({ id }) => id === definition.id)) AVATAR_DEFINITIONS.push(definition);
+/**
+ * Adds local bodies to the catalog, skipping any id it already holds, and
+ * returns the ones it added. Callers decide whether they are in dev; the cast
+ * (`local-cast-characters.ts`) adds its people through here too.
+ */
+export function addLocalCharacters(
+  definitions: readonly AvatarDefinition[],
+  catalog: AvatarDefinition[] = AVATAR_DEFINITIONS
+): AvatarDefinition[] {
+  const added: AvatarDefinition[] = [];
+  for (const definition of definitions) {
+    if (catalog.some(({ id }) => id === definition.id)) continue;
+    catalog.push(definition);
+    added.push(definition);
   }
+  return added;
 }
+
+const bodyPerson = new Map<string, string>();
+
+/**
+ * Adds local bodies made from a person in the site walk's audience, and
+ * remembers who each was made from, so a newer body of the same person (the
+ * cast, `local-cast-characters.ts`) can take its place in the picker.
+ */
+export function addLocalBodies(
+  bodies: readonly LocalBody[],
+  catalog: AvatarDefinition[] = AVATAR_DEFINITIONS
+): AvatarDefinition[] {
+  for (const { id, person } of bodies) bodyPerson.set(id, person);
+  return addLocalCharacters(
+    bodies.map(({ person: _person, ...definition }) => definition),
+    catalog
+  );
+}
+
+/** Who a local body was made from, if it is one of those bodies. */
+export function localBodyPerson(id: string): string | undefined {
+  return bodyPerson.get(id);
+}
+
+if (import.meta.env?.DEV === true) addLocalBodies(LOCAL_METAHUMAN_BODIES);

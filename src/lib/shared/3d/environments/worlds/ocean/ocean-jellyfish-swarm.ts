@@ -1,7 +1,18 @@
-import { Camera, Group, Mesh, Raycaster, Vector2, Vector3 } from "three";
+import {
+  AdditiveBlending,
+  Box3,
+  Camera,
+  Group,
+  Mesh,
+  Raycaster,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+} from "three";
 import {
   Medusae,
   OCEAN_COLORS,
+  type MedusaeColors,
 } from "../../scenes/ocean/runtime/fauna/jellyfish/jellyfish-geometry";
 import { buildPentatonicNotes, midiToFreq } from "./ocean-jellyfish-notes";
 
@@ -42,7 +53,11 @@ export interface OceanJellyfishInteraction {
 export interface OceanJellyfishSwarm {
   readonly object: Group;
   readonly count: number;
-  update(deltaSeconds: number): void;
+  /**
+   * With a view: no jelly is drawn taller than `maxAngle` times its distance
+   * from the eye (the fish's rule, a fifth of the performer on screen).
+   */
+  update(deltaSeconds: number, view?: { eye: Readonly<Vector3>; maxAngle: number }): void;
   hoverAt(ndcX: number, ndcY: number, camera: Camera): boolean;
   interactAt(
     ndcX: number,
@@ -78,8 +93,33 @@ function generateSpawnPosition(seed: number): Vector3 {
  * Physics, spawning, picking, startle and motion live here. DOM cursor policy
  * and Web Audio remain in the Svelte adapter/application thread.
  */
+/**
+ * Jellies hanging in shade: a dim, water-blue bell and only a breath of the
+ * glow halo, so they read as soft shapes in the blue rather than lamps.
+ */
+export const OCEAN_SHADE_JELLY_COLORS: MedusaeColors = {
+  hoodPrimary: 0x6f9fb8,
+  hoodSecondary: 0x16344c,
+  hoodTertiary: 0x2f5f80,
+  tentacles: 0x4f7890,
+  hoodContour: 0x87b3c8,
+  bellyPrimary: 0x7aa4bc,
+  bellySecondary: 0x0a1e33,
+  mouthPrimary: 0x6c97b0,
+  mouthSecondary: 0x2a5478,
+};
+
+export interface OceanJellyfishSwarmOptions {
+  /** Where each jelly hangs; without them, a scatter round the stage. */
+  spots?: readonly Readonly<{ x: number; y: number; z: number }>[];
+  colors?: MedusaeColors;
+  /** Multiplies the bell's additive glow halo. */
+  halo?: number;
+}
+
 export function createOceanJellyfishSwarm(
   countInput: number,
+  options: OceanJellyfishSwarmOptions = {},
 ): OceanJellyfishSwarm {
   const count = Math.max(0, Math.floor(countInput));
   const object = new Group();
@@ -90,14 +130,29 @@ export function createOceanJellyfishSwarm(
   const raycaster = new Raycaster();
   const ndc = new Vector2();
   const dartDirection = new Vector3();
+  const seen = new Vector3();
+  // World height of one jelly per unit of scale, bell and tentacles: measured
+  // once, the first time a view asks for it.
+  let heightPerScale = 0;
 
   for (let index = 0; index < count; index += 1) {
-    const medusae = new Medusae(OCEAN_COLORS);
+    const medusae = new Medusae(options.colors ?? OCEAN_COLORS);
     for (let warmup = 0; warmup < PHYSICS_WARMUP_STEPS; warmup += 1) {
       medusae.update(33);
     }
+    if (options.halo !== undefined) {
+      medusae.item.traverse((child) => {
+        const material = (child as Mesh).material as ShaderMaterial | undefined;
+        if (material?.blending === AdditiveBlending && material.uniforms?.opacity) {
+          material.uniforms.opacity.value *= options.halo!;
+        }
+      });
+    }
 
-    const position = generateSpawnPosition(index);
+    const spot = options.spots?.[index % options.spots.length];
+    const position = spot
+      ? new Vector3(spot.x, spot.y, spot.z)
+      : generateSpawnPosition(index);
     const phaseOffset = index * 1.618;
     const instance: JellyfishInstance = {
       medusae,
@@ -140,7 +195,14 @@ export function createOceanJellyfishSwarm(
   return {
     object,
     count,
-    update(deltaSeconds) {
+    update(deltaSeconds, view) {
+      if (view && heightPerScale === 0 && instances.length > 0) {
+        const item = instances[0]!.medusae.item;
+        item.scale.setScalar(SCALE);
+        item.updateMatrixWorld(true);
+        const height = new Box3().setFromObject(item).getSize(seen).y;
+        heightPerScale = height > 0 ? height / SCALE : -1;
+      }
       const deltaMs = Math.min(deltaSeconds * 1000, 50);
       const deltaSec = deltaMs * 0.001;
       const velocityDecay = Math.exp(-deltaSec / DART_VELOCITY_TAU);
@@ -182,7 +244,13 @@ export function createOceanJellyfishSwarm(
           instance.baseY + driftY + bob + instance.dartOffset.y,
           instance.baseZ + driftZ + instance.dartOffset.z,
         );
-        instance.medusae.item.scale.setScalar(SCALE);
+        let scale = SCALE;
+        if (view && heightPerScale > 0) {
+          object.localToWorld(seen.copy(instance.medusae.item.position));
+          const allowed = view.maxAngle * seen.distanceTo(view.eye);
+          scale = Math.min(SCALE, allowed / heightPerScale);
+        }
+        instance.medusae.item.scale.setScalar(scale);
         instance.medusae.item.rotation.set(
           Math.sin(time * 0.3 + instance.phaseOffset) * 0.1,
           time * 0.05,

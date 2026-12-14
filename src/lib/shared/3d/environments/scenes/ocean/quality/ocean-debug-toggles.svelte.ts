@@ -13,7 +13,9 @@ let _godRayShafts = $state(true);
 let _underwaterDistortion = $state(false);
 // Washout-suspect group: the elements that veil/flatten the scene.
 let _fog = $state(true);
-let _waterTint = $state(true);
+// Off since the 2026-12-13 finish: the scene's own water model owns the
+// colour by distance; the dev toggle can still bring the old tint back.
+let _waterTint = $state(false);
 let _hemiLight = $state(true);
 let _ibl = $state(true);
 let _particles = $state(true);

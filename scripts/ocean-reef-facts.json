@@ -1,0 +1,130 @@
+{
+  "generatedBy": "scripts/build-ocean-reef.py",
+  "fixedClearance": 17.0,
+  "tallClearance": 26.0,
+  "lowHeadHeight": 2.6,
+  "far": {
+    "Wall": {
+      "nearest": 27.742,
+      "tallNearest": 29.054,
+      "maxHeight": 6.194,
+      "pieces": 58
+    },
+    "Tower": {
+      "nearest": 26.645,
+      "tallNearest": 26.998,
+      "maxHeight": 6.908,
+      "pieces": 7
+    },
+    "Arch": {
+      "nearest": 27.299,
+      "tallNearest": 27.299,
+      "maxHeight": 6.694,
+      "pieces": 5
+    },
+    "Kelp": {
+      "nearest": 25.787,
+      "tallNearest": 26.258,
+      "maxHeight": 13.72,
+      "pieces": 56
+    },
+    "Outcrop": {
+      "nearest": 25.013,
+      "tallNearest": 26.682,
+      "maxHeight": 4.357,
+      "pieces": 26
+    },
+    "Heads": {
+      "nearest": 17.443,
+      "tallNearest": 1000000000.0,
+      "maxHeight": 1.784,
+      "pieces": 41
+    },
+    "Distant": {
+      "nearest": 35.966,
+      "tallNearest": 37.205,
+      "maxHeight": 3.737,
+      "pieces": 22
+    }
+  },
+  "templates": [
+    {
+      "kind": "cluster",
+      "name": "OR_TemplateClusterA",
+      "height": 1.354,
+      "footprint": 1.631
+    },
+    {
+      "kind": "cluster",
+      "name": "OR_TemplateClusterB",
+      "height": 1.392,
+      "footprint": 1.27
+    },
+    {
+      "kind": "cluster",
+      "name": "OR_TemplateClusterC",
+      "height": 0.999,
+      "footprint": 1.779
+    },
+    {
+      "kind": "cluster",
+      "name": "OR_TemplateClusterD",
+      "height": 0.962,
+      "footprint": 1.215
+    },
+    {
+      "kind": "cluster",
+      "name": "OR_TemplateClusterE",
+      "height": 0.684,
+      "footprint": 0.743
+    },
+    {
+      "kind": "cluster",
+      "name": "OR_TemplateClusterF",
+      "height": 0.977,
+      "footprint": 1.799
+    },
+    {
+      "kind": "drum",
+      "name": "OR_TemplateDrumA",
+      "height": 1.004,
+      "footprint": 0.424
+    },
+    {
+      "kind": "drum",
+      "name": "OR_TemplateDrumB",
+      "height": 0.528,
+      "footprint": 0.405
+    },
+    {
+      "kind": "fallen",
+      "name": "OR_TemplateFallenColumn",
+      "height": 0.425,
+      "footprint": 2.109
+    },
+    {
+      "kind": "patch",
+      "name": "OR_TemplatePatchRocks",
+      "height": 0.331,
+      "footprint": 1.842
+    },
+    {
+      "kind": "patch",
+      "name": "OR_TemplatePatchRubble",
+      "height": 0.352,
+      "footprint": 2.057
+    },
+    {
+      "kind": "patch",
+      "name": "OR_TemplatePatchHeads",
+      "height": 0.311,
+      "footprint": 1.379
+    },
+    {
+      "kind": "patch",
+      "name": "OR_TemplatePatchGrass",
+      "height": 0.36,
+      "footprint": 1.983
+    }
+  ]
+}

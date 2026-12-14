@@ -107,7 +107,13 @@ following, and no frame is drawn by hand.
   the curve (12 degrees) and where the feet land stay. How fast it turned, 48
   degrees a second, is kept beside it. It plays in place of the run as far as
   the body is pulled to the side as hard as that runner was, under the run's
-  own arms; its mirror, half a cycle on, serves curves to the right.
+  own arms; its mirror, half a cycle on, serves curves to the right. Above the
+  hips it is the straight run's: this runner curls the back forward 19 degrees
+  and looks at the ground, and under the run's arms that put the inside hand
+  2.5 cm into the front of the thigh on the cast's body each stride; now 1.0.
+  The lean is the hips', so it stays. The runner's own arms hang low in front
+  of the thighs (5 cm in), and the other recorded runs round a curve lean too
+  little at this speed or hold the hands still.
 - Turns: which way the hips face and where they get to are kept beside the pose
   as the body's own way, so the body follows the recording. One side is
   recorded; the other is its mirror.

@@ -226,6 +226,9 @@ export function createFishComputeSystem(
 	velU.uPerceptionCos = { value: Math.cos((perceptionAngle * Math.PI) / 180) };
 	velU.uSchoolCenters = { value: schoolCenterVecs };
 	velU.uSchoolRadius = { value: 6.0 };
+	velU.uCorridorA = { value: new Vector3() };
+	velU.uCorridorB = { value: new Vector3() };
+	velU.uCorridorRadius = { value: 0 };
 	velU.uCursorRayOrigin = { value: new Vector3(0, 0, 0) };
 	velU.uCursorRayDir = { value: new Vector3(0, 0, -1) };
 	velU.uCursorActive = { value: 0 };

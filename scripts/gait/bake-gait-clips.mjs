@@ -32,7 +32,9 @@ const STEPS = [
   { name: "walk", file: "Standard_Walk.fbx", samples: 64, cycle: [0.9, 1.4], even: 0.3 },
   { name: "run", file: "Slow_Run.fbx", samples: 48, cycle: [0.55, 0.9] },
   // A run round a curve to the left, seen as if straight on: the lean into it and where the feet go are kept, and how fast it turned.
-  { name: "runBend", file: "Run_Forward_Arc_Left.fbx", samples: 48, cycle: [0.6, 0.74], bend: true },
+  // Above the hips it is the straight run's: this runner curls the back forward and looks at the ground, and the straight
+  // run's arms, which the curve keeps, then hung the inside hand on the front of the thigh.
+  { name: "runBend", file: "Run_Forward_Arc_Left.fbx", samples: 48, cycle: [0.6, 0.74], bend: true, trunk: { toward: "run", by: 1 } },
   // Only its arms are used. It leads with one side all through: evened with its own mirror.
   { name: "sneak", file: "Sneaking_Forward.fbx", samples: 64, cycle: [1.2, 1.7], even: true, armsOnly: true },
   // Recorded with a torch and a rifle in hand, so their arms are others'. Upright arms alone hang into the raised thighs.
@@ -516,6 +518,8 @@ function onFloor(q, parents, x) {
  * as they do over there, not as far round as the trunk leans here; everything
  * below them comes along as it is.
  */
+const TRUNK = /^(Spine|Spine1|Spine2|Neck|Head)$/;
+
 function withArms(q, from, { bones, parents }, side = "") {
   const mine = (name) => name.startsWith(side);
   const out = q.map((r, x) => (ARMS.test(bones[x]) && mine(bones[x]) ? from[x].clone() : r));
@@ -523,6 +527,12 @@ function withArms(q, from, { bones, parents }, side = "") {
     if (UPPER_ARM.test(name) && mine(name)) out[x] = onFloor(out, parents, parents[x]).invert().multiply(onFloor(from, parents, x));
   });
   return out;
+}
+
+/** Above the hips, a step's pose blended `by` of the way to another step's at the same place in its cycle. */
+function withStepTrunk(q, share, { toward, by }, { bones }) {
+  const other = stepPose(toward, share);
+  return q.map((r, x) => (TRUNK.test(bones[x]) ? r.clone().slerp(other[x], by) : r));
 }
 
 /** A step's pose at some share of its cycle. */
@@ -785,6 +795,7 @@ for (const spec of STEPS) {
   const r = resample(cycle, contacts(cycle, rest), spec.samples);
   if (spec.even) Object.assign(r, evenedSides(r), { frames: evened(r.frames, result.skeleton, spec.even === true ? 0.5 : spec.even) });
   if (spec.arms) r.frames.forEach((f, i) => (f.q = withStepArms(f.q, i / spec.samples, spec.arms, result.skeleton, spec.bearing)));
+  if (spec.trunk) r.frames.forEach((f, i) => (f.q = withStepTrunk(f.q, i / spec.samples, spec.trunk, result.skeleton)));
   baked[spec.name] = r.frames;
   if (spec.armsOnly) continue;
   result.clips[spec.name] = {

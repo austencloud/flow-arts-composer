@@ -6,30 +6,30 @@ import {
   Mesh,
   ShaderMaterial,
   SphereGeometry,
+  Vector2,
   Vector3,
+  Vector4,
   type Camera,
 } from "three";
-import { OCEAN_DEEP_WATER, OCEAN_DROP_DIRECTION, OCEAN_NOISE_GLSL } from "./ocean-plaza-materials";
+import { OCEAN_NOISE_GLSL } from "./ocean-plaza-materials";
 import { OCEAN_SURFACE_HEIGHT } from "./ocean-plaza-layout";
+import { OCEAN_WATER_GLSL, oceanWaterUniforms } from "./ocean-water-colour";
 
 /**
  * What the water looks like from twelve metres down. The surface is the sky:
- * a bright shifting ceiling with Snell's window, a round hole of daylight
- * straight overhead with the sun in it, and darker mirror-like water towards
- * the horizon, where the surface reflects the sea below it. Under the
- * ceiling, a dome gives the open water its colour: light blue-green above,
- * the fog's blue at eye level, and deep blue below, which is all that shows
- * where the shelf drops away.
+ *
+ * - Straight overhead, Snell's window: a round hole of daylight with the sun
+ *   in it, its rim flashing where the swell catches it.
+ * - Outside the window the surface is a mirror of the water below: darker,
+ *   with moving bands where the swell tilts it.
+ * - Further off, the water just under the surface is full of scattered sun,
+ *   so the far ceiling glows: a bright, shifting band across the top of the
+ *   default view that sinks softly into the mid blue at eye level.
+ *
+ * Under the ceiling, a dome gives the open water the shared colour model
+ * (ocean-water-colour.ts): one gradient from pale turquoise up to a clear
+ * mid blue level, deeper only looking well down and towards the drop-off.
  */
-
-/** The water's colour at eye level: also the fog colour. */
-export const OCEAN_WATER_COLOR = "#24739a";
-/** Up towards the surface. */
-const UPPER_WATER_COLOR = "#5fb6d0";
-/** Down into the deep. */
-const DEEP_WATER_COLOR = "#03203a";
-/** Visibility about thirty metres. */
-export const OCEAN_FOG_DENSITY = 0.046;
 
 const CEILING_VERTEX = /* glsl */ `
   varying vec3 vWorld;
@@ -42,17 +42,15 @@ const CEILING_VERTEX = /* glsl */ `
 
 const CEILING_FRAGMENT = /* glsl */ `
   uniform float uTime;
-  uniform vec3 uCameraPosition;
-  uniform vec3 uSunDirection;
   uniform vec3 uSkyColor;
   uniform vec3 uSunColor;
   uniform vec3 uMirrorColor;
-  uniform vec3 uFogColor;
-  uniform vec3 uUpperColor;
-  uniform vec3 uDeepColor;
-  uniform float uFogDensity;
+  uniform vec3 uGlowColor;
+  uniform vec4 uBoat;      // x, z, half-length, half-beam (metres)
+  uniform vec2 uBoatAxis;  // the hull's length, ground plane
   varying vec3 vWorld;
   ${OCEAN_NOISE_GLSL}
+  ${OCEAN_WATER_GLSL}
 
   vec2 waveSlope(vec2 p, float t) {
     vec2 s = vec2(0.0);
@@ -64,33 +62,57 @@ const CEILING_FRAGMENT = /* glsl */ `
   }
 
   void main() {
-    vec3 view = normalize(vWorld - uCameraPosition);
+    vec3 ray = vWorld - cameraPosition;
+    float distance = length(ray);
+    vec3 view = ray / max(distance, 1e-4);
     vec2 slope = waveSlope(vWorld.xz, uTime);
+    float tilt = length(slope);
     // The ripple bends the direction we look through the surface.
     vec3 bent = normalize(view + vec3(slope.x, 0.0, slope.y) * 0.07);
     float up = clamp(bent.y, 0.0, 1.0);
     // Snell's window: rays within 48.6 degrees of straight up leave the water.
     float window = smoothstep(0.62, 0.7, up);
-    // The bright disc of daylight, brightest in the middle.
-    vec3 sky = uSkyColor * (0.75 + 0.5 * pow(up, 3.0));
-    float sunAlign = max(dot(bent, uSunDirection), 0.0);
+    vec3 sky = uSkyColor * (0.8 + 0.5 * pow(up, 3.0));
+    float sunAlign = max(dot(bent, uWaterSun), 0.0);
     sky += uSunColor * (pow(sunAlign, 900.0) * 6.0 + pow(sunAlign, 40.0) * 0.8);
-    // Outside it the surface is a mirror of the water below: darker, with
-    // moving bands where the swell tilts it.
-    float tilt = length(slope);
+    // Outside it: a darker mirror of the water below, banded by the swell;
+    // towards the horizon it mirrors the sunlit water near the surface and
+    // brightens into a shifting glow.
     float shimmer = opFbm(vWorld.xz * 0.25 - uTime * 0.08);
-    vec3 mirror = uMirrorColor * (0.85 + 0.35 * tilt + 0.2 * shimmer);
+    vec3 mirror = uMirrorColor * (0.75 + 0.45 * tilt + 0.3 * shimmer);
+    float grazing = smoothstep(0.55, 0.12, up);
+    mirror = mix(mirror, uGlowColor * (0.8 + 0.35 * tilt + 0.35 * shimmer), grazing);
     // The rim of the window flashes where the swell catches it.
     float rim = smoothstep(0.08, 0.0, abs(up - 0.66)) * 0.35;
     vec3 colour = mix(mirror, sky, window) + uSkyColor * rim;
-    float distance = length(vWorld - uCameraPosition);
-    float fog = 1.0 - exp(-pow(uFogDensity * distance, 2.0));
-    // Far across the ceiling the water swallows it into the same blue the
-    // dome shows at that height, so no false horizon forms.
-    vec3 water = view.y < 0.0
-      ? mix(uFogColor, uDeepColor, smoothstep(0.0, -0.45, view.y))
-      : mix(uFogColor, uUpperColor, smoothstep(0.02, 0.6, view.y));
-    colour = mix(colour, water, clamp(fog, 0.0, 1.0));
+    // Round the boat the surface is broken and bright: the hull sits in a
+    // glowing, shifting ring of light, never in a blank haze.
+    {
+      vec2 rel = vWorld.xz - uBoat.xy;
+      vec2 hullFrame = vec2(dot(rel, uBoatAxis), dot(rel, vec2(-uBoatAxis.y, uBoatAxis.x)));
+      float reach = length(hullFrame / max(uBoat.zw, vec2(0.1)));
+      // Ragged and moving: broken chop round the hull, not a clean ring.
+      float chop = opFbm(vWorld.xz * 0.9 + vec2(uTime * 0.12, -uTime * 0.09));
+      reach += (chop - 0.5) * 0.9;
+      float halo = smoothstep(2.1, 1.0, reach) * (0.35 + 0.65 * smoothstep(0.3, 0.72, chop));
+      halo *= 0.7 + 0.3 * shimmer + 0.35 * tilt;
+      colour += uSkyColor * halo * 1.25;
+    }
+
+    // The water between: light comes down from above, so looking up the
+    // water is clearer than looking across.
+    float wet = cameraPosition.y < uWaterSurface ? 1.0 : 0.0;
+    float through = max(distance * wet - uWaterClear, 0.0) * 0.75;
+    vec3 k = uWaterExtinction * through;
+    vec3 t = exp(-k * k);
+    // Far off, the sunlit water just under the surface glows, and its glow
+    // drifts with the swell; at the horizon it sinks into the open blue.
+    float drift = 0.82 + 0.3 * opFbm(vWorld.xz * 0.045 + vec2(uTime * 0.05, -uTime * 0.035))
+      + 0.12 * shimmer;
+    // A long, soft rise from the eye-level blue into the glow: no band.
+    float band = smoothstep(-0.02, 0.45, view.y);
+    vec3 haze = mix(oceanWaterColour(view), uGlowColor * drift, band * 0.9 * wet);
+    colour = colour * t + haze * (1.0 - t);
     gl_FragColor = vec4(colour, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -98,23 +120,11 @@ const CEILING_FRAGMENT = /* glsl */ `
 `;
 
 const DOME_FRAGMENT = /* glsl */ `
-  uniform vec3 uUpper;
-  uniform vec3 uMiddle;
-  uniform vec3 uDeep;
-  uniform vec2 uDropDir;
-  uniform vec3 uDropColor;
   varying vec3 vDirection;
+  ${OCEAN_WATER_GLSL}
   void main() {
     vec3 dir = normalize(vDirection);
-    float h = dir.y;
-    vec3 colour = h < 0.0
-      ? mix(uMiddle, uDeep, smoothstep(0.0, -0.45, h))
-      : mix(uMiddle, uUpper, smoothstep(0.02, 0.6, h));
-    // Towards the drop-off the open water is darker, down to the horizon.
-    float drop = smoothstep(0.5, 0.95, dot(normalize(dir.xz + 1e-4), uDropDir))
-      * smoothstep(0.3, -0.02, h);
-    colour = mix(colour, uDropColor, drop * 0.7);
-    gl_FragColor = vec4(colour, 1.0);
+    gl_FragColor = vec4(oceanWaterColour(dir), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -123,7 +133,8 @@ const DOME_FRAGMENT = /* glsl */ `
 export interface OceanWaterCeiling {
   surface: Mesh<CircleGeometry, ShaderMaterial>;
   dome: Mesh<SphereGeometry, ShaderMaterial>;
-  readonly fogColor: Color;
+  /** Where the hull sits in the surface (ground x, z) and its heading. */
+  setBoat(x: number, z: number, yaw: number): void;
   update(deltaSeconds: number, motionScale: number, camera: Camera): void;
   dispose(): void;
 }
@@ -131,24 +142,22 @@ export interface OceanWaterCeiling {
 export function createOceanWaterCeiling(options: {
   sunDirection: Readonly<Vector3>;
 }): OceanWaterCeiling {
-  const fogColor = new Color(OCEAN_WATER_COLOR);
+  oceanWaterUniforms.uWaterSun.value.copy(options.sunDirection);
   const surfaceMaterial = new ShaderMaterial({
     vertexShader: CEILING_VERTEX,
     fragmentShader: CEILING_FRAGMENT,
     side: DoubleSide,
     depthWrite: false,
     uniforms: {
+      ...oceanWaterUniforms,
       uTime: { value: 0 },
-      uCameraPosition: { value: new Vector3() },
-      uSunDirection: { value: options.sunDirection.clone() },
-      uSkyColor: { value: new Color("#cdeef4") },
+      uSkyColor: { value: new Color("#d6f3f6") },
       uSunColor: { value: new Color("#fffbe8") },
-      uMirrorColor: { value: new Color("#3d8fb0") },
-      uFogColor: { value: fogColor.clone() },
-      uUpperColor: { value: new Color(UPPER_WATER_COLOR) },
-      uDeepColor: { value: new Color(DEEP_WATER_COLOR) },
-      // Light comes down from above: looking up, the water is clearer.
-      uFogDensity: { value: OCEAN_FOG_DENSITY * 0.62 },
+      uMirrorColor: { value: new Color("#2f84a6") },
+      uGlowColor: { value: new Color("#8fdde2") },
+      // Far away until the world places the boat.
+      uBoat: { value: new Vector4(1e4, 1e4, 3.75, 1.1) },
+      uBoatAxis: { value: new Vector2(1, 0) },
     },
   });
   // A wide disc: its rim lies far past where the water hides it, so no
@@ -173,13 +182,7 @@ export function createOceanWaterCeiling(options: {
     side: BackSide,
     depthTest: false,
     depthWrite: false,
-    uniforms: {
-      uUpper: { value: new Color(UPPER_WATER_COLOR) },
-      uMiddle: { value: fogColor.clone() },
-      uDeep: { value: new Color(DEEP_WATER_COLOR) },
-      uDropDir: { value: OCEAN_DROP_DIRECTION.clone() },
-      uDropColor: { value: new Color(OCEAN_DEEP_WATER) },
-    },
+    uniforms: { ...oceanWaterUniforms },
   });
   const dome = new Mesh(new SphereGeometry(200, 32, 24), domeMaterial);
   dome.name = "OceanWaterDome";
@@ -189,10 +192,14 @@ export function createOceanWaterCeiling(options: {
   return {
     surface,
     dome,
-    fogColor,
+    setBoat(x, z, yaw) {
+      const boat = surfaceMaterial.uniforms.uBoat!.value as Vector4;
+      boat.x = x;
+      boat.y = z;
+      (surfaceMaterial.uniforms.uBoatAxis!.value as Vector2).set(Math.cos(yaw), -Math.sin(yaw));
+    },
     update(deltaSeconds, motionScale, camera) {
       surfaceMaterial.uniforms.uTime!.value += deltaSeconds * Math.max(0, motionScale);
-      camera.getWorldPosition(surfaceMaterial.uniforms.uCameraPosition!.value as Vector3);
       camera.getWorldPosition(dome.position);
       dome.parent?.worldToLocal(dome.position);
     },

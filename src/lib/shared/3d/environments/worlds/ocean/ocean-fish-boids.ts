@@ -24,6 +24,59 @@ import {
   type VisitorGroup,
 } from "../../scenes/ocean/runtime/fauna/fish/fish-species";
 import type { CursorRay } from "../../scenes/ocean/runtime/interaction/cursor-ray";
+import { OCEAN_WATER_GLSL, oceanWaterUniforms } from "./ocean-water-colour";
+
+/** The fish shader's own fog, which the shared water model replaces here. */
+const FISH_FOG_BLOCK = `  float dist = length(vWorldPos.xz);
+  float fog = smoothstep(uFogNear, uFogFar, dist);
+  lit = mix(lit, uFogColor, fog);
+
+  gl_FragColor = vec4(lit, 1.0);`;
+
+/**
+ * The Ocean's fish take the same water as everything else: colour by
+ * distance from the eye, not a flat grey-blue by distance from the plaza
+ * centre, and tone mapped like the rest of the frame. The shader file is
+ * shared with the water-traverse chamber, so the change is made here, on
+ * the Ocean's own copies.
+ */
+export function oceanFishFragment(source: string): string {
+  if (!source.includes(FISH_FOG_BLOCK)) return source;
+  return source
+    .replace("void main() {", `${OCEAN_WATER_GLSL}\nvoid main() {`)
+    .replace(
+      FISH_FOG_BLOCK,
+      `  gl_FragColor = vec4(oceanWaterApply(lit, vWorldPos), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>`
+    );
+}
+
+const FISH_SCALE_LINE = "float fishScale = uSize * instanceScale;";
+
+/**
+ * A fish is never drawn larger on screen than about a fifth of the
+ * performer: one that swims close to the lens is drawn smaller (its angle
+ * held), so it never fills the view or out-sizes the person on the plaza.
+ * The models are normalised to a longest side of one, so fishScale is the
+ * fish's length in metres.
+ */
+export function oceanFishVertex(source: string): string {
+  if (!source.includes(FISH_SCALE_LINE)) return source;
+  return source
+    .replace("void main() {", "uniform float uFishMaxAngle;\nvoid main() {")
+    .replace(
+      FISH_SCALE_LINE,
+      `${FISH_SCALE_LINE}
+  if (uFishMaxAngle > 0.0) {
+    fishScale = min(fishScale, uFishMaxAngle * distance(fishPos + uWorldOffset, cameraPosition));
+  }`
+    );
+}
+
+/** A fish's largest share of the performer's height on screen. */
+export const OCEAN_FISH_MAX_SHARE = 0.18;
+export const PERFORMER_HEIGHT = 1.75;
 
 export type OceanFishWorldOffset =
   | readonly [number, number, number]
@@ -74,6 +127,13 @@ export interface OceanFishBoidsWorld {
   setCursorRay(cursorRay?: CursorRay): void;
   setGroundY(groundY: number): void;
   setWorldOffset(offset: OceanFishWorldOffset): void;
+  /** How far round the plaza centre fish keep off, for a grown cast. */
+  setStageRadius(radius: number): void;
+  /**
+   * The performer's chest in world space: nothing swims within the corridor
+   * radius of the camera's line to it.
+   */
+  setCorridor(performer: Readonly<Vector3>, radius: number): void;
   update(deltaSeconds: number, camera: Camera): void;
   dispose(): void;
 }
@@ -152,6 +212,7 @@ export function createOceanFishBoids(
   const swimHeight = options.swimHeight ?? [2, 7];
   const speed = options.speed ?? [0.5, 1.2];
   const stageRadius = options.stageRadius ?? 5;
+  let stageRadiusNow = stageRadius;
   const boundRadius = options.boundRadius ?? 18;
   const currentStrength = options.currentStrength ?? 0.3;
   const scatterRadius = options.scatterRadius ?? 8.5;
@@ -190,7 +251,30 @@ export function createOceanFishBoids(
   const pendingSpawns: PendingSpawn[] = [];
   const pendingDespawns: PendingDespawn[] = [];
 
+  const oceanLook = new WeakSet<ShaderMaterial>();
+  /** Shared by every fish material: radians a fish may span on screen. */
+  const fishMaxAngle = { value: 0 };
+  const eye = new Vector3();
+  let corridorRadius = 0;
+  const corridorPerformer = new Vector3();
+  const corridorEye = new Vector3();
+
   function applyHostLook(material: ShaderMaterial): void {
+    if (!oceanLook.has(material) && typeof material.fragmentShader === "string") {
+      oceanLook.add(material);
+      const next = oceanFishFragment(material.fragmentShader);
+      if (next !== material.fragmentShader) {
+        Object.assign(material.uniforms, oceanWaterUniforms);
+        material.fragmentShader = next;
+        material.needsUpdate = true;
+      }
+      const vertex = oceanFishVertex(material.vertexShader);
+      if (vertex !== material.vertexShader) {
+        material.uniforms.uFishMaxAngle = fishMaxAngle;
+        material.vertexShader = vertex;
+        material.needsUpdate = true;
+      }
+    }
     material.uniforms.uWorldOffset?.value.copy(worldOffset);
     if (options.fogColor !== undefined) {
       material.uniforms.uFogColor?.value.set(options.fogColor);
@@ -478,6 +562,17 @@ export function createOceanFishBoids(
       groundY + swimHeight[1] + 1.5;
   }
 
+  function setStageRadius(radius: number): void {
+    const uniform = computeSystem?.velVar.material.uniforms.uStageRadius;
+    if (uniform) uniform.value = radius;
+    stageRadiusNow = radius;
+  }
+
+  function setCorridor(performer: Readonly<Vector3>, radius: number): void {
+    corridorPerformer.copy(performer);
+    corridorRadius = radius;
+  }
+
   function setWorldOffset(nextOffset: OceanFishWorldOffset): void {
     if (disposed) return;
     copyOffset(worldOffset, nextOffset);
@@ -497,6 +592,12 @@ export function createOceanFishBoids(
     const delta = Math.min(deltaSeconds, 0.05);
     elapsed += delta;
 
+    camera.getWorldPosition(eye);
+    fishMaxAngle.value =
+      corridorRadius > 0
+        ? (OCEAN_FISH_MAX_SHARE * PERFORMER_HEIGHT) / Math.max(eye.distanceTo(corridorPerformer), 2)
+        : 0;
+
     const matrixElements = camera.matrixWorld.elements;
     cameraRight
       .set(matrixElements[0], matrixElements[1], matrixElements[2])
@@ -511,6 +612,14 @@ export function createOceanFishBoids(
     processPendingSpawn(compute);
     processPendingDespawn(compute);
     updateVisitors(delta, compute);
+
+    const velocityUniforms = compute.velVar.material.uniforms;
+    if (velocityUniforms.uCorridorRadius) {
+      camera.getWorldPosition(corridorEye);
+      velocityUniforms.uCorridorA!.value.copy(corridorEye).sub(worldOffset);
+      velocityUniforms.uCorridorB!.value.copy(corridorPerformer).sub(worldOffset);
+      velocityUniforms.uCorridorRadius.value = corridorRadius;
+    }
 
     const frameUniforms: FishFrameUniforms = {
       delta,
@@ -580,7 +689,7 @@ export function createOceanFishBoids(
           targetSize,
           swimHeight,
           speed,
-          stageRadius,
+          stageRadius: stageRadiusNow,
           boundRadius,
           currentStrength,
           scatterRadius,
@@ -644,6 +753,8 @@ export function createOceanFishBoids(
     },
     setGroundY,
     setWorldOffset,
+    setStageRadius,
+    setCorridor,
     update,
     dispose() {
       if (disposed) return;

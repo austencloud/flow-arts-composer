@@ -248,7 +248,10 @@ function createPostProcessingConfig(
     enableBloom: true,
     enableChromaticAberration: true,
     oceanBloom: true,
-    oceanWaterTint: true,
+    // The Ocean colours its own water by distance and direction
+    // (worlds/ocean/ocean-water-colour.ts); a screen-depth tint on top would
+    // count the water twice and black out the surface, which writes no depth.
+    oceanWaterTint: false,
     oceanWaterTintStrength: 0.8,
     oceanUnderwaterDistortion: false,
   };

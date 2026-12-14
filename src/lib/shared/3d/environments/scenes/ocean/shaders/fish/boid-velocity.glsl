@@ -19,6 +19,10 @@ uniform sampler2D tTraits;
 
 uniform vec3 uSchoolCenters[50];
 uniform float uSchoolRadius;
+// A capsule nothing swims into: from the camera to the performer.
+uniform vec3 uCorridorA;
+uniform vec3 uCorridorB;
+uniform float uCorridorRadius;
 
 uniform vec3 uCursorRayOrigin;
 uniform vec3 uCursorRayDir;
@@ -211,6 +215,18 @@ void main() {
   if (distXZ < avoidDist) {
     float pen = avoidDist - distXZ;
     steer.xz += safeNormalize2(pos.xz) * pen * 3.0;
+  }
+
+  // Keep out of the camera's line to the performer, with a margin.
+  if (uCorridorRadius > 0.0) {
+    vec3 ab = uCorridorB - uCorridorA;
+    float k = clamp(dot(pos - uCorridorA, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+    vec3 off = pos - (uCorridorA + ab * k);
+    float gap = length(off);
+    float reach = uCorridorRadius * 1.6;
+    if (gap < reach) {
+      steer += safeNormalize(off) * (reach - gap) * 4.0;
+    }
   }
 
   // Scatter against the cursor RAY, not a single world point. Distance is the

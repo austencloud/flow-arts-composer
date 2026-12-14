@@ -18,7 +18,11 @@ import { CELESTIAL_SHELL_URL } from "../environments/worlds/celestial/celestial-
  *   bandwidth with the models the curtain is waiting on.
  *
  * The ocean no longer loads its old seabed or flora scene: since the 2026-12-02
- * lift it is one small plaza model (`worlds/ocean/ocean-plaza-assets.ts`).
+ * lift it is the small plaza model and, since the 2026-12-13 finish, the rim
+ * set (the sand and the plaza's broken stone; `worlds/ocean/ocean-plaza-assets.ts`).
+ * The near reef's corals and the far reef are listed after them: the curtain
+ * does not wait for them (they load after the reveal and fade in through the
+ * water), but warming them means they are usually already there.
  *
  * `tests/unit/scene-boot/scene-asset-manifest-contract.test.ts` reads the scene
  * sources and fails when this list drifts from them in either direction.
@@ -42,7 +46,12 @@ export const SCENE_ASSET_MANIFEST: Readonly<
     "/models/forest/forest-environment.glb",
     "/models/forest/forest-clearing.glb",
   ],
-  [BackgroundType.OCEAN]: ["/models/ocean/ocean-plaza.glb"],
+  [BackgroundType.OCEAN]: [
+    "/models/ocean/ocean-plaza.glb",
+    "/models/ocean/ocean-reef-rim.glb",
+    "/models/ocean/ocean-reef-near.glb",
+    "/models/ocean/ocean-reef-far.glb",
+  ],
   [BackgroundType.PRIDE]: ["/models/rainbow/pride-lakeside.glb"],
   [BackgroundType.VOID]: [],
   [BackgroundType.WINTER]: ["/models/winter/blue-hour-pond.glb"],

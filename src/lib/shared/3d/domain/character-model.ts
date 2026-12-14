@@ -12,6 +12,8 @@ import {
 import "./default-cast-characters";
 // And the MetaHuman bodies made on this PC (dev only, files never in the repo).
 import "./local-metahuman-characters";
+// And the whole cast, from its list on this PC (dev only; loads after start-up).
+import "./local-cast-characters";
 
 /**
  * The scene package still publishes its historical avatar vocabulary. Keep

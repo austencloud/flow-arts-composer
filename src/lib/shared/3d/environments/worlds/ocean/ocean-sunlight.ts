@@ -2,6 +2,7 @@ import {
   Color,
   HalfFloatType,
   LinearFilter,
+  Matrix4,
   Mesh,
   Object3D,
   OrthographicCamera,
@@ -51,14 +52,32 @@ export const OCEAN_SUNLIGHT_TIERS = {
 const SUN_DISTANCE = 70;
 /** Size of one caustic cell on the floor, metres. */
 export const OCEAN_CAUSTIC_CELL = 1.7;
+/** One repeat of the caustic net on the ground, metres. */
+export const OCEAN_CAUSTIC_PERIOD = 3.4;
 /** The net fades to plain light beyond this radius, where fog takes over. */
 const CAUSTIC_FADE_START = 22;
 const SUN_COLOR = new Color("#f2fbff");
 // The map averages 1.0 over the net, the value three.js uses outside it,
 // so the edge of the map never shows as a seam on the far floor.
-const SUN_INTENSITY = 2.6;
+const SUN_INTENSITY = 2.1;
 
 /** Coverage radius at the plaza centre for a plaza of the given radius. */
+/**
+ * The light map's state, for the sand that draws the net beyond the map's
+ * edge: the map's projection (the light's shadow matrix, world to uv), its
+ * real half-width, and the time it was last drawn at.
+ */
+export const oceanCausticUniforms = {
+  uCausticMatrix: { value: new Matrix4() },
+  uCausticTime: { value: 0 },
+  uCausticCoverage: { value: 12 },
+  uCausticDrift: { value: new Vector2(1, 0) },
+  uCausticPeriod: { value: OCEAN_CAUSTIC_PERIOD },
+  uCausticBase: { value: 0.55 },
+  uCausticPeak: { value: 2.2 },
+  uCausticFadeStart: { value: 22 },
+};
+
 export function oceanSunCoverage(plazaRadius: number): number {
   return Math.max(36, plazaRadius + 26);
 }
@@ -78,20 +97,15 @@ const VERTEX = /* glsl */ `
 
 // The caustic web is the classic iterated-sine water caustic. p is in caustic
 // cells, so cell size stays fixed in metres whatever the coverage.
-const FRAGMENT = /* glsl */ `
-  precision highp float;
-  varying vec2 vUv;
-  uniform float uTime;
-  uniform float uCoverage;
-  uniform float uCell;
-  uniform vec2 uDrift;
-  uniform float uFadeStart;
-  uniform vec4 uBoat;      // xy centre (uv), z half-length (uv), w half-beam (uv)
-  uniform vec2 uBoatAxis;  // unit axis of the hull in uv
-  uniform float uBase;
-  uniform float uPeak;
-
-  float caustic(vec2 p, float t) {
+/**
+ * The caustic net, shared by the light map and by the sand beyond it.
+ * Points are in the light map's own metres: its uv, centred, times the
+ * half-width it really covers on the ground. The map is projected through
+ * the light's shadow camera, which is narrowed round the plaza for a sharp
+ * shadow, so past that edge the sand draws the same net itself.
+ */
+export const OCEAN_CAUSTIC_GLSL = /* glsl */ `
+  float oceanCaustic(vec2 p, float t) {
     const float TAU = 6.28318530718;
     vec2 q = mod(p * TAU, TAU) - 250.0;
     vec2 i = q;
@@ -106,23 +120,54 @@ const FRAGMENT = /* glsl */ `
     c = 1.17 - pow(c, 1.4);
     return pow(abs(c), 8.0);
   }
+  /** The sun the net lets through at a point, before any fade. */
+  float oceanCausticLight(vec2 metres, float time, vec2 drift, float period, float base, float peak) {
+    vec2 p = (metres + drift * time * 0.06) / period;
+    float net = oceanCaustic(p, time * 0.45);
+    // A second, finer layer drifting a little differently breaks the tiling.
+    float fine = oceanCaustic(p * 1.9 + 0.37, time * 0.6 + 2.0);
+    float web = clamp(net * 0.75 + fine * 0.4, 0.0, 2.5);
+    return base + peak * web - base * 0.35;
+  }
+  /** 1 well inside the light map, 0 at its square edge, where the sand takes over. */
+  float oceanCausticMapKeep(vec2 uv) {
+    vec2 e = abs(uv - 0.5) * 2.0;
+    return 1.0 - smoothstep(0.7, 0.94, max(e.x, e.y));
+  }
+  /** The net gives way to plain light far out, where the water takes over. */
+  float oceanCausticReach(vec2 metres, float fadeStart) {
+    return 1.0 - smoothstep(fadeStart, fadeStart + 10.0, length(metres));
+  }
+`;
+
+const FRAGMENT = /* glsl */ `
+  precision highp float;
+  varying vec2 vUv;
+  uniform float uTime;
+  uniform float uCoverage;
+  uniform float uPeriod;
+  uniform vec2 uDrift;
+  uniform float uFadeStart;
+  uniform vec4 uBoat;      // xy centre (uv), z half-length (uv), w half-beam (uv)
+  uniform vec2 uBoatAxis;  // unit axis of the hull in uv
+  uniform float uBase;
+  uniform float uPeak;
+  ${OCEAN_CAUSTIC_GLSL}
 
   void main() {
     vec2 metres = (vUv - 0.5) * 2.0 * uCoverage;
-    vec2 p = (metres + uDrift * uTime * 0.18) / (uCell * 6.0);
-    float net = caustic(p, uTime * 0.45);
-    // A second, finer layer drifting a little differently breaks the tiling.
-    float fine = caustic(p * 1.9 + 0.37, uTime * 0.6 + 2.0);
-    float web = clamp(net * 0.75 + fine * 0.4, 0.0, 2.5);
-    float fade = 1.0 - smoothstep(uFadeStart, uFadeStart + 10.0, length(metres));
-    float light = uBase + (uPeak * web - uBase * 0.35) * fade;
-    light = mix(light, 1.0, 1.0 - fade);
+    float fade = oceanCausticMapKeep(vUv) * oceanCausticReach(metres, uFadeStart);
+    float light = mix(1.0, oceanCausticLight(metres, uTime, uDrift, uPeriod, uBase, uPeak), fade);
     // The hull's shadow: a soft-edged ellipse along the boat's axis.
     vec2 rel = vUv - uBoat.xy;
     vec2 local = vec2(dot(rel, uBoatAxis), dot(rel, vec2(-uBoatAxis.y, uBoatAxis.x)));
     float hull = length(local / max(uBoat.zw, vec2(1e-5)));
     float shade = smoothstep(1.35, 0.7, hull);
-    light *= 1.0 - 0.82 * shade;
+    // The map ends where the light's narrowed frustum ends (three.js projects
+    // a spot light's map through its shadow camera), and outside it the
+    // light is plain. The shadow fades with the net, so the map's edge never
+    // cuts it into a hard dark wedge on the sand.
+    light *= 1.0 - 0.82 * shade * fade;
     gl_FragColor = vec4(vec3(light), 1.0);
   }
 `;
@@ -179,14 +224,14 @@ export function createOceanSunlight(options: {
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
-      uCoverage: { value: 36 },
-      uCell: { value: OCEAN_CAUSTIC_CELL },
+      uCoverage: { value: 12 },
+      uPeriod: { value: OCEAN_CAUSTIC_PERIOD },
       uDrift: { value: drift },
       uFadeStart: { value: CAUSTIC_FADE_START },
       uBoat: { value: new Vector4(-10, -10, 0, 0) },
       uBoatAxis: { value: new Vector2(1, 0) },
-      uBase: { value: 0.4 },
-      uPeak: { value: 3.3 },
+      uBase: { value: 0.55 },
+      uPeak: { value: 2.2 },
     },
   });
   const quad = new Mesh(new PlaneGeometry(2, 2), mapMaterial);
@@ -222,7 +267,11 @@ export function createOceanSunlight(options: {
     const shadowReach = Math.atan((plazaRadius + 7) / SUN_DISTANCE);
     light.shadow.focus = Math.min(1, shadowReach / light.angle);
     light.shadow.camera.updateProjectionMatrix();
-    mapMaterial.uniforms.uCoverage!.value = coverage;
+    // The map is projected through that narrowed frustum (three.js), so it
+    // covers this half-width on the ground, not the cone's.
+    const footprint = SUN_DISTANCE * Math.tan(light.angle * light.shadow.focus);
+    mapMaterial.uniforms.uCoverage!.value = footprint;
+    oceanCausticUniforms.uCausticCoverage.value = footprint;
   }
 
   /**
@@ -286,8 +335,14 @@ export function createOceanSunlight(options: {
     renderer.autoClear = previousAutoClear;
     if (renderer.xr) renderer.xr.enabled = previousXr;
     mapDrawn = true;
+    oceanCausticUniforms.uCausticTime.value = mapMaterial.uniforms.uTime!.value as number;
   }
 
+  // The sand beyond the map reads the map's own projection, kept current by
+  // three.js each frame while the light carries a map.
+  oceanCausticUniforms.uCausticMatrix.value = light.shadow.matrix;
+  oceanCausticUniforms.uCausticDrift.value.copy(drift);
+  oceanCausticUniforms.uCausticFadeStart.value = CAUSTIC_FADE_START;
   setPlazaRadius(options.plazaRadius);
   setShadows(true);
   object.add(light, target);

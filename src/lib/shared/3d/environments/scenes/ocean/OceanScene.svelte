@@ -4,8 +4,9 @@
    * plaza (worlds/ocean/ocean-environment-world.ts). The worker renderer wraps
    * the same owner (worker-renderer/worlds/ocean-prototype-world.ts).
    */
-  import { useTask, useThrelte } from "@threlte/core";
+  import { useParentObject3D, useTask, useThrelte } from "@threlte/core";
   import { onMount, untrack } from "svelte";
+  import { get } from "svelte/store";
   import { Vector3, type Camera, type Scene, type WebGLRenderer } from "three";
   import { userProportionsState } from "@austencloud/scene-3d";
   import { detectOceanQuality } from "./quality/ocean-quality";
@@ -42,6 +43,11 @@
     renderer: WebGLRenderer;
     camera: { current: Camera | null };
   };
+  // The host's group for this world: it lifts the world by the stage
+  // frame's offset (worldYOffset) so the plaza's slabs meet the performers'
+  // soles, as the worker renderer's frame does. Added to the scene instead,
+  // the plaza sat a deck height under the cast's feet.
+  const parent = useParentObject3D();
   const adaptiveQuality = tryGetAdaptiveQualityContext();
   const sceneFeatures = getSceneFeatureContext();
   const featureKey = untrack(() => environment.featureKey);
@@ -96,7 +102,7 @@
         attached = next;
         world = next;
         next.setGroundY(userProportionsState.groundY);
-        scene.add(next.root);
+        (get(parent) ?? scene).add(next.root);
         scene.fog = next.fog;
         scene.background = next.fog.color;
         sceneFeatures?.reportProgress(featureKey, 1);
@@ -112,7 +118,7 @@
       cancelled = true;
       if (!attached) return;
       if (world === attached) world = null;
-      scene.remove(attached.root);
+      attached.root.removeFromParent();
       if (scene.fog === attached.fog) scene.fog = previous.fog;
       if (scene.background === attached.fog.color) {
         scene.background = previous.background;

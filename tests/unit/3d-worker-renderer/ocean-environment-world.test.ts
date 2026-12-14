@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   BoxGeometry,
+  DataTexture,
   Group,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   type Object3D,
@@ -18,6 +21,7 @@ import {
 } from "#lib/shared/3d/environments/worlds/ocean/ocean-environment-world.js";
 import {
   OCEAN_EDGE_ITEMS,
+  OCEAN_FIELD_PATCHES,
   OCEAN_SURFACE_HEIGHT,
   oceanPlazaRadius,
 } from "#lib/shared/3d/environments/worlds/ocean/ocean-plaza-layout.js";
@@ -61,6 +65,30 @@ function authoredPlaza(): Group {
   return scene;
 }
 
+/**
+ * A stand-in for ocean-reef-near.glb: every template the edge places, each
+ * with one piece of its own at the template's origin, and the sand swatch.
+ */
+function reefNear(sandMap = new DataTexture()): Group {
+  const scene = new Group();
+  const templates = [...new Set(OCEAN_EDGE_ITEMS.map((item) => item.template))];
+  templates.forEach((template, index) => {
+    const root = new Group();
+    root.name = template;
+    // Laid out in a row as the build does; the runtime must not keep this.
+    root.position.set(index * 4, 0, 0);
+    const material = template.includes("Drum") ? "OR_Stone" : `OR_piece_${String.fromCharCode(97 + index)}`;
+    root.add(authoredMesh(`${template}-piece`, material));
+    scene.add(root);
+  });
+  const swatchMaterial = new MeshStandardMaterial({ map: sandMap });
+  swatchMaterial.name = "OR_Sand";
+  const swatch = new Mesh(new BoxGeometry(0.01, 0.01, 0.01), swatchMaterial);
+  swatch.name = "OR_SandSwatch";
+  scene.add(swatch);
+  return scene;
+}
+
 function options(
   overrides: Partial<OceanEnvironmentWorldOptions> = {}
 ): OceanEnvironmentWorldOptions {
@@ -68,7 +96,7 @@ function options(
     renderer: renderer(),
     groundY: -1.5,
     fauna: false,
-    assets: { authoredScene: authoredPlaza() },
+    assets: { authoredScene: authoredPlaza(), reefRim: reefNear() },
     random: () => 0.25,
     ...overrides,
   };
@@ -104,8 +132,13 @@ describe("createOceanEnvironmentWorld", () => {
       ])
     );
     expect(named(world.root, "OceanEdge-")).toHaveLength(OCEAN_EDGE_ITEMS.length);
-    // Templates stay hidden; their clones show.
+    // The plaza file's own templates and reef stay hidden: the living reef
+    // replaces them.
     expect(world.root.getObjectByName("OP_TemplateClam")!.visible).toBe(false);
+    for (const retired of ["OP_Reef", "OP_FarReef", "OP_Arch"]) {
+      expect(world.root.getObjectByName(retired)!.visible, retired).toBe(false);
+    }
+    expect(world.root.getObjectByName("OP_Seabed")!.visible).toBe(true);
     // The old platform's pieces are gone.
     for (const gone of ["ocean-ruins-platform", "OceanStageKey", "OceanTorchLeft"]) {
       expect(world.root.getObjectByName(gone)).toBeUndefined();
@@ -136,8 +169,7 @@ describe("createOceanEnvironmentWorld", () => {
     expect(axis.distanceTo(world.sunDirection)).toBeLessThan(1e-6);
 
     const ceiling = world.root.getObjectByName("OceanSurfaceCeiling") as Mesh;
-    const skySun = (ceiling.material as ShaderMaterial).uniforms.uSunDirection!
-      .value as Vector3;
+    const skySun = (ceiling.material as ShaderMaterial).uniforms.uWaterSun!.value as Vector3;
     expect(skySun.distanceTo(world.sunDirection)).toBeLessThan(1e-6);
 
     // The net drifts the way the light travels across the floor.
@@ -145,6 +177,58 @@ describe("createOceanEnvironmentWorld", () => {
     expect(map).toBeDefined();
     const drift = oceanCausticDrift(world.sunDirection);
     expect(drift.dot(new Vector2(-world.sunDirection.x, -world.sunDirection.z).normalize())).toBeCloseTo(1, 6);
+    world.dispose();
+  });
+
+  it("draws each reef piece once, instanced, at every place its template stands", async () => {
+    const near = reefNear();
+    const world = await createOceanEnvironmentWorld(
+      options({ assets: { authoredScene: authoredPlaza(), reefRim: near } })
+    );
+    const pieceGeometry = (template: string) =>
+      (near.getObjectByName(template)!.children[0] as Mesh).geometry;
+    const pieces = named(world.root, "OceanReef-").filter(
+      (object): object is InstancedMesh => object instanceof InstancedMesh
+    );
+    const templates = new Set(OCEAN_EDGE_ITEMS.map((item) => item.template));
+    expect(pieces).toHaveLength(templates.size);
+    const check = () => {
+      for (const item of OCEAN_EDGE_ITEMS) {
+        const marker = world.root.getObjectByName(`OceanEdge-${item.id}`)!;
+        const users = OCEAN_EDGE_ITEMS.filter((other) => other.template === item.template);
+        // The fixed field patches beyond 16 m share the patch templates' meshes.
+        const field = OCEAN_FIELD_PATCHES.filter((patch) => patch.template === item.template);
+        const mesh = pieces.find((piece) => piece.geometry === pieceGeometry(item.template))!;
+        expect(mesh.count, item.template).toBe(users.length + field.length);
+        const matrix = new Matrix4();
+        mesh.getMatrixAt(users.indexOf(item), matrix);
+        const at = new Vector3().setFromMatrixPosition(matrix);
+        expect(at.distanceTo(marker.position), item.id).toBeLessThan(1e-6);
+        // A tipped item lies on its side; every other one stands upright.
+        const up = new Vector3().setFromMatrixColumn(matrix, 1).normalize();
+        if (item.tilt === 90) expect(Math.abs(up.y), item.id).toBeLessThan(1e-6);
+        else if (!item.tilt) expect(up.y, item.id).toBeCloseTo(1, 6);
+      }
+    };
+    check();
+    // Growing the stage moves every instance out with its marker.
+    world.setStageBounds(9, 1);
+    check();
+    world.dispose();
+  });
+
+  it("shades the plaza's broken stone like its slabs, and the sand with the swatch's texture", async () => {
+    const sandMap = new DataTexture();
+    const world = await createOceanEnvironmentWorld(
+      options({ assets: { authoredScene: authoredPlaza(), reefRim: reefNear(sandMap) } })
+    );
+    const drum = named(world.root, "OceanReef-").find(
+      (object) => object instanceof InstancedMesh && object.name === "OceanReef-stone_plaza"
+    ) as InstancedMesh;
+    expect((drum.material as MeshStandardMaterial).userData.oceanSurface).toBe("limestone");
+    const seabed = world.root.getObjectByName("OP_Seabed") as Mesh;
+    const sand = seabed.material as MeshStandardMaterial;
+    expect(sand.userData.oceanUniforms.uSandMap.value).toBe(sandMap);
     world.dispose();
   });
 
@@ -232,6 +316,7 @@ describe("createOceanEnvironmentWorld", () => {
       }
     });
     expect(authored.getObjectByName("OP_TemplateClam")!.visible).toBe(true);
+    expect(authored.getObjectByName("OP_Reef")!.visible).toBe(true);
     expect(authored.parent).toBeNull();
   });
 });

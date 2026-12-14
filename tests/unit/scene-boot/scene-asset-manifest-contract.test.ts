@@ -191,12 +191,19 @@ describe("scene asset manifest", () => {
     }
   });
 
-  it("warms the one sunken-plaza GLB, and no longer the flora scene", () => {
-    // The 2026-12-02 plaza carries the reef, its edge pieces, the boat and
-    // the ray in one model; the 24.7 MB flora scene and the old seabed are
-    // no longer shown, so warming them would only cost the visitor bytes.
+  it("warms the sunken plaza and its reef, and no longer the flora scene", () => {
+    // The plaza carries the seabed, the boat and the ray; the rim set the
+    // sand and the plaza's broken stone (the curtain waits for these two);
+    // the near reef's corals and the far reef, warmed after them, fade in
+    // after the reveal. The 24.7 MB flora scene and the old seabed are no
+    // longer shown, so warming them would only cost the visitor bytes.
     const urls = sceneAssetUrls(BackgroundType.OCEAN);
-    expect(urls).toEqual(["/models/ocean/ocean-plaza.glb"]);
+    expect(urls).toEqual([
+      "/models/ocean/ocean-plaza.glb",
+      "/models/ocean/ocean-reef-rim.glb",
+      "/models/ocean/ocean-reef-near.glb",
+      "/models/ocean/ocean-reef-far.glb",
+    ]);
     expect(urls.some((url) => url.endsWith(`/${OCEAN_FLORA_FILES.authored}`))).toBe(
       false
     );
