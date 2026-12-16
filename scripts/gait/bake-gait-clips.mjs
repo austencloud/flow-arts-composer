@@ -31,6 +31,8 @@ const STEPS = [
   // stays out of the leg and the feet still meet the stairs where they did.
   { name: "walk", file: "Standard_Walk.fbx", samples: 64, cycle: [0.9, 1.4], even: 0.3 },
   { name: "run", file: "Slow_Run.fbx", samples: 48, cycle: [0.55, 0.9] },
+  // A walk round a curve to the left, the same way.
+  { name: "walkBend", file: "Walking_Arc_Left.fbx", samples: 64, cycle: [0.9, 1.4], bend: true },
   // A run round a curve to the left, seen as if straight on: the lean into it and where the feet go are kept, and how fast it turned.
   // Above the hips it is the straight run's: this runner curls the back forward and looks at the ground, and the straight
   // run's arms, which the curve keeps, then hung the inside hand on the front of the thigh.

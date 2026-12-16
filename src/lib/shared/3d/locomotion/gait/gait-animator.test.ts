@@ -309,10 +309,77 @@ describe("gait animator", () => {
     hands(0.55).forEach((bend, i) => expect(Math.abs(bend - straight[i]!)).toBeLessThan(1));
   });
 
+  it("hangs the arms of a body with full thighs out just far enough that, standing, its hands clear them", () => {
+    /** A body standing a second, its skin each hand and a tube `round` from its middle round each upper thigh; how far each hand's skin is out past its thigh's at the hand's height (m), and where its hands are. */
+    const standing = (round: number | null) => {
+      const w = walker(1, (bone, root) => {
+        if (round !== null) handsAndThighs(root, bone, round);
+      });
+      w.go(1, 0);
+      const hands = (["Left", "Right"] as const).map((side) => w.root.getObjectByName(`mixamorig:${side}Hand`)!.getWorldPosition(new Vector3()));
+      const skin = w.root.children.find((c): c is SkinnedMesh => (c as SkinnedMesh).isSkinnedMesh);
+      if (!skin) return { room: [], hands };
+      const points = Array.from({ length: skin.geometry.getAttribute("position").count }, (_, i) => skin.getVertexPosition(i, new Vector3()).applyMatrix4(skin.matrixWorld));
+      const carriedBy = (i: number) => skin.skeleton.bones[skin.geometry.getAttribute("skinIndex").getX(i)]!.name;
+      const room = (["Left", "Right"] as const).map((side) => {
+        const out = side === "Left" ? 1 : -1;
+        const hand = points.filter((_, i) => carriedBy(i).startsWith(`mixamorig:${side}Hand`));
+        const [low, high] = [Math.min(...hand.map((p) => p.y)), Math.max(...hand.map((p) => p.y))];
+        const thigh = points.filter((p, i) => carriedBy(i) === `mixamorig:${side}UpLeg` && p.y >= low && p.y <= high);
+        return Math.min(...hand.map((p) => p.x * out)) - Math.max(...thigh.map((p) => p.x * out));
+      });
+      return { room, hands };
+    };
+    const full = standing(0.34).room;
+    expect(Math.min(...full)).toBeGreaterThan(0.009);
+    expect(Math.min(...full)).toBeLessThan(0.02);
+    // A slim one keeps the clips' arms, to the last digit.
+    const bare = standing(null).hands;
+    const slim = standing(0.16);
+    expect(Math.min(...slim.room)).toBeGreaterThan(0.02);
+    slim.hands.forEach((hand, k) => expect(hand.distanceTo(bare[k]!)).toBeLessThan(1e-9));
+  });
+
   it("refuses a body it has no skeleton for", () => {
     expect(new GaitAnimator(clips).attach(new Group())).toBe(false);
   });
 });
+
+/** Skin for hands and thighs: points 2 cm round each wrist, knuckle and fingertip, and rings `round` across down the top 40% of each thigh, carried by their bones. */
+function handsAndThighs(root: Object3D, bone: (name: string) => Bone, round: number): SkinnedMesh {
+  root.updateMatrixWorld(true);
+  const bones: Bone[] = [];
+  const points: number[] = [];
+  const index: number[] = [];
+  const add = (by: Bone, p: Vector3) => {
+    if (!bones.includes(by)) bones.push(by);
+    points.push(p.x, p.y, p.z);
+    index.push(bones.indexOf(by), 0, 0, 0);
+  };
+  const at = (name: string) => bone(name).getWorldPosition(new Vector3());
+  for (const side of ["Left", "Right"]) {
+    for (const part of ["Hand", "HandMiddle1", "HandMiddle3"]) {
+      for (const way of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const) add(bone(side + part), at(side + part).add(new Vector3(...way).multiplyScalar(0.02)));
+    }
+    const top = at(`${side}UpLeg`);
+    const knee = at(`${side}Leg`);
+    for (let down = 0; down <= 0.4; down += 0.025) {
+      const middle = top.clone().lerp(knee, down);
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        add(bone(`${side}UpLeg`), middle.clone().add(new Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(round / 2)));
+      }
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(points, 3));
+  geometry.setAttribute("skinIndex", new Uint16BufferAttribute(index, 4));
+  geometry.setAttribute("skinWeight", new Float32BufferAttribute(index.flatMap((_, i) => (i % 4 === 0 ? [1] : [0])), 4));
+  const mesh = new SkinnedMesh(geometry, new MeshBasicMaterial());
+  root.add(mesh);
+  mesh.bind(new Skeleton(bones));
+  return mesh;
+}
 
 describe("a contact span", () => {
   it("may run past the end of the cycle", () => {

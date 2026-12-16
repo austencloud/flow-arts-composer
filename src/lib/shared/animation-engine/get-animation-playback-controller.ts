@@ -9,3 +9,8 @@ export function getAnimationPlaybackController(): AnimationPlaybackController {
     getAnimationLoop()
   );
 }
+
+/** The shared controller if a host has made it; never creates one. */
+export function peekAnimationPlaybackController(): AnimationPlaybackController | null {
+  return instance;
+}

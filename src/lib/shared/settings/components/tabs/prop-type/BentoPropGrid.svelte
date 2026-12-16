@@ -5,7 +5,7 @@
     updateSettings,
   } from "#lib/shared/application/state/app-state.svelte.js";
   import { isPropUnlocked } from "#lib/shared/gamification/state/prop-collection-state.svelte.js";
-  import type { ComponentProps } from "svelte";
+  import type { ComponentProps, Snippet } from "svelte";
   import { normalizeFanAppearance } from "#lib/shared/pictograph/prop/domain/fan-appearance.js";
   import type { FanAppearance } from "#lib/shared/pictograph/prop/domain/fan-appearance.js";
   import type { ViewerCustomColorPair } from "#lib/shared/sequence-viewer/domain/viewer-custom-colors.js";
@@ -28,6 +28,7 @@
     colorsBelow = false,
     onDrillChange,
     heading: hostHeading,
+    leadStart,
     ...props
   }: Omit<
     ComponentProps<typeof PropGrid>,
@@ -45,6 +46,8 @@
     | "onDrillChange"
     | "leadInline"
   > & {
+    /** Rendered before the colours in the lead row (a folded sheet header). */
+    leadStart?: Snippet;
     fanAppearance?: FanAppearance;
     onFanAppearanceChange?: (appearance: FanAppearance) => void;
     /** An explicit null keeps a page on the default pair without reading account colours. */
@@ -108,7 +111,8 @@
      out with the tiles as one page, with nothing resizing, and Back returns
      them the same way. -->
 {#snippet colorLead()}
-  {@render colorSettings(colorsPlace === "inline")}
+  {@render leadStart?.()}
+  {#if showColors}{@render colorSettings(colorsPlace === "inline")}{/if}
 {/snippet}
 
 <!-- The block that drops the colours on a drill owns their transition. Svelte
@@ -146,7 +150,8 @@
   heading={colorsPlace === "toolbar" && showColors
     ? toolbarHeading
     : hostHeading}
-  lead={(colorsPlace === "before" || colorsPlace === "inline") && showColors
+  lead={(colorsPlace === "before" || colorsPlace === "inline") &&
+  (showColors || leadStart)
     ? colorLead
     : undefined}
   leadInline={colorsPlace === "inline"}

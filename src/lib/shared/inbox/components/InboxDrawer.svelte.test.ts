@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   markAsRead: vi.fn(),
   handleModuleChange: vi.fn(),
   markAllNotificationsRead: vi.fn(),
+  putDraft: vi.fn(),
   account: null as ReturnType<typeof createReactiveAccountDouble> | null,
 }));
 
@@ -116,7 +117,7 @@ vi.mock("../get-message-delivery-repository", () => ({
     listDrafts: async () => [],
     listOutbox: async () => [],
     getDraft: async () => undefined,
-    putDraft: async () => undefined,
+    putDraft: async (...args: unknown[]) => mocks.putDraft(...args),
     deleteDraft: async () => undefined,
     putOutbox: async () => undefined,
     deleteOutbox: async () => undefined,
@@ -239,6 +240,7 @@ describe("InboxDrawer thread subscriptions", () => {
       conversation(id, id === "conversation-a" ? "Paul" : "Morgan")
     );
     mocks.markAsRead.mockReset();
+    mocks.putDraft.mockReset();
     mocks.markAsRead.mockResolvedValue(undefined);
     inboxState.close();
     inboxState.setConversations([
@@ -420,5 +422,61 @@ describe("InboxDrawer thread subscriptions", () => {
     await vi.waitFor(() => {
       expect(listenerFor("conversation-a").active).toBe(false);
     });
+  });
+
+  // Closing the inbox clears the selected conversation, and the composer's
+  // cleanup then asks which thread it was bound to. On the live site that read
+  // threw and replaced the whole app with the "Initialization Failed" screen,
+  // whatever page was open behind the inbox (2026-12-15).
+  it.each([
+    ["the close button", () => clickByLabel("Close inbox")],
+    ["the back button", () => clickByLabel("Back to conversations")],
+    [
+      "a click outside",
+      () => document.querySelector<HTMLElement>(".drawer-overlay")?.click(),
+    ],
+  ])("leaves a thread with a half-typed reply by %s", async (_name, leave) => {
+    const errors: string[] = [];
+    const onError = (event: ErrorEvent) => {
+      errors.push(event.message);
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      errors.push(String(event.reason));
+    };
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+
+    try {
+      render(InboxDrawer);
+      openConversation("Paul");
+      await vi.waitFor(() =>
+        expect(document.querySelector("textarea")?.disabled).toBe(false)
+      );
+      // Let the saved-draft read finish; text typed before it is not kept.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const box = document.querySelector("textarea");
+      if (!box) throw new Error("The reply box was not rendered");
+      box.value = "half a reply";
+      box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      flushSync();
+
+      leave();
+      await vi.waitFor(() =>
+        expect(document.querySelector("textarea")).toBeNull()
+      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(errors).toEqual([]);
+      expect(mocks.putDraft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversationId: "conversation-a",
+          content: "half a reply",
+        })
+      );
+    } finally {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    }
   });
 });

@@ -107,6 +107,9 @@
     fitRoom = false,
     wholeNames = false,
     leadInline = false,
+    leadEnd,
+    leadHeaded = false,
+    drillEnd,
     includeBareHands = false,
     chirality,
     allowedProps,
@@ -197,6 +200,18 @@
     wholeNames?: boolean;
     /** The lead and the Styles button share one row (a short sheet). */
     leadInline?: boolean;
+    /** Rendered after the Styles button in the lead row (a folded header). */
+    leadEnd?: Snippet;
+    /**
+     * The host's header is folded into the lead row: Colors and Styles turn
+     * into 44 px buttons beside it, so a short sheet's tiles get the room.
+     */
+    leadHeaded?: boolean;
+    /**
+     * Rendered at the end of a styles or details page's back bar: a folded
+     * header's close button, so that page needs no header above it.
+     */
+    drillEnd?: Snippet;
     /** Adds the scene-only no-prop choice using the same canonical card. */
     includeBareHands?: boolean;
     /**
@@ -1330,6 +1345,7 @@
         buttonProps={{
           "aria-expanded": drill?.kind === "family" && drill.base === base,
           "data-family-tile": base,
+          "data-live-prop": familyDisplayProp(base),
           style: placement,
         }}
         onSelect={() => void openDrill({ kind: "family", base })}
@@ -1393,6 +1409,9 @@
                 <i class={actionIconClass("back")} aria-hidden="true"></i>
               </button>
               <span class="drill-title">{drillTitle}</span>
+              {#if drillEnd}
+                <span class="drill-bar-end">{@render drillEnd()}</span>
+              {/if}
             </div>
           {/if}
           {#if drill.kind === "fan-look"}
@@ -1676,7 +1695,8 @@
         {#if lead || layout !== "rail"}
           <div
             class="grid-lead"
-            class:inline={leadInline}
+            class:inline={leadInline || leadHeaded}
+            class:headed={leadHeaded}
             bind:this={leadEl}
           >
             {#if lead}<div class="lead-body">{@render lead()}</div>{/if}
@@ -1684,9 +1704,13 @@
               <div class="styles-row" transition:growFade={{ axis: "y" }}>
                 <!-- Beside the colours the short name keeps the row one line;
                      the button's accessible name still names the family. -->
-                {@render stylesControl(stylesDoorBase, !leadInline)}
+                {@render stylesControl(
+                  stylesDoorBase,
+                  !leadInline && !leadHeaded
+                )}
               </div>
             {/if}
+            {@render leadEnd?.()}
           </div>
         {/if}
         {#if flat}
@@ -2514,6 +2538,12 @@
     outline-offset: 2px;
   }
 
+  .drill-bar-end {
+    display: flex;
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+  }
+
   .drill-title {
     min-width: 0;
     overflow: hidden;
@@ -2676,6 +2706,37 @@
   .grid-lead.inline > .lead-body,
   .grid-lead.inline > .styles-row {
     padding-bottom: 0;
+  }
+  /* The host's header folded into this row (a short sheet whose tiles play):
+     its title first, then Colors and Styles as 44 px round buttons beside its
+     close button. Anything wider the host adds wraps onto a line of its own. */
+  .grid-lead.headed {
+    gap: 8px;
+  }
+  .grid-lead.headed > .lead-body {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .grid-lead.headed .styles-chip {
+    justify-content: center;
+    gap: 0;
+    width: var(--min-touch-target, 44px);
+    padding: 0;
+  }
+  .grid-lead.headed .styles-label,
+  .grid-lead.headed .styles-chip .look-caret {
+    display: none;
+  }
+  .grid-lead.headed :global(.compact-color-button) {
+    gap: 0;
+    width: var(--min-touch-target, 44px);
+    padding: 0;
+  }
+  .grid-lead.headed :global(.compact-color-button > span:last-child) {
+    display: none;
   }
   /* Whole names: every word whole, at most two lines, never an ellipsis.
      The column rule in flatLayout keeps the widest word inside a tile. */

@@ -590,6 +590,28 @@ export class AnimationPlaybackController {
     return this.animationEngine.samplePropStateAt(step);
   }
 
+  /**
+   * Read-only view for a surface that mirrors this playback without driving
+   * it (the prop picker's live tiles). Null while no host has a sequence
+   * loaded. Speed is in beats per second, as setSpeed takes it.
+   */
+  getMirror(): {
+    playing: boolean;
+    speed: number;
+    totalBeats: number;
+    step: number;
+  } | null {
+    if (!this.state || !this.sequenceData) return null;
+    const totalBeats = this.animationEngine.getTotalBeats();
+    if (totalBeats <= 0) return null;
+    return {
+      playing: this.state.isPlaying,
+      speed: this.state.speed,
+      totalBeats,
+      step: this.state.currentStep,
+    };
+  }
+
   onLoopComplete(callback: () => void): void {
     this.loopCompleteCallback = callback;
   }

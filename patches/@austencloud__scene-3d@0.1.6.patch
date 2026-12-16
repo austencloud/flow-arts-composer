@@ -10471,7 +10471,7 @@ index 0000000000000000000000000000000000000000..752fdac92fe732640272cfeff9644dd9
 +    }
 +}
 diff --git a/dist/lib/services/implementations/AvatarAnimator.d.ts b/dist/lib/services/implementations/AvatarAnimator.d.ts
-index cac989e5e626274fb4d13d59e401a9a1b485760b..363c33c36f1a9e85f3343d8ee17d7bdb6145b492 100644
+index cac989e5e626274fb4d13d59e401a9a1b485760b..93b99c6629ea0f3d01039429bb1d58b8eb705019 100644
 --- a/dist/lib/services/implementations/AvatarAnimator.d.ts
 +++ b/dist/lib/services/implementations/AvatarAnimator.d.ts
 @@ -4,7 +4,8 @@
@@ -10530,7 +10530,7 @@ index cac989e5e626274fb4d13d59e401a9a1b485760b..363c33c36f1a9e85f3343d8ee17d7bdb
      private _poleVectorsEnabled;
      private clavicleRaiser;
      private leftClavicleQuat;
-@@ -54,23 +87,337 @@ export declare class AvatarAnimator implements IAvatarAnimator {
+@@ -54,23 +87,360 @@ export declare class AvatarAnimator implements IAvatarAnimator {
       * on top of the twist rest pose before arm IK runs. 0 = disabled.
       */
      private externalSpinePitchRad;
@@ -10617,6 +10617,21 @@ index cac989e5e626274fb4d13d59e401a9a1b485760b..363c33c36f1a9e85f3343d8ee17d7bdb
 +    private readonly rightHandDir;
 +    private leftHandDirValid;
 +    private rightHandDirValid;
++    private readonly leftWristSide;
++    private readonly rightWristSide;
++    private readonly _handSide;
++    private readonly _sideOrigin;
++    private readonly _sideWrist;
++    private readonly _sideForearm;
++    private readonly _sideTarget;
++    private readonly _sideDir;
++    private readonly _sideCross;
++    private wristSideDt;
++    private readonly _sideNeutral;
++    private readonly _sideQuat;
++    /** Each hand's local rotation as calibrated: its neutral wrist. */
++    private leftHandRestLocal;
++    private rightHandRestLocal;
 +    private readonly _gripProximalLocal;
 +    private readonly _gripMiddleLocal;
 +    private readonly _gripDistalLocal;
@@ -10830,13 +10845,21 @@ index cac989e5e626274fb4d13d59e401a9a1b485760b..363c33c36f1a9e85f3343d8ee17d7bdb
 +    /**
 +     * Wrist-to-palm direction of the square-stance grip. The orientation pass
 +     * puts the knuckle line on the directed staff axis and rolls the palm
-+     * normal onto the medial direction perpendicular to it; expressing the
++     * normal onto `palmSide`, a direction perpendicular to it; expressing the
 +     * measured palm offset in that frame gives where the palm will actually
-+     * sit. Reads `_handAxis` and `_handMedial` as prepared by
-+     * computeHandDirection, and leaves `out` alone until the hand frame is
-+     * measured.
++     * sit. Reads `_handAxis` as prepared by computeHandDirection, and leaves
++     * `out` alone until the hand frame is measured.
 +     */
 +    private computeSquareHandDirection;
++    private static createWristSide;
++    /**
++     * Choose which side of its staff the hand sits on: least wrist bend, the
++     * neutral wrist while the forearm lies along the staff, kept between
++     * frames and turned onto a new side at a bounded rate.
++     */
++    private chooseWristSide;
++    /** Remember where the arm solve put the elbow, for the next side choice. */
++    private rememberWristSideElbow;
 +    private computeSocketTarget;
 +    /**
 +     * Probe the IK solve; when the target is out of reach, protract the
@@ -10869,7 +10892,7 @@ index cac989e5e626274fb4d13d59e401a9a1b485760b..363c33c36f1a9e85f3343d8ee17d7bdb
      addLayer(layer: AnimationLayer): void;
      removeLayer(layerId: string): void;
      setLayerWeight(layerId: string, weight: number): void;
-@@ -78,8 +425,16 @@ export declare class AvatarAnimator implements IAvatarAnimator {
+@@ -78,8 +448,16 @@ export declare class AvatarAnimator implements IAvatarAnimator {
      setSmoothBlending(enabled: boolean): void;
      setSmoothingFactor(factor: number): void;
      setExternalSpinePitch(radians: number): void;
@@ -10886,7 +10909,7 @@ index cac989e5e626274fb4d13d59e401a9a1b485760b..363c33c36f1a9e85f3343d8ee17d7bdb
      /** Debug toggle: disable clavicle raise to compare old vs new shoulder behavior */
      toggleClavicleRaise(): boolean;
      /** Skip Hips counter-rotation (exhibit performers with planted feet) */
-@@ -89,4 +444,3 @@ export declare class AvatarAnimator implements IAvatarAnimator {
+@@ -89,4 +467,3 @@ export declare class AvatarAnimator implements IAvatarAnimator {
      /** Debug toggle: disable spine twist to compare old vs new torso behavior */
      toggleSpineTwist(): boolean;
  }
@@ -10896,10 +10919,10 @@ diff --git a/dist/lib/services/implementations/AvatarAnimator.d.ts.map b/dist/li
 deleted file mode 100644
 index f8e47d42167b6ea9bb4fd8f44f41273f48f1943b..0000000000000000000000000000000000000000
 diff --git a/dist/lib/services/implementations/AvatarAnimator.js b/dist/lib/services/implementations/AvatarAnimator.js
-index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbdbd4de750 100644
+index bdd5ae35ed47c58d29c537a7805705783f9b9066..c8a8e0d8a7af414efd53b149f4824cf4b7a186a5 100644
 --- a/dist/lib/services/implementations/AvatarAnimator.js
 +++ b/dist/lib/services/implementations/AvatarAnimator.js
-@@ -1,10 +1,113 @@
+@@ -1,10 +1,125 @@
 +import { nearestCommonReachTranslation, cylindricalGripReachBound, selectPalmReachBounds } from "../geometry/CommonReachGeometry.js";
  /**
   * AvatarAnimator
@@ -10924,6 +10947,18 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +const MAX_WRIST_TWIST = (100 * Math.PI) / 180;
 +/** Per-frame smoothing for the wrist alignment (higher = snappier). */
 +const WRIST_SMOOTHING = 0.25;
++
++/** Fastest the hand turns round its staff onto a new side, radians a second.
++ *  A change of side is a turn of the hand, never a jump. */
++const WRIST_SIDE_TURN_RATE = 2 * Math.PI;
++
++/** Sines of the forearm-to-staff angle between which the side choice hands
++ *  over from the neutral roll (below) to the least-bend roll (above). With
++ *  the forearm along the staff every roll bends the wrist about the same,
++ *  and the least-bend side swings round with tiny forearm moves; there the
++ *  hand keeps the roll nearest its own neutral wrist instead. */
++const WRIST_SIDE_UNSURE_SINE = 0.15;
++const WRIST_SIDE_SURE_SINE = 0.4;
 +/** Palm center sits this fraction of the way from the wrist joint to the
 + *  Middle1 knuckle - the spot a staff shaft actually crosses the hand. */
 +const PALM_CENTER_FRACTION = 0.65;
@@ -11014,7 +11049,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
  export class AvatarAnimator {
      ikSolver;
      skeleton;
-@@ -14,6 +117,61 @@ export class AvatarAnimator {
+@@ -14,6 +129,61 @@ export class AvatarAnimator {
      // Per-arm IK blend weights: 0 = animation drives the arm, 1 = IK drives the arm
      leftArmIK = { weight: 0, targetWeight: 0 };
      rightArmIK = { weight: 0, targetWeight: 0 };
@@ -11076,7 +11111,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
      ikBlendSpeed = 1 / 0.3; // ~0.3s ramp time
      smoothBlending = true;
      smoothingFactor = 0.15; // 0-1, higher = smoother but laggier
-@@ -23,8 +181,13 @@ export class AvatarAnimator {
+@@ -23,8 +193,13 @@ export class AvatarAnimator {
      transitionProgress = 0;
      transitionConfig = null;
      poleComputer;
@@ -11090,7 +11125,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
      _poleVectorsEnabled = true;
      clavicleRaiser;
      leftClavicleQuat = new Quaternion();
-@@ -67,6 +230,136 @@ export class AvatarAnimator {
+@@ -67,6 +242,152 @@ export class AvatarAnimator {
       * on top of the twist rest pose before arm IK runs. 0 = disabled.
       */
      externalSpinePitchRad = 0;
@@ -11210,6 +11245,22 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +    rightHandDir = new Vector3();
 +    leftHandDirValid = false;
 +    rightHandDirValid = false;
++    // Which side of its staff each hand sits on (see chooseWristSide).
++    leftWristSide = AvatarAnimator.createWristSide();
++    rightWristSide = AvatarAnimator.createWristSide();
++    _handSide = new Vector3();
++    _sideOrigin = new Vector3();
++    _sideWrist = new Vector3();
++    _sideForearm = new Vector3();
++    _sideTarget = new Vector3();
++    _sideDir = new Vector3();
++    _sideCross = new Vector3();
++    _sideNeutral = new Vector3();
++    _sideQuat = new Quaternion();
++    /** Each hand's local rotation as calibrated: its neutral wrist. */
++    leftHandRestLocal = null;
++    rightHandRestLocal = null;
++    wristSideDt = 0;
 +    _gripProximalLocal = new Vector3();
 +    _gripMiddleLocal = new Vector3();
 +    _gripDistalLocal = new Vector3();
@@ -11227,7 +11278,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
      constructor(ikSolver, skeleton, poleComputer, clavicleRaiser, spineTwister) {
          this.ikSolver = ikSolver;
          this.skeleton = skeleton;
-@@ -140,9 +433,45 @@ export class AvatarAnimator {
+@@ -140,9 +461,45 @@ export class AvatarAnimator {
                  weight: 1,
              }
              : null;
@@ -11274,7 +11325,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
          this.leftArmIK.targetWeight = blueProp ? 1 : 0;
          this.rightArmIK.targetWeight = redProp ? 1 : 0;
          const ox = offset?.x ?? 0;
-@@ -154,6 +483,7 @@ export class AvatarAnimator {
+@@ -154,6 +511,7 @@ export class AvatarAnimator {
          this.targetPose.leftHand = blueProp
              ? {
                  targetPosition: new Vector3(blueProp.worldPosition.x - ox, blueProp.worldPosition.y - oy, blueProp.worldPosition.z - oz),
@@ -11282,7 +11333,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
                  staffAngle: blueProp.staffRotationAngle,
                  plane: blueProp.plane,
                  weight: 1,
-@@ -162,13 +492,212 @@ export class AvatarAnimator {
+@@ -162,13 +520,219 @@ export class AvatarAnimator {
          this.targetPose.rightHand = redProp
              ? {
                  targetPosition: new Vector3(redProp.worldPosition.x - ox, redProp.worldPosition.y - oy, redProp.worldPosition.z - oz),
@@ -11396,6 +11447,13 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +        this.rightClearancePoleVector.copy(this.rightPoleVector);
 +        this.leftWristInit = false;
 +        this.rightWristInit = false;
++        // A seek lands each hand straight on its least-bend side of the staff.
++        this.leftWristSide.valid = false;
++        this.rightWristSide.valid = false;
++        this.leftWristSide.elbowValid = false;
++        this.rightWristSide.elbowValid = false;
++        this.leftWristSide.wristDirValid = false;
++        this.rightWristSide.wristDirValid = false;
 +    }
 +    setAuthoredContactPose(pose) {
 +        if (!pose) {
@@ -11495,7 +11553,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
      setLeftHandTarget(target) {
          this.targetPose.leftHand = { ...target };
          this.targetPose.timestamp = Date.now();
-@@ -183,8 +712,14 @@ export class AvatarAnimator {
+@@ -183,8 +747,14 @@ export class AvatarAnimator {
      update(deltaTime) {
          // Ramp per-arm IK blend weights (framerate-independent exponential lerp)
          const blendFactor = 1 - Math.exp(-this.ikBlendSpeed * deltaTime);
@@ -11512,7 +11570,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
          if (this.transitioning) {
              this.updateTransition(deltaTime);
          }
-@@ -197,7 +732,695 @@ export class AvatarAnimator {
+@@ -197,7 +767,695 @@ export class AvatarAnimator {
          // Apply combined layers
          const finalPose = this.computeFinalPose();
          // Solve IK for arms
@@ -12209,7 +12267,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
      }
      blendToTarget(_deltaTime) {
          // Hands snap directly to prop positions - no lerp.
-@@ -273,18 +1496,197 @@ export class AvatarAnimator {
+@@ -273,18 +1531,200 @@ export class AvatarAnimator {
          }
          return result;
      }
@@ -12384,6 +12442,9 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
          if (!state.isLoaded)
              return;
 +        this.applyBodyOffset(state);
++        this.wristSideDt = Number.isFinite(deltaTime)
++            ? Math.max(0, Math.min(0.1, deltaTime))
++            : 0;
          const leftChain = this.skeleton.getLeftArmChain();
          const rightChain = this.skeleton.getRightArmChain();
 +        // Reach deficits accumulate here during the arm solves, then fold
@@ -12408,7 +12469,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
          // Cache shoulder rest Y positions once (before any clavicle rotation has been applied).
          // CRITICAL: Do NOT read these per-frame after clavicle is rotated - the elevated
          // position feeds back and causes oscillation.
-@@ -335,7 +1737,7 @@ export class AvatarAnimator {
+@@ -335,7 +1775,7 @@ export class AvatarAnimator {
              // Nullable hands are first-class: SpineTwister handles the
              // single-hand-gaze branch and the no-hand identity branch
              // internally, so we pass pose hands through as-is.
@@ -12417,7 +12478,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
              // Apply twist to each bone individually for a natural spinal curve.
              // Each bone gets its own weighted quaternion from SpineTwister.
              const applySpineTwist = (boneName, key, twistQuat) => {
-@@ -389,11 +1791,148 @@ export class AvatarAnimator {
+@@ -389,11 +1829,148 @@ export class AvatarAnimator {
                      hipsBoneForUpdate.updateMatrixWorld(true);
              }
          }
@@ -12567,7 +12628,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
                  // Save what the locomotion animation wrote to bone quaternions
                  const animRootQuat = leftChain.root.quaternion.clone();
                  const animMiddleQuat = leftChain.middle.quaternion.clone();
-@@ -402,7 +1941,7 @@ export class AvatarAnimator {
+@@ -402,7 +1979,7 @@ export class AvatarAnimator {
                  if (this._clavicleRaiseEnabled && this.clavicleRaiser && this.shoulderRestCached) {
                      const leftShoulder = state.bones.get("LeftShoulder");
                      if (leftShoulder) {
@@ -12576,7 +12637,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
                          this.leftClavicleQuat.slerp(targetQuat, this.smoothingFactor);
                          leftShoulder.quaternion
                              .copy(this.leftClavicleRestQuat)
-@@ -410,19 +1949,56 @@ export class AvatarAnimator {
+@@ -410,19 +1987,56 @@ export class AvatarAnimator {
                          leftShoulder.updateMatrixWorld(true);
                      }
                  }
@@ -12636,7 +12697,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
                  // Save IK results BEFORE blending - .copy() would overwrite them
                  const ikRootQuat = leftChain.root.quaternion.clone();
                  const ikMiddleQuat = leftChain.middle.quaternion.clone();
-@@ -432,12 +2008,20 @@ export class AvatarAnimator {
+@@ -432,12 +2046,21 @@ export class AvatarAnimator {
                  leftChain.root.quaternion.copy(animRootQuat).slerp(ikRootQuat, w);
                  leftChain.middle.quaternion.copy(animMiddleQuat).slerp(ikMiddleQuat, w);
                  leftChain.effector.quaternion.copy(animEffectorQuat).slerp(ikEffectorQuat, w);
@@ -12649,6 +12710,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +                }
 +                // Wrist orientation: align the knuckle line with the staff axis
 +                this.applyWristOrientation("left", leftChain, leftHand, w);
++                this.rememberWristSideElbow("left", leftChain);
              }
              // else: weight ~0, skip IK entirely - animation drives the arm
          }
@@ -12658,7 +12720,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
                  // Save what the locomotion animation wrote to bone quaternions
                  const animRootQuat = rightChain.root.quaternion.clone();
                  const animMiddleQuat = rightChain.middle.quaternion.clone();
-@@ -446,7 +2030,7 @@ export class AvatarAnimator {
+@@ -446,7 +2069,7 @@ export class AvatarAnimator {
                  if (this._clavicleRaiseEnabled && this.clavicleRaiser && this.shoulderRestCached) {
                      const rightShoulder = state.bones.get("RightShoulder");
                      if (rightShoulder) {
@@ -12667,7 +12729,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
                          this.rightClavicleQuat.slerp(targetQuat, this.smoothingFactor);
                          rightShoulder.quaternion
                              .copy(this.rightClavicleRestQuat)
-@@ -454,19 +2038,49 @@ export class AvatarAnimator {
+@@ -454,19 +2077,49 @@ export class AvatarAnimator {
                          rightShoulder.updateMatrixWorld(true);
                      }
                  }
@@ -12720,7 +12782,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
                  // Save IK results BEFORE blending - .copy() would overwrite them
                  const ikRootQuat = rightChain.root.quaternion.clone();
                  const ikMiddleQuat = rightChain.middle.quaternion.clone();
-@@ -476,11 +2090,897 @@ export class AvatarAnimator {
+@@ -476,11 +2129,1095 @@ export class AvatarAnimator {
                  rightChain.root.quaternion.copy(animRootQuat).slerp(ikRootQuat, w);
                  rightChain.middle.quaternion.copy(animMiddleQuat).slerp(ikMiddleQuat, w);
                  rightChain.effector.quaternion.copy(animEffectorQuat).slerp(ikEffectorQuat, w);
@@ -12730,6 +12792,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +                }
 +                // Wrist orientation: align the knuckle line with the staff axis
 +                this.applyWristOrientation("right", rightChain, rightHand, w);
++                this.rememberWristSideElbow("right", rightChain);
              }
              // else: weight ~0, skip IK entirely - animation drives the arm
          }
@@ -12978,6 +13041,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +            this.leftPalmFallbackLocal = left.palm;
 +            this.leftPalmLocal = left.palm.clone();
 +            this.leftPalmNormalLocal = left.palmNormal;
++            this.leftHandRestLocal = leftChain.effector.quaternion.clone();
 +            this.leftPalmWorldLength = left.worldPalmLength;
 +            this.leftPalmReachBoundM = left.palmReachBoundM;
 +        }
@@ -12987,6 +13051,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +            this.rightPalmFallbackLocal = right.palm;
 +            this.rightPalmLocal = right.palm.clone();
 +            this.rightPalmNormalLocal = right.palmNormal;
++            this.rightHandRestLocal = rightChain.effector.quaternion.clone();
 +            this.rightPalmWorldLength = right.worldPalmLength;
 +            this.rightPalmReachBoundM = right.palmReachBoundM;
 +        }
@@ -13075,7 +13140,10 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +     * Direction the hand points, wrist to palm, for a requested grip.
 +     *
 +     * A square stance uses the hand orientation the wrist pass will produce:
-+     * knuckle line along the staff, palm NORMAL rolled medial. The wrist-to-palm
++     * knuckle line along the staff, rolled round it onto the side that bends
++     * the wrist least (chooseWristSide). Until 2026-12 the palm NORMAL was
++     * always rolled medial, which folded the wrist back past 90 degrees for
++     * half of every loop and flipped each hand over twice a loop. The wrist-to-palm
 +     * vector is not the palm normal, so placing the wrist as if the hand pointed
 +     * straight medial (the historical approach) left the palm about 1.4 palm
 +     * lengths off the staff once the roll landed. Once the chest turns side-on
@@ -13110,7 +13178,8 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +        if (this._handMedial.lengthSq() <= 1e-10)
 +            return;
 +        this._handMedial.normalize();
-+        this.computeSquareHandDirection(side, out);
++        this.chooseWristSide(side, chain, gripPoint);
++        this.computeSquareHandDirection(side, this._handSide, out);
 +        const blend = this.hugBlend();
 +        if (blend <= 1e-4)
 +            return;
@@ -13157,13 +13226,12 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +    /**
 +     * Wrist-to-palm direction of the square-stance grip. The orientation pass
 +     * puts the knuckle line on the directed staff axis and rolls the palm
-+     * normal onto the medial direction perpendicular to it; expressing the
++     * normal onto `palmSide`, a direction perpendicular to it; expressing the
 +     * measured palm offset in that frame gives where the palm will actually
-+     * sit. Reads `_handAxis` and `_handMedial` as prepared by
-+     * computeHandDirection, and leaves `out` alone until the hand frame is
-+     * measured.
++     * sit. Reads `_handAxis` as prepared by computeHandDirection, and leaves
++     * `out` alone until the hand frame is measured.
 +     */
-+    computeSquareHandDirection(side, out) {
++    computeSquareHandDirection(side, palmSide, out) {
 +        const gripAxis = side === "left" ? this.leftGripAxisLocal : this.rightGripAxisLocal;
 +        const palmNormal = side === "left" ? this.leftPalmNormalLocal : this.rightPalmNormalLocal;
 +        const palm = side === "left" ? this.leftPalmLocal : this.rightPalmLocal;
@@ -13184,14 +13252,193 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +        const normal = palm.dot(e2);
 +        const across = palm.dot(e3);
 +        // The same coordinates in the world frame the roll lands on.
-+        e3.crossVectors(this._handAxis, this._handMedial);
++        e3.crossVectors(this._handAxis, palmSide);
 +        e1.copy(this._handAxis)
 +            .multiplyScalar(along)
-+            .addScaledVector(this._handMedial, normal)
++            .addScaledVector(palmSide, normal)
 +            .addScaledVector(e3, across);
 +        if (e1.lengthSq() <= 1e-10)
 +            return;
 +        out.copy(e1).normalize();
++    }
++    static createWristSide() {
++        return {
++            palm: new Vector3(),
++            valid: false,
++            chosen: false,
++            elbow: new Vector3(),
++            elbowValid: false,
++            wristDir: new Vector3(),
++            wristDirValid: false,
++        };
++    }
++
++    /**
++      * Choose which side of its staff the hand sits on, into `_handSide` (the
++      * palm normal, square to the staff at `_handAxis`).
++      *
++      * With the knuckle line on the staff the hand is free only to roll round
++      * it, and the roll that bends the wrist least lays the hand's long axis
++      * along the forearm as seen down the staff. The forearm is the one the arm
++      * solve will give: last frame's elbow, carried with this frame's shoulder,
++      * to the wrist this side puts the palm on the grip from, iterated because
++      * the wrist moves round the grip with the side. The shoulder, not the
++      * elbow, is the first guess, so a hand with no history still starts on its
++      * least-bend side.
++      *
++      * While the forearm lies near the staff's line every roll bends the wrist
++      * about the same and the least-bend side is unsure, so the choice hands
++      * over to the roll nearest the hand's neutral wrist. The choice is kept
++      * from frame to frame and turned toward its goal at most
++      * WRIST_SIDE_TURN_RATE, so the hand never flips in a frame: a change of
++      * side is a turn of the hand. A seek
++      * (resetContactHistory) or a first frame lands straight on the least-bend
++      * side.
++      */
++    chooseWristSide(side, chain, gripPoint) {
++        const state = side === "left" ? this.leftWristSide : this.rightWristSide;
++        const axis = this._handAxis;
++        this._handSide.copy(this._handMedial);
++        state.chosen = false;
++        const gripAxis =
++            side === "left" ? this.leftGripAxisLocal : this.rightGripAxisLocal;
++        const palmNormal =
++            side === "left" ? this.leftPalmNormalLocal : this.rightPalmNormalLocal;
++        const longitudinal =
++            side === "left"
++                ? this.leftGripLongitudinalLocal
++                : this.rightGripLongitudinalLocal;
++        const palmLength =
++            side === "left" ? this.leftPalmWorldLength : this.rightPalmWorldLength;
++        if (!gripAxis || !palmNormal || !longitudinal) return;
++        // The hand's long axis in the frame the roll is measured in: across the
++        // staff it sits `phase` round from the palm normal.
++        const e1 = this._handSquareE1.copy(gripAxis).normalize();
++        const e2 = this._handSquareE2
++            .copy(palmNormal)
++            .addScaledVector(e1, -palmNormal.dot(e1));
++        if (e2.lengthSq() <= 1e-10) return;
++        e2.normalize();
++        const e3 = this._handSquareE3.crossVectors(e1, e2);
++        const phase = Math.atan2(longitudinal.dot(e3), longitudinal.dot(e2));
++        if (!Number.isFinite(phase)) return;
++        const cosPhase = Math.cos(phase);
++        const sinPhase = Math.sin(phase);
++
++        chain.root.getWorldPosition(this._sideOrigin);
++        if (state.elbowValid) this._sideOrigin.add(state.elbow);
++        this._sideWrist.copy(gripPoint);
++        if (state.wristDirValid) {
++            this._sideWrist.addScaledVector(state.wristDir, -palmLength);
++        }
++        let sure = 0;
++        let found = false;
++        for (let pass = 0; pass < 3; pass++) {
++            const forearm = this._sideForearm
++                .copy(this._sideWrist)
++                .sub(this._sideOrigin);
++            const full = forearm.length();
++            forearm.addScaledVector(axis, -forearm.dot(axis));
++            const across = forearm.length();
++            if (full <= 1e-6 || across <= 1e-6) break;
++            sure = across / full;
++            forearm.multiplyScalar(1 / across);
++            // Palm normal that lays the long axis on the forearm's direction:
++            // the forearm direction turned back by `phase` round the staff.
++            this._sideCross.crossVectors(axis, forearm);
++            this._sideTarget
++                .copy(forearm)
++                .multiplyScalar(cosPhase)
++                .addScaledVector(this._sideCross, -sinPhase)
++                .normalize();
++            found = true;
++            this._sideDir.copy(this._sideTarget);
++            this.computeSquareHandDirection(side, this._sideTarget, this._sideDir);
++            this._sideWrist.copy(gripPoint).addScaledVector(this._sideDir, -palmLength);
++        }
++
++        // Where the forearm lies along the staff, the roll nearest the hand's own
++        // neutral wrist: its calibrated palm normal under the forearm as it now
++        // stands, laid square to the staff. It moves with the arm, so a held hand
++        // does not wind round the forearm while the staff turns.
++        const rest =
++            side === "left" ? this.leftHandRestLocal : this.rightHandRestLocal;
++        let neutral = false;
++        if (rest) {
++            chain.middle.getWorldQuaternion(this._sideQuat).multiply(rest);
++            this._sideNeutral.copy(palmNormal).applyQuaternion(this._sideQuat);
++            this._sideNeutral.addScaledVector(axis, -this._sideNeutral.dot(axis));
++            if (this._sideNeutral.lengthSq() > 1e-8) {
++                this._sideNeutral.normalize();
++                neutral = true;
++            }
++        }
++        if (!found && !neutral) {
++            // Nothing to choose by: keep the last side, or the old medial roll.
++            if (state.valid) {
++                state.palm.addScaledVector(axis, -state.palm.dot(axis));
++                if (state.palm.lengthSq() > 1e-8) {
++                    this._handSide.copy(state.palm.normalize());
++                    state.chosen = true;
++                }
++            }
++            return;
++        }
++        if (!found) {
++            this._sideTarget.copy(this._sideNeutral);
++        } else if (neutral) {
++            const t = Math.max(
++                0,
++                Math.min(
++                    1,
++                    (sure - WRIST_SIDE_UNSURE_SINE) /
++                        (WRIST_SIDE_SURE_SINE - WRIST_SIDE_UNSURE_SINE)
++                )
++            );
++            const weight = t * t * (3 - 2 * t);
++            if (weight < 1) {
++                const toLeast = Math.atan2(
++                    this._sideCross
++                        .crossVectors(this._sideNeutral, this._sideTarget)
++                        .dot(axis),
++                    Math.max(-1, Math.min(1, this._sideNeutral.dot(this._sideTarget)))
++                );
++                this._sideTarget
++                    .copy(this._sideNeutral)
++                    .applyAxisAngle(axis, weight * toLeast)
++                    .normalize();
++            }
++        }
++
++        const palm = state.palm;
++        if (state.valid) {
++            palm.addScaledVector(axis, -palm.dot(axis));
++            if (palm.lengthSq() <= 1e-8) state.valid = false;
++            else palm.normalize();
++        }
++        if (!state.valid) {
++            palm.copy(this._sideTarget);
++            state.valid = true;
++        } else {
++            const angle = Math.atan2(
++                this._sideCross.crossVectors(palm, this._sideTarget).dot(axis),
++                Math.max(-1, Math.min(1, palm.dot(this._sideTarget)))
++            );
++            const step = WRIST_SIDE_TURN_RATE * this.wristSideDt;
++            const turn = Math.max(-step, Math.min(step, angle));
++            if (Math.abs(turn) > 1e-9) palm.applyAxisAngle(axis, turn).normalize();
++        }
++        this._handSide.copy(palm);
++        state.chosen = true;
++    }
++
++    /** Remember where the arm solve put the elbow, for the next side choice. */
++    rememberWristSideElbow(side, chain) {
++        const state = side === "left" ? this.leftWristSide : this.rightWristSide;
++        chain.middle.getWorldPosition(state.elbow);
++        chain.root.getWorldPosition(this._sideOrigin);
++        state.elbow.sub(this._sideOrigin);
++        state.elbowValid = true;
 +    }
 +    computeSocketTarget(side, chain, gripPoint, staffQuat) {
 +        const palmLocal = side === "left" ? this.leftPalmLocal : this.rightPalmLocal;
@@ -13203,6 +13450,8 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +            this.leftHandDirValid = false;
 +        else
 +            this.rightHandDirValid = false;
++        const wristSide = side === "left" ? this.leftWristSide : this.rightWristSide;
++        wristSide.chosen = false;
 +        if (!palmLocal || worldPalmLength <= 1e-6)
 +            return out.copy(gripPoint);
 +        // Shift the IK target so the PALM, not the wrist joint, lands on the grip
@@ -13214,6 +13463,8 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +            this.leftHandDirValid = true;
 +        else
 +            this.rightHandDirValid = true;
++        wristSide.wristDir.copy(dir);
++        wristSide.wristDirValid = true;
 +        this._v1.copy(dir).multiplyScalar(worldPalmLength);
 +        return out.copy(gripPoint).sub(this._v1);
 +    }
@@ -13530,8 +13781,10 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +        // Correction that carries the grip axis onto the directed staff axis
 +        this._q2.setFromUnitVectors(this._v1, this._v2);
 +        // Resolve the free 180-degree roll the knuckle constraint leaves about the
-+        // staff. A square stance aims the palm NORMAL medially, which is what has
-+        // always kept two adjacent wrists out of each other's gap. Once the hug
++        // staff. A square stance rolls the palm NORMAL onto the side the socket
++        // chose (chooseWristSide: least wrist bend, kept between frames), so the
++        // wrist sits where the socket put it. A hand whose socket chose no side
++        // this frame keeps the old medial roll. Once the hug
 +        // engages, the roll instead swings the wrist-to-palm axis onto the same
 +        // hand direction the socket used, so the hand visibly rotates inward and
 +        // the palm lands on the grid grip rather than outboard of it.
@@ -13543,10 +13796,17 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
 +            .applyQuaternion(this._q2)
 +            .normalize();
 +        const medialSign = side === "left" ? 1 : -1;
-+        this._desiredPalmWorld
-+            .copy(this._bodyFrame.lateral)
-+            .multiplyScalar(medialSign)
-+            .normalize();
++        const wristSide = side === "left" ? this.leftWristSide : this.rightWristSide;
++        if (wristSide.chosen) {
++            this._desiredPalmWorld.copy(wristSide.palm);
++        }
++        else {
++            this._desiredPalmWorld
++                .copy(this._bodyFrame.lateral)
++                .multiplyScalar(medialSign)
++                .normalize();
++        }
++        wristSide.chosen = false;
 +        if (hugAmount > 1e-4 && handDirValid) {
 +            this._handRef
 +                .copy(palmLocal)
@@ -13618,7 +13878,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
      addLayer(layer) {
          this.layers.set(layer.id, layer);
      }
-@@ -521,6 +3021,12 @@ export class AvatarAnimator {
+@@ -521,6 +3258,12 @@ export class AvatarAnimator {
      setExternalSpinePitch(radians) {
          this.externalSpinePitchRad = radians;
      }
@@ -13631,7 +13891,7 @@ index bdd5ae35ed47c58d29c537a7805705783f9b9066..76309d8d4c1e13c8c5d978aa327a1fbd
      /** Debug toggle: disable pole vectors to compare old vs new elbow behavior */
      togglePoleVectors() {
          this._poleVectorsEnabled = !this._poleVectorsEnabled;
-@@ -528,9 +3034,16 @@ export class AvatarAnimator {
+@@ -528,9 +3271,16 @@ export class AvatarAnimator {
              // Reset to default backward poles so difference is visible immediately
              this.leftPoleVector.set(0, 0, -1);
              this.rightPoleVector.set(0, 0, -1);
@@ -35027,7 +35287,7 @@ index 0000000000000000000000000000000000000000..1e89fc30e0d413a389a0a5be23675ba9
 +  }
 +}
 diff --git a/src/lib/services/implementations/AvatarAnimator.ts b/src/lib/services/implementations/AvatarAnimator.ts
-index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b0aa603af 100644
+index c73bcabe86e07dd117e6f737532aea88ac9ec194..40a4e75915a7236b854fa937ba86b0ae6a616469 100644
 --- a/src/lib/services/implementations/AvatarAnimator.ts
 +++ b/src/lib/services/implementations/AvatarAnimator.ts
 @@ -1,3 +1,4 @@
@@ -35035,7 +35295,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
  /**
   * AvatarAnimator
   *
-@@ -5,21 +6,163 @@
+@@ -5,21 +6,191 @@
   * Bridges TKA prop states to skeleton IK targets.
   */
  
@@ -35098,6 +35358,34 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +
 +/** Per-frame smoothing for the wrist alignment (higher = snappier). */
 +const WRIST_SMOOTHING = 0.25;
++
++/** Fastest the hand turns round its staff onto a new side, radians a second.
++ *  A change of side is a turn of the hand, never a jump. */
++const WRIST_SIDE_TURN_RATE = 2 * Math.PI;
++
++/** Sines of the forearm-to-staff angle between which the side choice hands
++ *  over from the neutral roll (below) to the least-bend roll (above). With
++ *  the forearm along the staff every roll bends the wrist about the same,
++ *  and the least-bend side swings round with tiny forearm moves; there the
++ *  hand keeps the roll nearest its own neutral wrist instead. */
++const WRIST_SIDE_UNSURE_SINE = 0.15;
++const WRIST_SIDE_SURE_SINE = 0.4;
++
++/** Per-side memory of which side of its staff the hand sits on. */
++type WristSide = {
++  /** Palm normal the hand is rolled onto, world, square to the staff. */
++  palm: Vector3;
++  valid: boolean;
++  /** Set when this frame's socket chose a side, so the wrist pass rolls onto
++   *  the same one. */
++  chosen: boolean;
++  /** Last solved elbow, from its shoulder, world. */
++  elbow: Vector3;
++  elbowValid: boolean;
++  /** Last committed wrist-to-palm direction. */
++  wristDir: Vector3;
++  wristDirValid: boolean;
++};
 +
 +/** Palm center sits this fraction of the way from the wrist joint to the
 + *  Middle1 knuckle - the spot a staff shaft actually crosses the hand. */
@@ -35203,7 +35491,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
  
  export class AvatarAnimator implements IAvatarAnimator {
    private currentPose: BodyPose;
-@@ -29,6 +172,68 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -29,6 +200,68 @@ export class AvatarAnimator implements IAvatarAnimator {
    // Per-arm IK blend weights: 0 = animation drives the arm, 1 = IK drives the arm
    private leftArmIK = { weight: 0, targetWeight: 0 };
    private rightArmIK = { weight: 0, targetWeight: 0 };
@@ -35272,7 +35560,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
    private ikBlendSpeed = 1 / 0.3; // ~0.3s ramp time
    private smoothBlending = true;
    private smoothingFactor = 0.15; // 0-1, higher = smoother but laggier
-@@ -38,8 +243,13 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -38,8 +271,13 @@ export class AvatarAnimator implements IAvatarAnimator {
    private transitionProgress = 0;
    private transitionConfig: TransitionConfig | null = null;
    private poleComputer: IElbowPoleComputer | null;
@@ -35286,7 +35574,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
    private _poleVectorsEnabled = true;
  
    private clavicleRaiser: IClavicleRaiser | null;
-@@ -85,6 +295,146 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -85,6 +323,162 @@ export class AvatarAnimator implements IAvatarAnimator {
     */
    private externalSpinePitchRad = 0;
  
@@ -35415,6 +35703,22 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +  private readonly rightHandDir = new Vector3();
 +  private leftHandDirValid = false;
 +  private rightHandDirValid = false;
++  // Which side of its staff each hand sits on (see chooseWristSide).
++  private readonly leftWristSide = AvatarAnimator.createWristSide();
++  private readonly rightWristSide = AvatarAnimator.createWristSide();
++  private readonly _handSide = new Vector3();
++  private readonly _sideOrigin = new Vector3();
++  private readonly _sideWrist = new Vector3();
++  private readonly _sideForearm = new Vector3();
++  private readonly _sideTarget = new Vector3();
++  private readonly _sideDir = new Vector3();
++  private readonly _sideCross = new Vector3();
++  private readonly _sideNeutral = new Vector3();
++  private readonly _sideQuat = new Quaternion();
++  /** Each hand's local rotation as calibrated: its neutral wrist. */
++  private leftHandRestLocal: Quaternion | null = null;
++  private rightHandRestLocal: Quaternion | null = null;
++  private wristSideDt = 0;
 +  private readonly _gripProximalLocal = new Vector3();
 +  private readonly _gripMiddleLocal = new Vector3();
 +  private readonly _gripDistalLocal = new Vector3();
@@ -35433,7 +35737,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
    constructor(
      private ikSolver: IIKSolver,
      private skeleton: IAvatarSkeletonBuilder,
-@@ -180,13 +530,60 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -180,13 +574,60 @@ export class AvatarAnimator implements IAvatarAnimator {
          }
        : null;
  
@@ -35495,7 +35799,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
    ): void {
      this.leftArmIK.targetWeight = blueProp ? 1 : 0;
      this.rightArmIK.targetWeight = redProp ? 1 : 0;
-@@ -205,6 +602,7 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -205,6 +646,7 @@ export class AvatarAnimator implements IAvatarAnimator {
              blueProp.worldPosition.y - oy,
              blueProp.worldPosition.z - oz
            ),
@@ -35503,7 +35807,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
            staffAngle: blueProp.staffRotationAngle,
            plane: blueProp.plane,
            weight: 1,
-@@ -218,15 +616,253 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -218,15 +660,260 @@ export class AvatarAnimator implements IAvatarAnimator {
              redProp.worldPosition.y - oy,
              redProp.worldPosition.z - oz
            ),
@@ -35635,6 +35939,13 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +    this.rightClearancePoleVector.copy(this.rightPoleVector);
 +    this.leftWristInit = false;
 +    this.rightWristInit = false;
++    // A seek lands each hand straight on its least-bend side of the staff.
++    this.leftWristSide.valid = false;
++    this.rightWristSide.valid = false;
++    this.leftWristSide.elbowValid = false;
++    this.rightWristSide.elbowValid = false;
++    this.leftWristSide.wristDirValid = false;
++    this.rightWristSide.wristDirValid = false;
 +  }
 +
 +  setAuthoredContactPose(pose: AuthoredContactPose | null): void {
@@ -35757,7 +36068,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
    setLeftHandTarget(target: HandPose): void {
      this.targetPose.leftHand = { ...target };
      this.targetPose.timestamp = Date.now();
-@@ -244,8 +880,13 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -244,8 +931,13 @@ export class AvatarAnimator implements IAvatarAnimator {
    update(deltaTime: number): void {
      // Ramp per-arm IK blend weights (framerate-independent exponential lerp)
      const blendFactor = 1 - Math.exp(-this.ikBlendSpeed * deltaTime);
@@ -35773,7 +36084,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
  
      if (this.transitioning) {
        this.updateTransition(deltaTime);
-@@ -259,7 +900,693 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -259,7 +951,693 @@ export class AvatarAnimator implements IAvatarAnimator {
      const finalPose = this.computeFinalPose();
  
      // Solve IK for arms
@@ -36468,7 +36779,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
    }
  
    private blendToTarget(_deltaTime: number): void {
-@@ -378,13 +1705,229 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -378,13 +1756,232 @@ export class AvatarAnimator implements IAvatarAnimator {
      return result;
    }
  
@@ -36681,6 +36992,9 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
      const state = this.skeleton.getState();
      if (!state.isLoaded) return;
 +    this.applyBodyOffset(state);
++    this.wristSideDt = Number.isFinite(deltaTime)
++      ? Math.max(0, Math.min(0.1, deltaTime))
++      : 0;
  
      const leftChain = this.skeleton.getLeftArmChain();
      const rightChain = this.skeleton.getRightArmChain();
@@ -36699,7 +37013,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
      // Compute body center from Hips bone (or default to origin)
      const bodyCenter = new Vector3(0, 0, 0);
      const hipsBone = state.bones.get("Hips");
-@@ -392,6 +1935,11 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -392,6 +1989,11 @@ export class AvatarAnimator implements IAvatarAnimator {
        hipsBone.getWorldPosition(bodyCenter);
      }
  
@@ -36711,7 +37025,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
      // Cache shoulder rest Y positions once (before any clavicle rotation has been applied).
      // CRITICAL: Do NOT read these per-frame after clavicle is rotated - the elevated
      // position feeds back and causes oscillation.
-@@ -445,7 +1993,8 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -445,7 +2047,8 @@ export class AvatarAnimator implements IAvatarAnimator {
          pose.leftHand?.targetPosition ?? null,
          pose.rightHand?.targetPosition ?? null,
          bodyCenter,
@@ -36721,7 +37035,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
        );
  
        // Apply twist to each bone individually for a natural spinal curve.
-@@ -511,12 +2060,175 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -511,12 +2114,175 @@ export class AvatarAnimator implements IAvatarAnimator {
        }
      }
  
@@ -36898,7 +37212,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
          // Save what the locomotion animation wrote to bone quaternions
          const animRootQuat = leftChain.root.quaternion.clone();
          const animMiddleQuat = leftChain.middle.quaternion.clone();
-@@ -527,7 +2239,7 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -527,7 +2293,7 @@ export class AvatarAnimator implements IAvatarAnimator {
            const leftShoulder = state.bones.get("LeftShoulder");
            if (leftShoulder) {
              const targetQuat = this.clavicleRaiser.computeClavicleRotation(
@@ -36907,7 +37221,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
                "left",
                this.leftShoulderRestY,
                leftChain.totalLength
-@@ -540,6 +2252,15 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -540,6 +2306,15 @@ export class AvatarAnimator implements IAvatarAnimator {
            }
          }
  
@@ -36923,7 +37237,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
          // Build IK target with optional pole vector
          const target: IKTarget = {
            position: leftTarget,
-@@ -547,19 +2268,76 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -547,19 +2322,76 @@ export class AvatarAnimator implements IAvatarAnimator {
          };
  
          if (this._poleVectorsEnabled && this.poleComputer && leftHand.plane) {
@@ -37003,7 +37317,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
  
          // Save IK results BEFORE blending - .copy() would overwrite them
          const ikRootQuat = leftChain.root.quaternion.clone();
-@@ -572,13 +2350,24 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -572,13 +2404,25 @@ export class AvatarAnimator implements IAvatarAnimator {
          leftChain.middle.quaternion.copy(animMiddleQuat).slerp(ikMiddleQuat, w);
          leftChain.effector.quaternion.copy(animEffectorQuat).slerp(ikEffectorQuat, w);
  
@@ -37019,6 +37333,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +
 +        // Wrist orientation: align the knuckle line with the staff axis
 +        this.applyWristOrientation("left", leftChain, leftHand, w);
++        this.rememberWristSideElbow("left", leftChain);
        }
        // else: weight ~0, skip IK entirely - animation drives the arm
      }
@@ -37029,7 +37344,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
          // Save what the locomotion animation wrote to bone quaternions
          const animRootQuat = rightChain.root.quaternion.clone();
          const animMiddleQuat = rightChain.middle.quaternion.clone();
-@@ -589,7 +2378,7 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -589,7 +2433,7 @@ export class AvatarAnimator implements IAvatarAnimator {
            const rightShoulder = state.bones.get("RightShoulder");
            if (rightShoulder) {
              const targetQuat = this.clavicleRaiser.computeClavicleRotation(
@@ -37038,7 +37353,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
                "right",
                this.rightShoulderRestY,
                rightChain.totalLength
-@@ -602,6 +2391,15 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -602,6 +2446,15 @@ export class AvatarAnimator implements IAvatarAnimator {
            }
          }
  
@@ -37054,7 +37369,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
          // Build IK target with optional pole vector
          const target: IKTarget = {
            position: rightTarget,
-@@ -609,19 +2407,69 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -609,19 +2462,69 @@ export class AvatarAnimator implements IAvatarAnimator {
          };
  
          if (this._poleVectorsEnabled && this.poleComputer && rightHand.plane) {
@@ -37127,7 +37442,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
  
          // Save IK results BEFORE blending - .copy() would overwrite them
          const ikRootQuat = rightChain.root.quaternion.clone();
-@@ -634,13 +2482,1184 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -634,13 +2537,1392 @@ export class AvatarAnimator implements IAvatarAnimator {
          rightChain.middle.quaternion.copy(animMiddleQuat).slerp(ikMiddleQuat, w);
          rightChain.effector.quaternion.copy(animEffectorQuat).slerp(ikEffectorQuat, w);
  
@@ -37140,6 +37455,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +
 +        // Wrist orientation: align the knuckle line with the staff axis
 +        this.applyWristOrientation("right", rightChain, rightHand, w);
++        this.rememberWristSideElbow("right", rightChain);
        }
        // else: weight ~0, skip IK entirely - animation drives the arm
      }
@@ -37430,6 +37746,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +      this.leftPalmFallbackLocal = left.palm;
 +      this.leftPalmLocal = left.palm.clone();
 +      this.leftPalmNormalLocal = left.palmNormal;
++      this.leftHandRestLocal = leftChain.effector.quaternion.clone();
 +      this.leftPalmWorldLength = left.worldPalmLength;
 +      this.leftPalmReachBoundM = left.palmReachBoundM;
 +    }
@@ -37439,6 +37756,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +      this.rightPalmFallbackLocal = right.palm;
 +      this.rightPalmLocal = right.palm.clone();
 +      this.rightPalmNormalLocal = right.palmNormal;
++      this.rightHandRestLocal = rightChain.effector.quaternion.clone();
 +      this.rightPalmWorldLength = right.worldPalmLength;
 +      this.rightPalmReachBoundM = right.palmReachBoundM;
 +    }
@@ -37578,7 +37896,10 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +   * Direction the hand points, wrist to palm, for a requested grip.
 +   *
 +   * A square stance uses the hand orientation the wrist pass will produce:
-+   * knuckle line along the staff, palm NORMAL rolled medial. The wrist-to-palm
++   * knuckle line along the staff, rolled round it onto the side that bends
++   * the wrist least (chooseWristSide). Until 2026-12 the palm NORMAL was
++   * always rolled medial, which folded the wrist back past 90 degrees for
++   * half of every loop and flipped each hand over twice a loop. The wrist-to-palm
 +   * vector is not the palm normal, so placing the wrist as if the hand pointed
 +   * straight medial (the historical approach) left the palm about 1.4 palm
 +   * lengths off the staff once the roll landed. Once the chest turns side-on
@@ -37619,7 +37940,8 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +    );
 +    if (this._handMedial.lengthSq() <= 1e-10) return;
 +    this._handMedial.normalize();
-+    this.computeSquareHandDirection(side, out);
++    this.chooseWristSide(side, chain, gripPoint);
++    this.computeSquareHandDirection(side, this._handSide, out);
 +    const blend = this.hugBlend();
 +    if (blend <= 1e-4) return;
 +    // Rotate the medial goal back toward the arm's own reach line by a
@@ -37670,14 +37992,14 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +  /**
 +   * Wrist-to-palm direction of the square-stance grip. The orientation pass
 +   * puts the knuckle line on the directed staff axis and rolls the palm
-+   * normal onto the medial direction perpendicular to it; expressing the
++   * normal onto `palmSide`, a direction perpendicular to it; expressing the
 +   * measured palm offset in that frame gives where the palm will actually
-+   * sit. Reads `_handAxis` and `_handMedial` as prepared by
-+   * computeHandDirection, and leaves `out` alone until the hand frame is
-+   * measured.
++   * sit. Reads `_handAxis` as prepared by computeHandDirection, and leaves
++   * `out` alone until the hand frame is measured.
 +   */
 +  private computeSquareHandDirection(
 +    side: "left" | "right",
++    palmSide: Vector3,
 +    out: Vector3
 +  ): void {
 +    const gripAxis =
@@ -37699,13 +38021,200 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +    const normal = palm.dot(e2);
 +    const across = palm.dot(e3);
 +    // The same coordinates in the world frame the roll lands on.
-+    e3.crossVectors(this._handAxis, this._handMedial);
++    e3.crossVectors(this._handAxis, palmSide);
 +    e1.copy(this._handAxis)
 +      .multiplyScalar(along)
-+      .addScaledVector(this._handMedial, normal)
++      .addScaledVector(palmSide, normal)
 +      .addScaledVector(e3, across);
 +    if (e1.lengthSq() <= 1e-10) return;
 +    out.copy(e1).normalize();
++  }
++
++  private static createWristSide(): WristSide {
++    return {
++      palm: new Vector3(),
++      valid: false,
++      chosen: false,
++      elbow: new Vector3(),
++      elbowValid: false,
++      wristDir: new Vector3(),
++      wristDirValid: false,
++    };
++  }
++
++  /**
++   * Choose which side of its staff the hand sits on, into `_handSide` (the
++   * palm normal, square to the staff at `_handAxis`).
++   *
++   * With the knuckle line on the staff the hand is free only to roll round
++   * it, and the roll that bends the wrist least lays the hand's long axis
++   * along the forearm as seen down the staff. The forearm is the one the arm
++   * solve will give: last frame's elbow, carried with this frame's shoulder,
++   * to the wrist this side puts the palm on the grip from, iterated because
++   * the wrist moves round the grip with the side. The shoulder, not the
++   * elbow, is the first guess, so a hand with no history still starts on its
++   * least-bend side.
++   *
++   * While the forearm lies near the staff's line every roll bends the wrist
++   * about the same and the least-bend side is unsure, so the choice hands
++   * over to the roll nearest the hand's neutral wrist. The choice is kept
++   * from frame to frame and turned toward its goal at most
++   * WRIST_SIDE_TURN_RATE, so the hand never flips in a frame: a change of
++   * side is a turn of the hand. A seek
++   * (resetContactHistory) or a first frame lands straight on the least-bend
++   * side.
++   */
++  private chooseWristSide(
++    side: "left" | "right",
++    chain: BoneChain,
++    gripPoint: Vector3
++  ): void {
++    const state = side === "left" ? this.leftWristSide : this.rightWristSide;
++    const axis = this._handAxis;
++    this._handSide.copy(this._handMedial);
++    state.chosen = false;
++    const gripAxis =
++      side === "left" ? this.leftGripAxisLocal : this.rightGripAxisLocal;
++    const palmNormal =
++      side === "left" ? this.leftPalmNormalLocal : this.rightPalmNormalLocal;
++    const longitudinal =
++      side === "left"
++        ? this.leftGripLongitudinalLocal
++        : this.rightGripLongitudinalLocal;
++    const palmLength =
++      side === "left" ? this.leftPalmWorldLength : this.rightPalmWorldLength;
++    if (!gripAxis || !palmNormal || !longitudinal) return;
++    // The hand's long axis in the frame the roll is measured in: across the
++    // staff it sits `phase` round from the palm normal.
++    const e1 = this._handSquareE1.copy(gripAxis).normalize();
++    const e2 = this._handSquareE2
++      .copy(palmNormal)
++      .addScaledVector(e1, -palmNormal.dot(e1));
++    if (e2.lengthSq() <= 1e-10) return;
++    e2.normalize();
++    const e3 = this._handSquareE3.crossVectors(e1, e2);
++    const phase = Math.atan2(longitudinal.dot(e3), longitudinal.dot(e2));
++    if (!Number.isFinite(phase)) return;
++    const cosPhase = Math.cos(phase);
++    const sinPhase = Math.sin(phase);
++
++    chain.root.getWorldPosition(this._sideOrigin);
++    if (state.elbowValid) this._sideOrigin.add(state.elbow);
++    this._sideWrist.copy(gripPoint);
++    if (state.wristDirValid) {
++      this._sideWrist.addScaledVector(state.wristDir, -palmLength);
++    }
++    let sure = 0;
++    let found = false;
++    for (let pass = 0; pass < 3; pass++) {
++      const forearm = this._sideForearm
++        .copy(this._sideWrist)
++        .sub(this._sideOrigin);
++      const full = forearm.length();
++      forearm.addScaledVector(axis, -forearm.dot(axis));
++      const across = forearm.length();
++      if (full <= 1e-6 || across <= 1e-6) break;
++      sure = across / full;
++      forearm.multiplyScalar(1 / across);
++      // Palm normal that lays the long axis on the forearm's direction:
++      // the forearm direction turned back by `phase` round the staff.
++      this._sideCross.crossVectors(axis, forearm);
++      this._sideTarget
++        .copy(forearm)
++        .multiplyScalar(cosPhase)
++        .addScaledVector(this._sideCross, -sinPhase)
++        .normalize();
++      found = true;
++      this._sideDir.copy(this._sideTarget);
++      this.computeSquareHandDirection(side, this._sideTarget, this._sideDir);
++      this._sideWrist.copy(gripPoint).addScaledVector(this._sideDir, -palmLength);
++    }
++
++    // Where the forearm lies along the staff, the roll nearest the hand's own
++    // neutral wrist: its calibrated palm normal under the forearm as it now
++    // stands, laid square to the staff. It moves with the arm, so a held hand
++    // does not wind round the forearm while the staff turns.
++    const rest =
++      side === "left" ? this.leftHandRestLocal : this.rightHandRestLocal;
++    let neutral = false;
++    if (rest) {
++      chain.middle.getWorldQuaternion(this._sideQuat).multiply(rest);
++      this._sideNeutral.copy(palmNormal).applyQuaternion(this._sideQuat);
++      this._sideNeutral.addScaledVector(axis, -this._sideNeutral.dot(axis));
++      if (this._sideNeutral.lengthSq() > 1e-8) {
++        this._sideNeutral.normalize();
++        neutral = true;
++      }
++    }
++    if (!found && !neutral) {
++      // Nothing to choose by: keep the last side, or the old medial roll.
++      if (state.valid) {
++        state.palm.addScaledVector(axis, -state.palm.dot(axis));
++        if (state.palm.lengthSq() > 1e-8) {
++          this._handSide.copy(state.palm.normalize());
++          state.chosen = true;
++        }
++      }
++      return;
++    }
++    if (!found) {
++      this._sideTarget.copy(this._sideNeutral);
++    } else if (neutral) {
++      const t = Math.max(
++        0,
++        Math.min(
++          1,
++          (sure - WRIST_SIDE_UNSURE_SINE) /
++            (WRIST_SIDE_SURE_SINE - WRIST_SIDE_UNSURE_SINE)
++        )
++      );
++      const weight = t * t * (3 - 2 * t);
++      if (weight < 1) {
++        const toLeast = Math.atan2(
++          this._sideCross
++            .crossVectors(this._sideNeutral, this._sideTarget)
++            .dot(axis),
++          Math.max(-1, Math.min(1, this._sideNeutral.dot(this._sideTarget)))
++        );
++        this._sideTarget
++          .copy(this._sideNeutral)
++          .applyAxisAngle(axis, weight * toLeast)
++          .normalize();
++      }
++    }
++
++    const palm = state.palm;
++    if (state.valid) {
++      palm.addScaledVector(axis, -palm.dot(axis));
++      if (palm.lengthSq() <= 1e-8) state.valid = false;
++      else palm.normalize();
++    }
++    if (!state.valid) {
++      palm.copy(this._sideTarget);
++      state.valid = true;
++    } else {
++      const angle = Math.atan2(
++        this._sideCross.crossVectors(palm, this._sideTarget).dot(axis),
++        Math.max(-1, Math.min(1, palm.dot(this._sideTarget)))
++      );
++      const step = WRIST_SIDE_TURN_RATE * this.wristSideDt;
++      const turn = Math.max(-step, Math.min(step, angle));
++      if (Math.abs(turn) > 1e-9) palm.applyAxisAngle(axis, turn).normalize();
++    }
++    this._handSide.copy(palm);
++    state.chosen = true;
++  }
++
++  /** Remember where the arm solve put the elbow, for the next side choice. */
++  private rememberWristSideElbow(
++    side: "left" | "right",
++    chain: BoneChain
++  ): void {
++    const state = side === "left" ? this.leftWristSide : this.rightWristSide;
++    chain.middle.getWorldPosition(state.elbow);
++    chain.root.getWorldPosition(this._sideOrigin);
++    state.elbow.sub(this._sideOrigin);
++    state.elbowValid = true;
 +  }
 +
 +  private computeSocketTarget(
@@ -37723,6 +38232,9 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +      side === "left" ? this._socketTargetLeft : this._socketTargetRight;
 +    if (side === "left") this.leftHandDirValid = false;
 +    else this.rightHandDirValid = false;
++    const wristSide =
++      side === "left" ? this.leftWristSide : this.rightWristSide;
++    wristSide.chosen = false;
 +    if (!palmLocal || worldPalmLength <= 1e-6) return out.copy(gripPoint);
 +    // Shift the IK target so the PALM, not the wrist joint, lands on the grip
 +    // point. computeHandDirection owns which way the wrist sits off the grip;
@@ -37731,6 +38243,8 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +    this.computeHandDirection(side, chain, gripPoint, staffQuat, dir);
 +    if (side === "left") this.leftHandDirValid = true;
 +    else this.rightHandDirValid = true;
++    wristSide.wristDir.copy(dir);
++    wristSide.wristDirValid = true;
 +    this._v1.copy(dir).multiplyScalar(worldPalmLength);
 +    return out.copy(gripPoint).sub(this._v1);
 +  }
@@ -38210,8 +38724,10 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +    this._q2.setFromUnitVectors(this._v1, this._v2);
 +
 +    // Resolve the free 180-degree roll the knuckle constraint leaves about the
-+    // staff. A square stance aims the palm NORMAL medially, which is what has
-+    // always kept two adjacent wrists out of each other's gap. Once the hug
++    // staff. A square stance rolls the palm NORMAL onto the side the socket
++    // chose (chooseWristSide: least wrist bend, kept between frames), so the
++    // wrist sits where the socket put it. A hand whose socket chose no side
++    // this frame keeps the old medial roll. Once the hug
 +    // engages, the roll instead swings the wrist-to-palm axis onto the same
 +    // hand direction the socket used, so the hand visibly rotates inward and
 +    // the palm lands on the grid grip rather than outboard of it.
@@ -38224,10 +38740,17 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
 +      .applyQuaternion(this._q2)
 +      .normalize();
 +    const medialSign = side === "left" ? 1 : -1;
-+    this._desiredPalmWorld
-+      .copy(this._bodyFrame.lateral)
-+      .multiplyScalar(medialSign)
-+      .normalize();
++    const wristSide =
++      side === "left" ? this.leftWristSide : this.rightWristSide;
++    if (wristSide.chosen) {
++      this._desiredPalmWorld.copy(wristSide.palm);
++    } else {
++      this._desiredPalmWorld
++        .copy(this._bodyFrame.lateral)
++        .multiplyScalar(medialSign)
++        .normalize();
++    }
++    wristSide.chosen = false;
 +    if (hugAmount > 1e-4 && handDirValid) {
 +      this._handRef
 +        .copy(palmLocal)
@@ -38312,7 +38835,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
  
    addLayer(layer: AnimationLayer): void {
      this.layers.set(layer.id, layer);
-@@ -689,6 +3708,20 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -689,6 +3971,20 @@ export class AvatarAnimator implements IAvatarAnimator {
      this.externalSpinePitchRad = radians;
    }
  
@@ -38333,7 +38856,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
    /** Debug toggle: disable pole vectors to compare old vs new elbow behavior */
    togglePoleVectors(): boolean {
      this._poleVectorsEnabled = !this._poleVectorsEnabled;
-@@ -696,10 +3729,18 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -696,10 +3992,18 @@ export class AvatarAnimator implements IAvatarAnimator {
        // Reset to default backward poles so difference is visible immediately
        this.leftPoleVector.set(0, 0, -1);
        this.rightPoleVector.set(0, 0, -1);
@@ -38352,7 +38875,7 @@ index c73bcabe86e07dd117e6f737532aea88ac9ec194..eb7b8c668307f87ddd140244bc5e108b
    /** Debug toggle: disable clavicle raise to compare old vs new shoulder behavior */
    toggleClavicleRaise(): boolean {
      this._clavicleRaiseEnabled = !this._clavicleRaiseEnabled;
-@@ -732,3 +3773,4 @@ export class AvatarAnimator implements IAvatarAnimator {
+@@ -732,3 +4036,4 @@ export class AvatarAnimator implements IAvatarAnimator {
      return this._spineTwistEnabled;
    }
  }

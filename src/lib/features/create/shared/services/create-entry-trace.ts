@@ -51,6 +51,8 @@ export function isEntryLayerLaidOut(layer: Element, method: string): boolean {
 }
 
 export type CreateEntryStage =
+  /** A tap that beat its workspace's code waited on the board until here. */
+  | "code-ready"
   | "layout-ready"
   | "panel-ready"
   | "pieces-ready"

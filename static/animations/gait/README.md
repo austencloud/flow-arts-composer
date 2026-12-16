@@ -2,7 +2,7 @@
 
 `gait-clips.json` is what the `GaitAnimator`
 (`src/lib/shared/3d/locomotion/gait/`) plays: one cycle each of a walk, a run,
-a run round a curve, a crouched walk and a crouched run, each of those but the
+a walk and a run round a curve, a crouched walk and a crouched run, each of those but the
 curve to the left and back too, a walk and a run up stairs, a standing and a crouched
 idle, two jumps, a fall, two landings, a slide, two rolls, four turns and a stop from a run. `gait-gestures.json` holds the gestures, and
 loads the first time one is asked for.
@@ -20,6 +20,7 @@ loads the first time one is asked for.
 | -------------- | -------------------------------- | ----------------------------------- | ------------------------------------------------------------------ |
 | walk           | `Standard_Walk.fbx`              | one cycle, 1.15 s, 1.73 m           | `d9daf2b6e6faff6c455e222181b79e63455068f0127a10f90ee90d2bea9b04c6` |
 | run            | `Slow_Run.fbx`                   | one cycle, 0.733 s, 2.20 m          | `7a93050ae3c581c03826b94ec7e50606264f905faee9a38911e10951063bbb3f` |
+| walkBend       | `Walking_Arc_Left.fbx`           | one cycle, 1.02 s, 1.58 m           | `60d86d051e6a0633c891d80e48c9a7fd659e47f564a53f4910049fa922d02cb1` |
 | runBend        | `Run_Forward_Arc_Left.fbx`       | one cycle, 0.733 s, 1.98 m          | `a76f5f30ca54b28c135671c60298a67923d86bf7ffe9dc3a228bddd9fc9853f7` |
 | crouchWalk     | `Crouch_Torch_Walk_Forward.fbx`  | one cycle, 1.10 s, 1.65 m           | `25914e0b7379334d55f75872910391acc7cbe2ea4448373d0acf51b82b2ae779` |
 | crouchRun      | `Crouched_Run.fbx`               | one cycle, 0.75 s, 1.95 m           | `abf47453b7ef3d78f81dd31f677858b85923712219f155e670193a99745d32ba` |
@@ -114,6 +115,15 @@ following, and no frame is drawn by hand.
   The lean is the hips', so it stays. The runner's own arms hang low in front
   of the thighs (5 cm in), and the other recorded runs round a curve lean too
   little at this speed or hold the hands still.
+- Walk round a curve: the same, from a walker going 1.55 m/s and turning 35
+  degrees a second. It plays in place of the walk as far as the body is pulled
+  to the side as hard, under the walk's own arms. Before it, the straight walk
+  stepped into the bend by code, and the inside thigh swung under the hanging
+  hand: 3.1 cm into it rounding a corner and 2.8 weaving on the cast's body;
+  now 1.6 and 1.8, under the straight walk's 1.9. Of the other recorded walks
+  round a curve, the two at this speed put the hand 2.9 to 6 cm in, and the
+  rest barely turn or go half as fast. Neither curve plays by steps: both were
+  recorded on level ground, and there the feet go on the steps.
 - Turns: which way the hips face and where they get to are kept beside the pose
   as the body's own way, so the body follows the recording. One side is
   recorded; the other is its mirror.

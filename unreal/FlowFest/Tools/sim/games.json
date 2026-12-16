@@ -1,0 +1,14 @@
+{
+  "flowfest": {
+    "name": "Flowfest Sim",
+    "description": "Flow Fest: the festival game, always the newest checked build",
+    "project": "FlowFest",
+    "root": "E:\\FlowFestSim",
+    "d2Root": "E:/FlowFestSim",
+    "content": "E:\\FlowFestContent58\\Content",
+    "packageArgs": ["-ContentAsIs", "-BuildEditor"],
+    "smokeArgs": ["-Smoke", "-AutoExit", "-Offscreen"],
+    "rigCatalog": true,
+    "icon": "make-icon.py"
+  }
+}

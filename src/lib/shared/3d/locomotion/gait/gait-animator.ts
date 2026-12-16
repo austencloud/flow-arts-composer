@@ -373,7 +373,7 @@ export class GaitAnimator {
   private rise = 0;
   private lift = 0;
   private readonly pitch: Spring = { x: 0, v: 0 };
-  /** How much of the run is the run round a curve: to the left positive, to the right negative. */
+  /** How hard the body is pulled to the side round a curve (m/s/s), to the left positive: so much of the walk or the run is its recording round one. */
   private readonly bend: Spring = { x: 0, v: 0 };
   private readonly sink: Spring = { x: 0, v: 0 };
   /** How far the hips are down for the planted feet's sake (m). */
@@ -466,6 +466,7 @@ export class GaitAnimator {
     const rig = GaitRig.on(root, this.clips.skeleton);
     if (!rig) return false;
     this.rig = rig;
+    rig.hangArms(this.clips.stand);
     this.feet = rig.legs.map((leg) => ({
       ...leg,
       held: false,
@@ -658,8 +659,8 @@ export class GaitAnimator {
     this.settle(step, changed && fromMove);
     this.stepGesture(step, frame);
 
-    spring(this.bend, this.move ? 0 : this.bendOf(frame.speed), BEND_HALF_LIFE, step);
-    this.bend.x = clamp(this.bend.x, -1, 1);
+    spring(this.bend, this.move ? 0 : this.turnRate * Math.max(0, frame.speed), BEND_HALF_LIFE, step);
+    this.bend.x = clamp(this.bend.x, -this.pulled("run"), this.pulled("run"));
     this.parts = this.move ? this.moveParts() : this.locomotionParts(this.phase);
     this.aimFeet(step);
     this.evaluate(this.now, 0);
@@ -1336,11 +1337,13 @@ export class GaitAnimator {
     for (const name of LOOPS) {
       const climb = climbs.get(name) ?? 0;
       const flat = (1 - on) * w * ahead * (legs.get(name) ?? 0);
-      // Round a curve, the run's legs and trunk are the recorded run round one; its arms stay the run's.
-      const bent = name === "run" ? flat * Math.abs(this.bend.x) : 0;
+      // Round a curve, the walk's and the run's legs and trunk are the recorded walk or run round one; their arms stay their own.
+      // Not by steps: those curves were on level ground, and there the feet go on the steps.
+      const bends = name === "walk" || name === "run" ? name : null;
+      const bent = bends ? flat * (1 - this.near) * Math.min(1, Math.abs(this.bend.x) / this.pulled(bends)) : 0;
       add(name, flat - bent + climb, (1 - on) * w * ahead * (arms.get(name) ?? 0) + climb, phase, this.phaseRate);
-      if (bent > 0) {
-        const clip = this.clips.runBend[this.bend.x > 0 ? "left" : "right"];
+      if (bends && bent > 0) {
+        const clip = this.clips[`${bends}Bend`][this.bend.x > 0 ? "left" : "right"];
         parts.push({ clip, weight: bent, arms: 0, floor: this.rig!.fit(clip).floor, at: phase, rate: this.phaseRate, faces: -bearing });
       }
       for (const [way, share] of ways) {
@@ -1420,7 +1423,7 @@ export class GaitAnimator {
     }
   }
 
-  /** A little into a change of speed. A bend's lean is the recorded runner's (`bendOf`). */
+  /** A little into a change of speed. A bend's lean is the recorded walker's or runner's. */
   private lean(dt: number): void {
     const rig = this.rig!;
     const on = this.move ? 0 : 1;
@@ -1434,11 +1437,10 @@ export class GaitAnimator {
     }
   }
 
-  /** How much of the run is the run round a curve: the body's pull to the side over the recorded runner's, to the left positive. */
-  private bendOf(speed: number): number {
-    const { turns = 0, distance, seconds } = this.clips.runBend.left;
-    const recorded = turns * (distance / seconds);
-    return recorded > 0 ? clamp((this.turnRate * Math.max(0, speed)) / recorded, -1, 1) : 0;
+  /** How hard the recorded walker or runner round a curve was pulled to the side (m/s/s). The body's own pull is `bend`, to the left positive. */
+  private pulled(name: "walk" | "run"): number {
+    const { turns = 0, distance, seconds } = this.clips[`${name}Bend`].left;
+    return Math.max(1e-3, turns * (distance / seconds));
   }
 
   // -------------------------------------------------------------- the feet

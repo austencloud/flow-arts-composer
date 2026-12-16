@@ -25,6 +25,7 @@
   import type { CompositionRecipe } from "#lib/shared/pictograph/prop/domain/prop-composition-recipes.js";
   import type { ViewerCustomColorPair } from "#lib/shared/sequence-viewer/domain/viewer-custom-colors.js";
   import { sizeArtScales } from "./prop-size-art";
+  import { resolvePropRenderKey } from "#lib/shared/pictograph/prop/domain/prop-look.js";
 
   let {
     propType,
@@ -52,6 +53,16 @@
   const standardProp = $derived(big ? toggleBigVariant(propType) : propType);
   const bigProp = $derived(big ? propType : toggleBigVariant(propType));
   const scales = $derived(sizeArtScales(standardProp));
+  // What each tile plays while a sequence runs (live-prop-tiles.ts): the
+  // prop at that size in its current look. One frame group keeps Big bigger.
+  function liveKey(prop: PropType): string {
+    return resolvePropRenderKey(prop, {
+      fanAppearance,
+      triangleGrip,
+      buugengStyle,
+      triadBuild,
+    });
+  }
   const options = $derived([
     {
       value: "standard",
@@ -76,8 +87,13 @@
   >
     {#snippet optionContent(id)}
       {@const isBig = id === "big"}
-      <span class="size-tile" data-testid={`prop-size-${id}`}>
-        <span class="size-art" aria-hidden="true">
+      <span
+        class="size-tile"
+        data-testid={`prop-size-${id}`}
+        data-live-prop={liveKey(isBig ? bigProp : standardProp)}
+        data-live-frame="size"
+      >
+        <span class="size-art" aria-hidden="true" data-live-art>
           <span
             class="size-pair"
             data-size-scale={isBig ? scales.big : scales.standard}

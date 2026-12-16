@@ -5,9 +5,11 @@
  * Create front door paints without any editor code. Fetched only when a card
  * was tapped, they arrived while the fade was already running: the fade landed
  * on a loading bar, then a spinner, then the panel. The front door warms them
- * ahead of the tap instead (one at a time on idle, or at once when a card is
- * pointed at), and the panel slot mounts through the same loaders, so a warmed
- * chunk is the module that mounts.
+ * ahead of the tap instead (one at a time on idle, or everything a method
+ * needs at once when its card is pointed at or pressed), and the panel slot
+ * mounts through the same loaders, so a warmed chunk is the module that
+ * mounts. A tap that still beats them waits on the board for them
+ * (`create-entry-wait.ts`).
  *
  * Construct has no entry: its panel is part of the layout chunk.
  */
@@ -16,8 +18,14 @@ import { whenMotionSettled } from "#lib/shared/foundation/utils/background-sched
 
 type ComponentModule = { default: Component<any> };
 
+// The layout is loaded two ways: the module loads it itself to mount it, and
+// the warms below load it ahead of a tap. Whichever gets there, it lands here,
+// so "the layout is in" has one owner.
 export const loadWorkspaceLayout = () =>
-  import("./StandardWorkspaceLayout.svelte");
+  import("./StandardWorkspaceLayout.svelte").then((module) => {
+    landed.add("layout");
+    return module;
+  });
 
 export const CREATE_METHOD_PANEL_LOADERS: Readonly<
   Record<string, () => Promise<ComponentModule>>
@@ -76,6 +84,27 @@ export function warmCreateMethod(methodId: string): Promise<unknown> {
 /** True once this method's panel chunk is in the browser's module map. */
 export function isCreateMethodWarm(methodId: string): boolean {
   return landed.has(methodId);
+}
+
+/**
+ * Everything a method's workspace needs before it can mount: the layout, the
+ * area under it and the method's panel, all at once. Resolves when each has
+ * landed or failed; a failed one is left to the mount, which owns its error.
+ */
+export function warmCreateEntry(methodId: string): Promise<void> {
+  return Promise.allSettled([
+    warmWorkspaceLayout(),
+    warmWorkspaceArea(),
+    warmCreateMethod(methodId),
+  ]).then(() => undefined);
+}
+
+/** True once everything `warmCreateEntry` loads for this method is in. */
+export function isCreateEntryWarm(methodId: string): boolean {
+  const panel = CREATE_METHOD_PANEL_LOADERS[methodId] ? methodId : "layout";
+  return (
+    landed.has("layout") && landed.has("workspace-area") && landed.has(panel)
+  );
 }
 
 /**

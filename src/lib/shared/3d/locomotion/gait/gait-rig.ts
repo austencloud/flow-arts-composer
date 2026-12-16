@@ -23,6 +23,15 @@ const SOLE_HALF = 0.04;
 const SOLE_HALF_MOST = 0.08;
 /** How far along the foot from the ball the skin counts toward its width there, at the clips' size (m). */
 const BALL_SPAN = 0.03;
+/**
+ * Standing, the least room each hand has beside its thigh (m), and the furthest the upper arms hang out from the clips'
+ * to give it (rad). The clips' performer was slimmer at the hips than some bodies, whose thighs the clips' hands then go
+ * into: Austen let their arms hang out that far, and no further (2026-12-14). On the cast's usual body it is 3 degrees.
+ */
+const HANG_ROOM = 0.0125;
+const HANG_MOST = 0.14;
+/** Where in a standing clip the room is looked at. */
+const HANG_SAMPLES = [0, 0.25, 0.5, 0.75];
 
 export interface Leg {
   side: GaitSide;
@@ -66,6 +75,12 @@ interface Binding {
   post: Quaternion;
 }
 
+/** One point of a body's skin: a mesh, and which of its vertices. */
+interface SkinPoint {
+  mesh: SkinnedMesh;
+  i: number;
+}
+
 interface Seen {
   toe: Vector3;
   ankle: Vector3;
@@ -87,6 +102,8 @@ export class GaitRig {
   readonly legs: [Leg, Leg];
   readonly spine: Object3D[];
   readonly scale: number;
+  /** How far both upper arms hang out from the clips' (rad): see `hangArms`. */
+  hang = 0;
 
   private readonly bones: Array<Binding | null> = [];
   private readonly hips: Object3D;
@@ -96,6 +113,8 @@ export class GaitRig {
   /** Every node from the hips down to the toes, parents first. */
   private readonly chain: Object3D[] = [];
   private readonly fits = new Map<GaitClip, ClipFit>();
+  /** Each upper arm: how a rotation went onto it as the body came, the way the body faces in the frame of the bone above it, and which way is out. */
+  private readonly arms: Array<{ binding: Binding; pre: Quaternion; ahead: Vector3; out: 1 | -1 }> = [];
 
   /** Null if the body has no such skeleton. It has to be standing in its rest pose. */
   static on(root: Object3D, skeleton: GaitSkeleton): GaitRig | null {
@@ -111,7 +130,7 @@ export class GaitRig {
   private constructor(
     readonly root: Object3D,
     private readonly skeleton: GaitSkeleton,
-    named: Map<string, Object3D>,
+    private readonly named: Map<string, Object3D>,
   ) {
     this.see();
     const toRoot = this.frame.clone().invert();
@@ -154,6 +173,12 @@ export class GaitRig {
       }
       this.bones.push({ node, pre, post: post.clone() });
     });
+    for (const [S, out] of [["Left", 1], ["Right", -1]] as const) {
+      const binding = this.bones[at(`${S}Arm`)];
+      if (!binding?.node.parent) continue;
+      const ahead = new Vector3(0, 0, 1).applyQuaternion(this.frameTurn).applyQuaternion(binding.node.parent.getWorldQuaternion(new Quaternion()).invert());
+      this.arms.push({ binding, pre: binding.pre.clone(), ahead, out });
+    }
 
     const length = (a: Vector3, b: Vector3, c: Vector3) => a.distanceTo(b) + b.distanceTo(c);
     const part = (n: string) => placeOf(named.get(n)!);
@@ -267,6 +292,108 @@ export class GaitRig {
       sides: [Math.max(sides[0], -half), Math.min(sides[1], half)] as [number, number],
     }));
     return { left: left!, right: right! };
+  }
+
+  /**
+   * Hang both upper arms out from the clips' just far enough that, standing as `clip` stands, each hand's skin is
+   * HANG_ROOM out past its thigh's, by the hand with less room. A body with room enough, or with no skin, keeps the
+   * clips' arms. It bends a joint the clips did not, the one place Austen allowed that (2026-12-14).
+   */
+  hangArms(clip: GaitClip): void {
+    this.setHang(0);
+    const skin = this.skinBeside();
+    if (!skin) return;
+    const { bearing } = this;
+    this.bearing = 0;
+    this.see();
+    const kept = this.bones.map((b) => b && b.node.quaternion.clone());
+    const hipsKept = this.hips.position.clone();
+    for (let tries = 0; tries < 4; tries++) {
+      const { room, drop } = this.roomBeside(clip, skin);
+      const need = HANG_ROOM - room;
+      if ((tries === 0 && need <= 0) || Math.abs(need) < 5e-4) break;
+      // Turning the arm about the shoulder takes the hand out by its drop below the shoulder times the angle.
+      this.setHang(clamp(this.hang + need / drop, 0, HANG_MOST));
+    }
+    this.bones.forEach((b, i) => b?.node.quaternion.copy(kept[i]!));
+    this.hips.position.copy(hipsKept);
+    this.bearing = bearing;
+    this.see();
+  }
+
+  private setHang(angle: number): void {
+    this.hang = angle;
+    for (const { binding, pre, ahead, out } of this.arms) binding.pre.copy(hangTurn.setFromAxisAngle(ahead, out * angle)).multiply(pre);
+  }
+
+  /** The skin of each hand, and beside each thigh (the thigh's and the hips'), each point with the bone that carries most of it. Null if it has none. */
+  private skinBeside(): Array<{ hand: SkinPoint[]; thigh: SkinPoint[]; shoulder: Object3D }> | null {
+    const below = (node: Object3D) => {
+      const all = new Set<Object3D>();
+      node.traverse((n) => all.add(n));
+      return all;
+    };
+    const sides = (["Left", "Right"] as const).map((S) => {
+      const hand = this.named.get(`${S}Hand`);
+      const thigh = this.named.get(`${S}UpLeg`);
+      const shoulder = this.named.get(`${S}Arm`);
+      return hand && thigh && shoulder ? { hands: below(hand), thighs: new Set([thigh, this.hips]), shoulder, hand: [] as SkinPoint[], thigh: [] as SkinPoint[] } : null;
+    });
+    if (sides.some((s) => !s)) return null;
+    this.root.traverseVisible((node) => {
+      const mesh = node as SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const index = mesh.geometry.getAttribute("skinIndex");
+      const weight = mesh.geometry.getAttribute("skinWeight");
+      if (!index || !weight) return;
+      for (let i = 0; i < index.count; i++) {
+        let most = weight.getX(i);
+        let by = index.getX(i);
+        for (const [w, b] of [[weight.getY(i), index.getY(i)], [weight.getZ(i), index.getZ(i)], [weight.getW(i), index.getW(i)]] as const) {
+          if (w > most) [most, by] = [w, b];
+        }
+        const bone = mesh.skeleton.bones[by];
+        if (!bone) continue;
+        for (const side of sides) {
+          if (side!.hands.has(bone)) side!.hand.push({ mesh, i });
+          if (side!.thighs.has(bone)) side!.thigh.push({ mesh, i });
+        }
+      }
+    });
+    return sides.every((s) => s!.hand.length && s!.thigh.length) ? sides.map((s) => ({ hand: s!.hand, thigh: s!.thigh, shoulder: s!.shoulder })) : null;
+  }
+
+  /** Standing as `clip` stands, the least room any hand has out past its thigh at its own height (m), and that hand's drop below its shoulder (m). */
+  private roomBeside(clip: GaitClip, skin: NonNullable<ReturnType<GaitRig["skinBeside"]>>): { room: number; drop: number } {
+    const toRoot = this.frame.clone().invert();
+    const { bones } = this.skeleton;
+    const place = (p: Vector3) => p.applyMatrix4(toRoot);
+    const skinned = ({ mesh, i }: SkinPoint) => place(mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+    let worst = { room: Infinity, drop: 1 };
+    for (const at of HANG_SAMPLES) {
+      this.bones.forEach((bone, i) => bone?.node.quaternion.copy(bone.pre).multiply(sampleTurn(clip, at, i, bones.length, sampled)).multiply(bone.post));
+      this.putHips(this.hipsIn(clip, at, 0, hipsAt));
+      this.root.updateWorldMatrix(false, true);
+      const left = place(this.legs[0].thigh.getWorldPosition(new Vector3()));
+      const right = place(this.legs[1].thigh.getWorldPosition(new Vector3()));
+      const middle = left.clone().add(right).multiplyScalar(0.5);
+      const across = left.clone().sub(right).setY(0).normalize();
+      skin.forEach(({ hand, thigh, shoulder }, k) => {
+        const out = (p: Vector3) => p.clone().sub(middle).dot(across) * (k === 0 ? 1 : -1);
+        const hands = hand.map(skinned);
+        const low = Math.min(...hands.map((p) => p.y));
+        const high = Math.max(...hands.map((p) => p.y));
+        const inner = hands.reduce((a, b) => (out(b) < out(a) ? b : a));
+        let outer = -Infinity;
+        for (const point of thigh) {
+          const p = skinned(point);
+          if (p.y >= low && p.y <= high) outer = Math.max(outer, out(p));
+        }
+        const room = out(inner) - outer;
+        if (room < worst.room) worst = { room, drop: Math.max(0.2, place(shoulder.getWorldPosition(new Vector3())).y - inner.y) };
+      });
+    }
+    return worst;
   }
 
   /** Look where the body is now. */
@@ -495,3 +622,4 @@ const down = new Vector3();
 const shinTo = new Vector3();
 const bent = new Vector3();
 const parentQ = new Quaternion();
+const hangTurn = new Quaternion();

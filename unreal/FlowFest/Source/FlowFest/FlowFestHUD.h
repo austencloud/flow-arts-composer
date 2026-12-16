@@ -19,5 +19,9 @@ private:
     void DrawLabel(const FString& Text, FLinearColor Color, float X, float Y, UFont* Font, float Scale);
     void DrawWardrobe(class AFlowFestCharacter* Traveler);
     FName Hovered;
+    // Installed copy: the date of the build the Start menu opens, read once from BuildInfo.txt beside the game.
+    FString BuildLine;
+    bool bBuildLineRead = false;
+    const FString& GetBuildLine();
     int32 PropPage = 0;
 };

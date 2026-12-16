@@ -32,6 +32,20 @@ module.exports = {
       windowsHide: true,
     },
     {
+      // Keeps the Start menu's Flowfest Sim on the newest checked build: every
+      // 10 minutes, if local main's game code or the content store changed,
+      // builds on d2, copies it home, swaps it in while the game is closed.
+      // Log: E:\FlowFestSim\update.log. Owner: the Flow Fest Sim desk.
+      name: "flowfest-sim-update",
+      script: "unreal/FlowFest/Tools/sim/update-watch.mjs",
+      cwd: __dirname,
+      autorestart: true,
+      min_uptime: 10000,
+      restart_delay: 30000,
+      kill_timeout: 5000,
+      windowsHide: true,
+    },
+    {
       // Laptop-only backup tunnel: dev2.tkaflowarts.com -> this machine's
       // :5173. Not auto-started by `pm2 start ecosystem.config.cjs` on other
       // machines unless explicitly started: pm2 start ecosystem.config.cjs --only tka-tunnel2

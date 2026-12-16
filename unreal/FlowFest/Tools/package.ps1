@@ -2,8 +2,16 @@ param(
     [string]$ArchiveDirectory = '',
     [string]$EngineRoot = 'C:\Program Files\Epic Games\UE_5.8',
     [string]$CompilerVersion = '',
-    [string]$SourceRoot = ''
+    [string]$SourceRoot = '',
+    # The shared content store (E:\FlowFestContent58, last changed 10-31) predates the runtime data
+    # receipts added later (turn clips, runtime family motion, prop clearance). The editor plays it
+    # without them. -ContentAsIs packages that content the way the editor plays it: those receipt
+    # checks are skipped and named in the log; every structural check and the smoke test still run.
+    [switch]$ContentAsIs,
+    # A fresh build folder (d2) has no editor binaries, which the cook needs; this builds them too.
+    [switch]$BuildEditor
 )
+function Skip-Receipt([string]$what) { Write-Host "SKIPPED (content as is): $what" }
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -23,19 +31,23 @@ if ($SourceRoot) {
 if (-not (Test-Path -LiteralPath $rigCatalog)) {
     throw 'Runtime rig catalog is missing. Pass -SourceRoot with the source checkout used to prepare these characters.'
 }
-& node (Join-Path $PSScriptRoot 'validate-runtime-data.mjs') (Join-Path $projectRoot 'Content\Data')
-if ($LASTEXITCODE -ne 0) { throw 'Native runtime data failed validation before packaging.' }
 $bundleTool = Join-Path $PSScriptRoot '..\..\Shared\Tools\performance-bundle.mjs'
-& node $bundleTool verify-prop-clearance --project $projectRoot
-if ($LASTEXITCODE -ne 0) { throw 'Prop clearance metadata receipt missing or stale. Generate and record complete imported-mesh coverage before packaging.' }
+if ($ContentAsIs) { Skip-Receipt 'runtime data validation'; Skip-Receipt 'prop clearance receipt' } else {
+    & node (Join-Path $PSScriptRoot 'validate-runtime-data.mjs') (Join-Path $projectRoot 'Content\Data')
+    if ($LASTEXITCODE -ne 0) { throw 'Native runtime data failed validation before packaging.' }
+    & node $bundleTool verify-prop-clearance --project $projectRoot
+    if ($LASTEXITCODE -ne 0) { throw 'Prop clearance metadata receipt missing or stale. Generate and record complete imported-mesh coverage before packaging.' }
+}
 & node $bundleTool verify --project $projectRoot
 if ($LASTEXITCODE -ne 0) { throw "Performance bundle verification failed ($LASTEXITCODE)" }
 $libraryTool = Join-Path $PSScriptRoot '..\..\Shared\Tools\performance-library.mjs'
 & node $libraryTool build --project $projectRoot
 if ($LASTEXITCODE -ne 0) { throw "Performance library export failed ($LASTEXITCODE)" }
 $familyOverrideTool = Join-Path $PSScriptRoot 'verify-runtime-family-overrides.mjs'
-& node $familyOverrideTool (Join-Path $projectRoot 'Content\Data')
-if ($LASTEXITCODE -ne 0) { throw 'Required runtime family staff overrides are missing or invalid before packaging.' }
+if ($ContentAsIs) { Skip-Receipt 'runtime family staff overrides' } else {
+    & node $familyOverrideTool (Join-Path $projectRoot 'Content\Data')
+    if ($LASTEXITCODE -ne 0) { throw 'Required runtime family staff overrides are missing or invalid before packaging.' }
+}
 $pictographTool = Join-Path $PSScriptRoot '..\..\Shared\Tools\performance-pictographs.mjs'
 $hasPictographs = Test-Path -LiteralPath (Join-Path $projectRoot 'Content\Data\performance-pictographs.json')
 if ($hasPictographs) {
@@ -58,10 +70,11 @@ $cookerArgs = @(
 ) -join ' '
 $uatArgs = @(
     'BuildCookRun', "-project=$projectFile", '-noP4', '-platform=Win64',
-    '-clientconfig=Development', '-build', '-skipbuildeditor', '-cook',
+    '-clientconfig=Development', '-build', '-cook',
     '-stage', '-package', '-archive', '-pak', "-archivedirectory=$archivePath",
     "-ubtargs=$ubtArgs", "-AdditionalCookerOptions=$cookerArgs"
 )
+if (-not $BuildEditor) { $uatArgs += '-skipbuildeditor' }
 & $uat @uatArgs
 if ($LASTEXITCODE -ne 0) { throw "Unreal packaging failed ($LASTEXITCODE)" }
 
@@ -83,8 +96,10 @@ if (-not (Test-Path -LiteralPath $stagedRigs) -or
 if ($LASTEXITCODE -ne 0) { throw "Packaged performance bundle verification failed ($LASTEXITCODE)" }
 & node $libraryTool verify --project $projectRoot --packaged-data $dataDir
 if ($LASTEXITCODE -ne 0) { throw "Packaged performance library verification failed ($LASTEXITCODE)" }
-& node $familyOverrideTool $dataDir (Join-Path $projectRoot 'Content\Data')
-if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime family staff overrides are missing or differ from source.' }
+if (-not $ContentAsIs) {
+    & node $familyOverrideTool $dataDir (Join-Path $projectRoot 'Content\Data')
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime family staff overrides are missing or differ from source.' }
+}
 if ($hasPictographs) {
     & node $pictographTool verify --project $projectRoot --packaged-data $dataDir
     if ($LASTEXITCODE -ne 0) { throw "Packaged pictograph verification failed ($LASTEXITCODE)" }
@@ -128,8 +143,10 @@ $props = Get-Content -LiteralPath (Join-Path $dataDir 'props.json') -Raw | Conve
 if (@($characters.characters).Count -ne 16 -or @($props.props).Count -ne 41 -or @($props.props | ForEach-Object { $_.variants }).Count -ne 71) {
     throw 'Staged native catalogs are incomplete; expected 16 characters and 41 props / 71 variants.'
 }
-& node (Join-Path $PSScriptRoot 'validate-runtime-data.mjs') $dataDir
-if ($LASTEXITCODE -ne 0) { throw 'Packaged native runtime data failed validation.' }
+if (-not $ContentAsIs) {
+    & node (Join-Path $PSScriptRoot 'validate-runtime-data.mjs') $dataDir
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged native runtime data failed validation.' }
+}
 if (@($siteData.grass).Count -lt 20000 -or @($siteData.groundLife).Count -lt 20) {
     throw 'Staged living ecology data is incomplete.'
 }

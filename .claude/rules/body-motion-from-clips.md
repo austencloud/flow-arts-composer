@@ -32,6 +32,10 @@ notation and is not covered.
 3. Code may choose a clip, blend clips, match speed, hold a planted foot, and
    ease between poses. Code does not invent a pose, a joint curve, a gait, or a
    rule that bends a joint the clip did not bend.
+   One exception, Austen's yes on 2026-12-14: where a body's thighs crowd the
+   clips' hanging hands, both upper arms hang out from the clips' just far
+   enough to clear them (`GaitRig.hangArms`, about 3 degrees on the cast's
+   usual body, none on a slim one). It covers nothing else.
 4. Look at the bare clip on the product's body before adding anything to it,
    from the side and from the front, hands included. If the bare clip looks
    better than what the app draws, the fault is in the app.

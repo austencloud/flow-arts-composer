@@ -82,7 +82,8 @@ export interface GaitSkeleton {
 
 export interface GaitClipSet extends Record<GaitName | IdleName | ClimbName, GaitClip> {
   skeleton: GaitSkeleton;
-  /** The run round a curve to its left, and its mirror round one to its right. */
+  /** The walk and the run round a curve to their left, and their mirrors round one to their right. */
+  walkBend: Record<GaitSide, GaitClip>;
   runBend: Record<GaitSide, GaitClip>;
   /** The same steps going another way than the body faces: to its right, the mirror of those to its left. */
   bearings: Record<GaitBearing, Record<GaitName, GaitClip>>;
@@ -114,7 +115,7 @@ interface BakedClip {
 export interface BakedGaitClips {
   version: number;
   skeleton: GaitSkeleton;
-  clips: Record<GaitName | `${GaitName}${"Left" | "Back"}` | IdleName | ClimbName | MoveName | "runBend", BakedClip>;
+  clips: Record<GaitName | `${GaitName}${"Left" | "Back"}` | IdleName | ClimbName | MoveName | "walkBend" | "runBend", BakedClip>;
 }
 
 export interface BakedGestures {
@@ -153,8 +154,9 @@ function decode(c: BakedClip): GaitClip {
 
 export function decodeGaitClips(baked: BakedGaitClips): GaitClipSet {
   const { skeleton, clips } = baked;
-  const { walk, run, crouchWalk, crouchRun, stand, crouch, stairsUp, stairsUpRun, runBend, ...others } = clips;
+  const { walk, run, crouchWalk, crouchRun, stand, crouch, stairsUp, stairsUpRun, walkBend, runBend, ...others } = clips;
   const { walkLeft, runLeft, crouchWalkLeft, crouchRunLeft, walkBack, runBack, crouchWalkBack, crouchRunBack, ...rest } = others;
+  const walkBent = decode(walkBend);
   const bend = decode(runBend);
   const left = { walk: decode(walkLeft), run: decode(runLeft), crouchWalk: decode(crouchWalkLeft), crouchRun: decode(crouchRunLeft) };
   const moves = Object.fromEntries(Object.entries(rest).map(([name, c]) => [name, decode(c)])) as Record<MoveName, GaitClip>;
@@ -168,6 +170,7 @@ export function decodeGaitClips(baked: BakedGaitClips): GaitClipSet {
     crouch: decode(crouch),
     stairsUp: decode(stairsUp),
     stairsUpRun: decode(stairsUpRun),
+    walkBend: { left: walkBent, right: mirrorCycle(skeleton, walkBent) },
     runBend: { left: bend, right: mirrorCycle(skeleton, bend) },
     bearings: {
       left,

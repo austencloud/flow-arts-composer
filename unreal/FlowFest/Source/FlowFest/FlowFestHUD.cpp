@@ -6,6 +6,10 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "UObject/ConstructorHelpers.h"
 
 AFlowFestHUD::AFlowFestHUD()
@@ -25,9 +29,30 @@ void AFlowFestHUD::DrawLabel(const FString& Text, FLinearColor Color, float X, f
     Canvas->DrawItem(Item);
 }
 
+const FString& AFlowFestHUD::GetBuildLine()
+{
+    // The installer writes one line ("Built Dec 15, 3:40 PM") into the packaged project folder.
+    // Editor runs and hand-made packages have no file and show nothing.
+    if (!bBuildLineRead)
+    {
+        bBuildLineRead = true;
+        FString Raw;
+        if (FFileHelper::LoadFileToString(Raw, *FPaths::Combine(FPaths::ProjectDir(), TEXT("BuildInfo.txt"))))
+        {
+            TArray<FString> Lines;
+            Raw.ParseIntoArrayLines(Lines, true);
+            if (Lines.Num() > 0) BuildLine = Lines[0].TrimStartAndEnd().Left(60);
+        }
+    }
+    return BuildLine;
+}
+
 void AFlowFestHUD::DrawHUD()
 {
     Super::DrawHUD();
+    // -FlowFestCleanShot: pictures of the world with no panels (menu pictures, promo stills).
+    static const bool bCleanShot = FParse::Param(FCommandLine::Get(), TEXT("FlowFestCleanShot"));
+    if (bCleanShot) return;
     if (!Canvas || !PlayerOwner || !GEngine) return;
     AFlowFestCharacter* Traveler = Cast<AFlowFestCharacter>(PlayerOwner->GetPawn());
     if (!Traveler) return;
@@ -84,6 +109,10 @@ void AFlowFestHUD::DrawHUD()
         StatusX + 16.f * Scale, Pad + 81.f * Scale, Small, 1.12f * Scale);
     DrawLabel(FString::Printf(TEXT("HUNGER  %d%%"), FMath::RoundToInt(Traveler->Hunger)), Muted,
         StatusX + 16.f * Scale, Pad + 106.f * Scale, Small, 1.12f * Scale);
+    if (!GetBuildLine().IsEmpty())
+    {
+        DrawLabel(GetBuildLine(), FLinearColor(Muted.R, Muted.G, Muted.B, .55f), StatusX + 16.f * Scale, Pad + 151.f * Scale, Small, .92f * Scale);
+    }
     const FString NearbyIntent = Traveler->GetNearbyIntent();
     if (!NearbyIntent.IsEmpty())
     {

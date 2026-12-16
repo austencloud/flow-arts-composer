@@ -440,8 +440,10 @@
 
   <!-- Composer -->
   {#if conversation?.id}
+    <!-- The composer reads this id once more while it is torn down, when the
+         conversation is already null. An unguarded read crashes the app. -->
     <MessageComposer
-      conversationId={conversation.id}
+      conversationId={conversation?.id ?? ""}
       lastEditableMessage={lastEditableOwnMessage}
     />
   {/if}

@@ -520,6 +520,13 @@ export interface EntryFlightPlayer {
   morph?(request: { to: HTMLElement; duration: number }): Animation[];
   /** A lifted copy is waiting for its morph. */
   isRiding?(): boolean;
+  /**
+   * While a tap waits on the board for its workspace's code, the button's
+   * icon turns in place as it will on the ride; `lift` picks the turn up.
+   */
+  turnInPlace?(button: HTMLElement): void;
+  /** The turn in place comes to rest (the wait was dropped). */
+  restInPlace?(): void;
   /** Gone at once. */
   clear(): void;
   /** Gone from where it is on screen. */
@@ -1224,6 +1231,24 @@ export function createEntryChoreography(
     },
 
     /**
+     * The card's preview button that `depart` would lift for this tap, or
+     * null when the entry would not ride one: reduced motion, a method with
+     * no `source`, a card not showing the button, or a stage that cannot lift.
+     */
+    ridingButton(
+      methodId: string,
+      tapped: HTMLElement,
+      player: EntryFlightPlayer | null
+    ): HTMLElement | null {
+      const source = LANDINGS[methodId]?.source;
+      if (!source || !player?.lift || reducedMotion()) return null;
+      if (!tapped.closest(".front-door")) return null;
+      const button = tapped.querySelector<HTMLElement>(source.preview);
+      const box = button?.getBoundingClientRect();
+      return button && box && box.width > 0 && box.height > 0 ? button : null;
+    },
+
+    /**
      * Starts the board clearing: the other cards file into their drawers, the
      * tapped card's name files into its own, and the card starts shrinking.
      * False under reduced motion; the caller then enters as it always has.
@@ -1299,11 +1324,11 @@ export function createEntryChoreography(
         : null;
       lifted = Boolean(
         previewButton &&
-          player?.lift?.({
-            button: previewButton,
-            toward: centre(boardBox),
-            holdMs: SOURCE_HOLD_CAP_MS,
-          })
+        player?.lift?.({
+          button: previewButton,
+          toward: centre(boardBox),
+          holdMs: SOURCE_HOLD_CAP_MS,
+        })
       );
 
       // The rest goes out a frame later, as `depart` says. Every box it needs was

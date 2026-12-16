@@ -49,6 +49,7 @@
     source,
     lastUsedMode = null,
     enteringMethodId = null,
+    waitingMethodId = null,
     departing = false,
     onWarm,
     onSelect,
@@ -60,6 +61,8 @@
     /** The method a tap is entering while its workspace gets ready. Its card
      *  keeps the pressed look so the wait reads as the tap being taken. */
     enteringMethodId?: string | null;
+    /** The method a tap is waiting on, its workspace's code still loading. */
+    waitingMethodId?: string | null;
     /** The board is clearing for a choreographed entry and takes no more taps. */
     departing?: boolean;
     /** Fetch a method's code ahead of the tap, once a card is pointed at. */
@@ -326,6 +329,7 @@
             type="button"
             class="method-card"
             class:entering={method.id === enteringMethodId}
+            data-entry-wait={method.id === waitingMethodId ? "" : undefined}
             data-method-id={method.id}
             style:--method-color={method.color ?? "var(--theme-accent)"}
             aria-label={accessibleName(method)}
@@ -1150,9 +1154,11 @@
   }
 
   /* The tapped card while its workspace gets ready: the pressed tint over
-     the whole card and the hover ring around it. Written to outrank every
+     the whole card and the hover ring around it, and the press's dip held
+     (a tap can wait here for its workspace's code). Written to outrank every
      tier's resting background, so the tap reads as taken at any width. */
   .method-index .method-item .method-card.entering {
+    transform: scale(0.97);
     background: color-mix(
       in srgb,
       var(--method-color) 22%,
@@ -1165,12 +1171,22 @@
     );
   }
 
+  /* A tap waiting on the board for its workspace's code stops the previews,
+     and a scene cut mid-run fades through its tint, taking the button away
+     while its dice turns (CreateEntryFlight's turnInPlace). Important author
+     styles outrank animations, so the waiting card's scene stays in view and
+     only settles on its finished picture. */
+  .method-card[data-entry-wait] .method-stage :global(.scene) {
+    opacity: 1 !important;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .method-card {
       transition: none;
     }
 
-    .method-card:active {
+    .method-card:active,
+    .method-index .method-item .method-card.entering {
       transform: none;
     }
   }

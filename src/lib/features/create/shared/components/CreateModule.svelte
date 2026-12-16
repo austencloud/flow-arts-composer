@@ -91,8 +91,11 @@
     startCreateEntryTrace,
     type CreateEntryTrace,
   } from "../services/create-entry-trace";
+  import { createEntryWait } from "../services/create-entry-wait";
   import {
+    isCreateEntryWarm,
     loadWorkspaceLayout as importWorkspaceLayout,
+    warmCreateEntry,
     warmCreateMethod,
     warmInIdleSequence,
     warmWorkspaceArea,
@@ -298,6 +301,11 @@
   // workspace has mounted and drawn, then crossfades once onto it.
   const methodEntry = createMethodEntryState();
   let entryTrace = $state.raw<CreateEntryTrace | null>(null);
+  /**
+   * When the entry's hold started: the tap, or for a tap that waited on the
+   * board for its code, the departure. The trace still times from the tap.
+   */
+  let entryClockFrom = $state(0);
   let entryCapReached = $state(false);
   /** How long this entry may hold the board (`holdsLong` raises it). */
   let entryCapMs = $state(CREATE_ENTRY_HOLD_CAP_MS);
@@ -307,6 +315,18 @@
   // Tapping a method makes it the last used one. Its badge stays where it was
   // until the board is out of sight, or it pops onto the card just tapped.
   let lastUsedAtTap = $state<string | null>(null);
+  // A tap that beats its workspace's code waits on the board, the card
+  // pressed and its button's dice turning, instead of lifting the button over
+  // an emptied board to drift until the code arrives (`create-entry-wait.ts`).
+  const entryWait = createEntryWait({
+    isWarm: isCreateEntryWarm,
+    warm: warmCreateEntry,
+    capMs: SOURCE_HOLD_CAP_MS,
+  });
+
+  /** `entryWait.waitingFor` for the board to show. */
+  let boardWaitMethod = $state<string | null>(null);
+
   // Outlives entryTrace, which ends with the crossfade: the arrival runs on.
   let beatTrace: CreateEntryTrace | null = null;
   const entryChoreography = createEntryChoreography((beat) => {
@@ -325,7 +345,7 @@
       picturesReady: methodEntry.picturesReady,
       // A card splitting into the pieces goes as soon as they exist.
       openOnPieces: boardDeparting,
-      elapsedMs: trace ? performance.now() - trace.tapAt : 0,
+      elapsedMs: trace ? performance.now() - entryClockFrom : 0,
       capMs: entryCapMs,
     });
   });
@@ -341,6 +361,7 @@
     entryCapMs = CREATE_ENTRY_HOLD_CAP_MS;
     lastUsedAtTap = lastUsedCreateMode;
     entryTrace = startCreateEntryTrace(methodId, () => entryLayer);
+    entryClockFrom = entryTrace.tapAt;
     beatTrace = entryTrace;
   }
 
@@ -349,10 +370,11 @@
   $effect(() => {
     const trace = entryTrace;
     const capMs = entryCapMs;
+    const from = entryClockFrom;
     if (!trace) return;
     const handle = setTimeout(
       () => (entryCapReached = true),
-      Math.max(0, capMs - (performance.now() - trace.tapAt))
+      Math.max(0, capMs - (performance.now() - from))
     );
     return () => clearTimeout(handle);
   });
@@ -399,7 +421,14 @@
   $effect(() => {
     const decision = entryDecision;
     const trace = untrack(() => entryTrace);
-    if (decision.source === "workspace" && enteredSource === "door") {
+    // A tap still waiting on the board when it closes was abandoned, not
+    // entered (the effect below drops it).
+    const waiting = untrack(() => boardWaitMethod) !== null;
+    if (
+      decision.source === "workspace" &&
+      enteredSource === "door" &&
+      !waiting
+    ) {
       trace?.swap(decision.cappedOut);
       untrack(() => {
         if (entryLayer && entryFlight) {
@@ -408,6 +437,19 @@
       });
     }
     enteredSource = decision.source;
+  });
+
+  // Leaving the board while a tap waits for its code drops the wait.
+  $effect(() => {
+    if (!navigationState.isCreateFrontDoorOpen) {
+      untrack(() => {
+        if (!entryWait.waitingFor) return;
+        dropBoardWait();
+        entryTrace?.cancel();
+        entryTrace = null;
+        methodEntry.finish();
+      });
+    }
   });
 
   // Back on the board before the fade finished, the entry is abandoned.
@@ -423,7 +465,10 @@
     }
   });
 
-  $effect(() => () => entryChoreography.dispose());
+  $effect(() => () => {
+    dropBoardWait();
+    entryChoreography.dispose();
+  });
 
   function handleWorkspaceSettled(source: "first" | "second"): void {
     if (source !== "second" || !entryTrace) return;
@@ -1121,11 +1166,46 @@
     error = null;
   }
 
+  function dropBoardWait(): void {
+    if (!entryWait.waitingFor) return;
+    entryWait.cancel();
+    boardWaitMethod = null;
+    entryFlight?.restInPlace?.();
+  }
+
   function handleCreateMethodSelected(
     methodId: string,
     card: HTMLElement
   ): void {
+    // A second tap on the card already waiting changes nothing.
+    if (entryWait.waitingFor === methodId) return;
+    dropBoardWait();
     beginMethodEntry(methodId);
+    const button = entryChoreography.ridingButton(methodId, card, entryFlight);
+    if (!button) {
+      departFromBoard(methodId, card);
+      return;
+    }
+    // `go` runs inside `request` when the code is already in.
+    let waited = false;
+    waited = entryWait.request(methodId, () => {
+      if (waited) {
+        boardWaitMethod = null;
+        // The hold counts from here, so a long wait cannot cap the entry out
+        // the moment the board clears.
+        entryTrace?.stage("code-ready");
+        entryClockFrom = performance.now();
+        entryCapReached = false;
+      }
+      departFromBoard(methodId, card);
+    });
+    if (waited) {
+      boardWaitMethod = methodId;
+      entryFlight?.turnInPlace?.(button);
+    }
+  }
+
+  function departFromBoard(methodId: string, card: HTMLElement): void {
     // The clearing has to reach the compositor before the workspace's mount
     // takes the thread, or it would stand still until the mount is done; the
     // choreography says when it has.
@@ -1448,8 +1528,9 @@
     source={navigationState.createFrontDoorSource}
     lastUsedMode={entryTrace ? lastUsedAtTap : lastUsedCreateMode}
     enteringMethodId={entryTrace?.method ?? null}
+    waitingMethodId={boardWaitMethod}
     departing={boardDeparting}
-    onWarm={warmCreateMethod}
+    onWarm={(methodId) => void warmCreateEntry(methodId)}
     onSelect={handleCreateMethodSelected}
   />
 {/snippet}

@@ -18,7 +18,9 @@
   - The button (Generate): a copy of the card's preview button lifts off at
     the tap, drifts while the workspace mounts with its dice tumbling, and
     grows into the workspace's real button (`lift`, `morph`). Its box moves
-    like the plate; its icon and word ride at one uniform scale.
+    like the plate; its icon and word ride at one uniform scale. A tap that
+    beat the workspace's code waits on the board first, with the card's own
+    icon turning in place (`turnInPlace`); the lift carries the turn on.
 -->
 <script lang="ts">
   import type { EmanateRect } from "#lib/shared/transitions/emanate.js";
@@ -47,6 +49,13 @@
   let landing: Animation[] = [];
   /** The preview button the copy stands in for, hidden while it rides. */
   let lifted: HTMLElement | null = null;
+  /**
+   * The card's own icon turning while its tap waits for the workspace's code
+   * (`turnInPlace`). Not part of `clear`: the entry before this one clears the
+   * layer as the lift starts, and the lift has to read this turn first.
+   */
+  let turning: Animation | null = null;
+  let settling: Animation | null = null;
 
   export function clear(): void {
     for (const animation of [...filing, ...condensing, ...riding, ...landing])
@@ -244,6 +253,40 @@
   }
 
   /**
+   * The button's icon turns in place, in the ride's own quarter turns, while
+   * the tap waits on the board. Nothing else on the card moves.
+   */
+  export function turnInPlace(button: HTMLElement): void {
+    stopTurning();
+    const icon = button.querySelector<HTMLElement>("i, svg");
+    if (!icon) return;
+    turning = icon.animate(tumbleFrames(), tumbleTiming());
+  }
+
+  /**
+   * The icon turning in place rolls on to upright and stops there, as the
+   * ride's icon does as it lands.
+   */
+  export function restInPlace(): void {
+    const icon = (turning?.effect as KeyframeEffect | null)?.target;
+    if (!turning || !(icon instanceof HTMLElement)) return;
+    const angle = rotationOf(icon);
+    stopTurning();
+    if (angle === 0) return;
+    settling = icon.animate(
+      [{ transform: `rotate(${angle}deg)` }, { transform: "rotate(360deg)" }],
+      { duration: DURATION.dramatic, easing: EASE_STANDARD_OUT }
+    );
+  }
+
+  function stopTurning(): void {
+    turning?.cancel();
+    turning = null;
+    settling?.cancel();
+    settling = null;
+  }
+
+  /**
    * Lifts a button off the tapped card: a copy of it, in its green and its
    * corners with its icon and word, takes its place in this layer and drifts
    * toward `toward`, slowing and never quite stopping, while its icon tumbles
@@ -316,8 +359,22 @@
     );
 
     riding = [hidden, drift];
+    // A tap that waited on the board had the card's icon turning in place:
+    // the copy's turn carries on from the same point, with no snap upright.
+    const turnedFor =
+      turning &&
+      button.contains(
+        (turning.effect as KeyframeEffect | null)?.target as Node | null
+      )
+        ? turning.currentTime
+        : null;
+    stopTurning();
     const icon = rideIcon();
-    if (icon) riding.push(icon.animate(tumbleFrames(), tumbleTiming()));
+    if (icon) {
+      const tumble = icon.animate(tumbleFrames(), tumbleTiming());
+      if (turnedFor !== null) tumble.currentTime = turnedFor;
+      riding.push(tumble);
+    }
     return true;
   }
 

@@ -5,6 +5,10 @@
 
   Optional per-hand picking: pass handProps to put the Both / Left / Right
   choice at the top (HandPropToolbar).
+
+  Live tiles: while a sequence is loaded in the app's main player, every tile
+  plays it with that tile's prop (live-prop-tiles.ts). With no sequence, or
+  for a visitor who asked their device for less motion, the tiles stay still.
   Parent controls which prop is selected and handles the selection callback.
 -->
 <script lang="ts">
@@ -22,6 +26,9 @@
     type HandPropToolbarProps,
   } from "./HandPropToolbar.svelte";
   import type { FanAppearance } from "#lib/shared/pictograph/prop/domain/fan-appearance.js";
+  import { peekAnimationPlaybackController } from "#lib/shared/animation-engine/get-animation-playback-controller.js";
+  import { LivePropTiles } from "./live-prop-tiles.js";
+  import { mirrorPlayback } from "./live-prop-motion.js";
 
   let {
     isOpen = $bindable(false),
@@ -110,6 +117,63 @@
 
   const placement = $derived(isSideBySide ? "right" : "bottom");
 
+  // Whether the tiles play: decided as the sheet opens, so the layout is
+  // settled before the sheet slides in rather than jumping once it has.
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+  const live = $derived(
+    isOpen &&
+      !reducedMotion &&
+      (peekAnimationPlaybackController()?.getMirror() ?? null) !== null
+  );
+  // A short bottom sheet whose tiles play folds its header into the grid's
+  // Colors and Styles row (Wren's call, 2026-12-12): about 60 px more for
+  // the tiles, which need more room moving than standing still.
+  const folded = $derived(
+    live && shortSheet && !isDrilled && placement === "bottom"
+  );
+  // A styles or details page folds too: its back bar takes the close button
+  // and the header above it goes (Austen, 2026-12-15).
+  const foldedDrill = $derived(
+    live && shortSheet && isDrilled && placement === "bottom"
+  );
+
+  let contentEl = $state<HTMLDivElement | null>(null);
+  $effect(() => {
+    if (!live || !contentEl) return;
+    const playback = peekAnimationPlaybackController();
+    if (!playback) return;
+    const source = mirrorPlayback(playback);
+    const tiles = new LivePropTiles({
+      scope: contentEl,
+      motion: source.motion,
+      samples: source.samples,
+      hands: () =>
+        handProps
+          ? {
+              hand: handProps.hand,
+              left: handProps.leftPropType,
+              right: handProps.rightPropType,
+            }
+          : null,
+      // The host's seam says how each hand's Buugeng is flipped; the sheet
+      // never reads the setting itself (prop-chirality-picker-contract).
+      flips: () => {
+        const states = [...(chirality?.hands ?? []), chirality?.partner];
+        const flipped = (hand: "left" | "right") =>
+          states.find((state) => state?.hand === hand)?.flipped ?? false;
+        return { left: flipped("left"), right: flipped("right") };
+      },
+    });
+    tiles.start();
+    // Test pages read its drawing time (/test/live-prop-picker).
+    if (import.meta.env.DEV) {
+      (globalThis as { __liveTiles?: LivePropTiles }).__liveTiles = tiles;
+    }
+    return () => tiles.stop();
+  });
+
   function setOpen(open: boolean) {
     if (!open) isDrilled = false;
     if (isOpen === open) return;
@@ -133,6 +197,43 @@
   }
 </script>
 
+<!-- The folded header: the sheet's title, and its close button and hand row
+     after the grid's Colors and Styles buttons. -->
+{#snippet foldedTitle()}
+  <h2 class="folded-title">{displayTitle}</h2>
+{/snippet}
+{#snippet foldedClose()}
+  <button
+    type="button"
+    class="folded-close"
+    aria-label={t("action_close")}
+    onclick={handleClose}
+  >
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <line x1="18" y1="6" x2="6" y2="18"></line>
+      <line x1="6" y1="6" x2="18" y2="18"></line>
+    </svg>
+  </button>
+{/snippet}
+{#snippet foldedEnd()}
+  {@render foldedClose()}
+  {#if handProps}
+    <div class="folded-hands">
+      <HandPropToolbar {handProps} compact />
+    </div>
+  {/if}
+{/snippet}
+
 <Drawer
   {isOpen}
   {placement}
@@ -146,15 +247,21 @@
     if (!open) setOpen(false);
   }}
 >
-  <div class="sheet-content" bind:clientHeight={sheetHeight}>
-    <DrawerHeader
-      title={displayTitle}
-      subtitle={shortSheet ? undefined : displaySubtitle}
-      onClose={handleClose}
-    />
+  <div
+    class="sheet-content"
+    bind:clientHeight={sheetHeight}
+    bind:this={contentEl}
+  >
+    {#if !folded && !foldedDrill}
+      <DrawerHeader
+        title={displayTitle}
+        subtitle={shortSheet ? undefined : displaySubtitle}
+        onClose={handleClose}
+      />
+    {/if}
 
-    <div class="picker-body">
-      {#if !isDrilled && handProps}
+    <div class="picker-body" class:folded={folded || foldedDrill}>
+      {#if !isDrilled && handProps && !folded}
         <div
           class="picker-toolbar"
           class:compact={shortSheet}
@@ -189,6 +296,10 @@
         {showColors}
         {fanAppearance}
         {onFanAppearanceChange}
+        leadHeaded={folded}
+        leadStart={folded ? foldedTitle : undefined}
+        leadEnd={folded ? foldedEnd : undefined}
+        drillEnd={foldedDrill ? foldedClose : undefined}
       />
     </div>
   </div>
@@ -248,6 +359,49 @@
     display: flex;
     flex-direction: column;
     padding: 0;
+  }
+
+  /* The folded header sits in the grid's lead row; the sheet's top gap stands
+     in for the header's padding. */
+  .picker-body.folded {
+    padding-top: 12px;
+  }
+  .folded-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--theme-text);
+    font-size: var(--font-size-lg, 1.125rem);
+    font-weight: 700;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The same round close button as DrawerHeader's. */
+  .folded-close {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--min-touch-target, 44px);
+    height: var(--min-touch-target, 44px);
+    border: 1px solid var(--theme-stroke-strong, rgba(255, 255, 255, 0.15));
+    border-radius: 50%;
+    background: var(--theme-card-bg, rgba(255, 255, 255, 0.04));
+    color: var(--theme-text-dim, rgba(255, 255, 255, 0.6));
+    cursor: pointer;
+  }
+  .folded-close:hover {
+    background: var(--theme-card-hover-bg, rgba(255, 255, 255, 0.08));
+    color: var(--theme-text, white);
+  }
+  .folded-close:focus-visible {
+    outline: 2px solid var(--theme-accent, #3b82f6);
+    outline-offset: 2px;
+  }
+  .folded-hands {
+    flex: 1 0 100%;
   }
 
   .picker-toolbar {

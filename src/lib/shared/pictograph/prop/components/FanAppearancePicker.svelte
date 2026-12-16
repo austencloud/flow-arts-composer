@@ -26,6 +26,7 @@
     type FanFrameColor,
   } from "../domain/fan-appearance";
   import { growFade } from "#lib/shared/transitions/motion.js";
+  import { resolvePropRenderKey } from "../domain/prop-look";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
 
   let {
@@ -152,7 +153,17 @@
 {#snippet pairTile(option: { id: string })}
   <!-- Square 100x100 drawing, fitted to the frame's height and centred; no
        colors prop, so the pair wears the user's saved prop colors. -->
-  <span class="pair-tile">
+  <!-- While a sequence plays, the prop picker's live tiles play this look
+       here (live-prop-tiles.ts); the still pair stays for everyone else. -->
+  <span
+    class="pair-tile"
+    data-live-prop={resolvePropRenderKey(
+      pairPropType,
+      pairAppearance(option.id as CompactFanLook)
+    )}
+    data-live-art
+    data-live-frame="fan-look"
+  >
     <PropCompositionPreview
       propType={pairPropType}
       size={120}

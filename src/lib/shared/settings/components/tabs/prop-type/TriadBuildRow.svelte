@@ -26,6 +26,7 @@
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import SegmentedControl from "#lib/shared/ui/components/SegmentedControl.svelte";
   import { assetFetch } from "#lib/shared/net/asset-fetch.js";
+  import { resolvePropRenderKey } from "#lib/shared/pictograph/prop/domain/prop-look.js";
   import { colorPropPreview } from "#lib/shared/pictograph/prop/domain/prop-preview-color.js";
   import { resolveViewerCustomColorPair } from "#lib/shared/sequence-viewer/domain/viewer-custom-colors.js";
   import { getMotionColor } from "#lib/shared/utils/svg-color-utils.js";
@@ -125,8 +126,15 @@
     ariaLabel={t("settings_fan_build")}
   >
     {#snippet optionContent(id)}
-      <span class="build-tile" data-testid={`triad-build-${id}`}>
-        <span class="build-art" aria-hidden="true">
+      <span
+        class="build-tile"
+        data-testid={`triad-build-${id}`}
+        data-live-prop={resolvePropRenderKey(propType, {
+          triadBuild: id as LabelId,
+        })}
+        data-live-frame="triad-build"
+      >
+        <span class="build-art" aria-hidden="true" data-live-art>
           {#if tileSrc(id)}
             <img src={tileSrc(id)} alt="" draggable="false" />
           {/if}
