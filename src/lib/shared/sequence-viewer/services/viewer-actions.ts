@@ -78,7 +78,8 @@ export function buildHeaderActions(
   a.onPracticeToggle = () =>
     ctx.practiceActive ? ctx.exitPracticeMode() : ctx.enterPracticeMode();
 
-  if (ctx.isLoggedIn && VIDEO_UPLOAD_ENABLED)
+  // A guest has a sign-in too, but the database refuses their video records.
+  if (ctx.isFullAccount && VIDEO_UPLOAD_ENABLED)
     a.onVideoUpload = () => ctx.handleVideoUpload();
   if (canFileInCollection(ctx)) {
     a.onAddToCollection = () => {

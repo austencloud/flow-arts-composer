@@ -1169,8 +1169,10 @@
   // pipeline the upload sheet uses, minus the file picker. Local retention and
   // the download stay untouched — this is an extra destination, not a
   // replacement.
+  // Full accounts only: a guest is signed in too, but the database refuses
+  // their video records, so the button could only fail for them.
   const canSaveFilmToSequence = $derived(
-    ctx.isLoggedIn &&
+    ctx.isFullAccount &&
       VIDEO_UPLOAD_ENABLED &&
       !!(ctx.effectiveSequence ?? sequence)
   );
@@ -1851,9 +1853,9 @@
                           interactions.handlePlaybackModeChange(mode, "viewer")}
                         onSceneReadyChange={(ready) => (sceneReady3d = ready)}
                         splitConfig={stageSplitConfig}
-                        isLoggedIn={ctx.isLoggedIn && !introPreview}
+                        isLoggedIn={ctx.isFullAccount && !introPreview}
                         onVideoUpload={!introPreview &&
-                        ctx.isLoggedIn &&
+                        ctx.isFullAccount &&
                         VIDEO_UPLOAD_ENABLED
                           ? interactions.handleGalleryVideoUpload
                           : undefined}
@@ -2056,8 +2058,8 @@
                 >
                   <PerformanceInspector
                     isOwned={ctx.isOwned || ctx.isOwnedLibraryRecord}
-                    isLoggedIn={ctx.isLoggedIn}
-                    canUpload={ctx.isLoggedIn && VIDEO_UPLOAD_ENABLED}
+                    isLoggedIn={ctx.isFullAccount}
+                    canUpload={ctx.isFullAccount && VIDEO_UPLOAD_ENABLED}
                   />
                 </div>
                 <div

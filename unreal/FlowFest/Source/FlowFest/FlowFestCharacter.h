@@ -63,6 +63,30 @@ public:
     void ChooseProp(FName Id);
     void ToggleWardrobe();
 
+    // Opening menu (-FlowFestMenu, the installed game): Play or Look around. FlowFestMenu.cpp.
+    bool IsMenuEnabled() const { return bMenuEnabled; }
+    bool IsMenuOpen() const { return bMenuOpen; }
+    int32 GetMenuPage() const { return MenuPage; }
+    const FString& GetMenuPlace() const { return MenuPlace; }
+    float GetMenuHour() const { return MenuHour; }
+    bool IsMenuFly() const { return bMenuFly; }
+    bool CanContinue() const { return bJourneyActive || bSavedJourney; }
+    const FString& GetContinueLine() const { return ContinueLine; }
+    void MenuBack();
+    void MenuContinue();
+    void MenuNewArrival();
+    void MenuShowLookAround();
+    void MenuPreviewPlace(const FString& Place);
+    void MenuSetHour(float Hour);
+    void MenuSetFly(bool bFly) { bMenuFly = bFly; }
+    void MenuGoThere();
+    void MenuOpenWardrobe();
+    void MenuOpenLibrary();
+    void MenuQuit();
+    static const TArray<FString>& MenuPlaces();
+    static FString MenuPlaceName(const FString& Place);
+    static float MenuPlaceHour(const FString& Place);
+
     // Jam polish: the -Jam slice (FlowFestJamSlice.h) drives this character when it exists.
     bool IsJamSlice() const { return JamSlice != nullptr; }
     UPROPERTY(Transient) TObjectPtr<class UFlowFestJamSlice> JamSlice;
@@ -97,6 +121,26 @@ private:
     TArray<FFlowFestChoice> CharacterChoices;
     TArray<FFlowFestChoice> PropChoices;
     FRotator PreWardrobeView;
+    // Opening menu state. A journey is active once Continue or New arrival starts it; until then,
+    // and after Look around ends it, SaveProgress keeps the saved journey and only carries over
+    // the character and prop.
+    bool bMenuEnabled = false;
+    bool bMenuOpen = false;
+    bool bJourneyActive = false;
+    bool bLookVisit = false;
+    bool bSavedJourney = false;
+    bool bMenuFly = false;
+    bool bMenuHourPicked = false;
+    int32 MenuPage = 0;
+    FString MenuPlace = TEXT("camp");
+    float MenuHour = 17.5f;
+    FString ContinueLine;
+    void OpenMenu();
+    void CloseMenu();
+    void SetMenuInput(bool bOpen);
+    void StartMenu();
+    void ReadSavedJourney();
+    static bool WantsMenu();
     bool bReviewMode = false;
     bool bLibraryReview = false;
     bool bLibraryReviewOpened = false;

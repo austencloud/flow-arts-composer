@@ -1424,6 +1424,7 @@
     getPropHand: () => propVisibility.propHand,
     getFanAppearance: () => normalizeFanAppearance(getSettings().fanAppearance),
     getIsLoggedIn: () => (forceGuest ? false : authState.isAuthenticated),
+    getIsFullAccount: () => (forceGuest ? false : authState.isFullAccount),
     getIsOwned: () => isOwned,
     getIsPublished: () => isPublished,
   });

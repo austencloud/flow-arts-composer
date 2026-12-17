@@ -144,17 +144,32 @@ if ($state.ready) {
     if ($Status) { Log "status: build $($state.ready.stamp) is ready and waits for the game to close"; exit 0 }
     if (Game-Running) { exit 0 }
     $stamp = $state.ready.stamp
+    # Never switch to a build that has no game in it.
+    if (-not (Test-Path -LiteralPath (Join-Path $builds "$stamp\$projectDir.exe"))) {
+        Log "build $stamp has no $projectDir.exe; it is not installed"
+        $state.Remove('ready'); Save-State $state; exit 1
+    }
+    # The build being replaced: from the link, or from the state if a failed swap left no link
+    # (without this, the cleanup below would delete the last good build).
     $was = Current-Stamp
+    if (-not $was -and $state.installed) { $was = $state.installed.stamp }
     if (Test-Path -LiteralPath $current) { cmd.exe /d /c rmdir "$current" | Out-Null }
     if (Test-Path -LiteralPath $current) { throw "could not unlink $current" }
     cmd.exe /d /c mklink /J "$current" (Join-Path $builds $stamp) | Out-Null
-    if ((Current-Stamp) -ne $stamp) { throw "could not point $current at $stamp" }
+    if ((Current-Stamp) -ne $stamp) {
+        # Put the old link back so the Start menu still opens the last good build.
+        if ($was -and (Test-Path -LiteralPath (Join-Path $builds $was))) {
+            if (Test-Path -LiteralPath $current) { cmd.exe /d /c rmdir "$current" | Out-Null }
+            cmd.exe /d /c mklink /J "$current" (Join-Path $builds $was) | Out-Null
+        }
+        throw "could not point $current at $stamp; it points at $(Current-Stamp) again"
+    }
     $state.installed = $state.ready
     $state.previous = $was
     $state.Remove('ready'); Save-State $state
     Log "installed build $stamp (main $($state.installed.commit)); the one before stays as $was"
     # Keep the installed build and the one before it; older ones were all made by this script.
-    foreach ($old in Get-ChildItem -LiteralPath $builds -Directory | Where-Object { $_.Name -ne $stamp -and $_.Name -ne $was }) {
+    foreach ($old in Get-ChildItem -LiteralPath $builds -Directory | Where-Object { $_.Name -ne $stamp -and $_.Name -ne $was -and $_.Name -ne $state.previous }) {
         Remove-Item -LiteralPath $old.FullName -Recurse -Force
         Log "removed old build $($old.Name)"
     }

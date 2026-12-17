@@ -46,6 +46,7 @@
     onChange,
     colors,
     fit = false,
+    grow = false,
   }: {
     /** Triad or Big Triad; the tiles draw this size. */
     propType: PropType;
@@ -55,6 +56,10 @@
     /** The phone sheet's own Build screen: fill the given height, the tiles
      *  sized from that height, the screen's title standing in for the label. */
     fit?: boolean;
+    /** A details page with room to spare: the tiles grow into the height
+     *  left below them, never shorter than their usual size, so the moving
+     *  props draw bigger (Austen, 2026-12-16). Keeps the label. */
+    grow?: boolean;
   } = $props();
 
   const LABEL_KEYS = TRIAD_BUILD_LABEL_KEYS;
@@ -114,7 +119,7 @@
   }
 </script>
 
-<div class="build-row" class:fit data-testid="triad-build-row">
+<div class="build-row" class:fit class:grow data-testid="triad-build-row">
   <span class="build-label">{t("settings_fan_build")}</span>
   <SegmentedControl
     {options}
@@ -179,10 +184,10 @@
     display: grid;
     place-items: center;
     width: 100%;
-    max-width: 120px;
-    /* The plain triad button frame (248.76 by 219.09), so tiles keep their
-       height while the art loads. */
-    aspect-ratio: 248.76 / 219.09;
+    max-width: 140px;
+    /* Square: the still triad fits it, and a playing triad sweeps a square
+       path, so the moving props get the room (Austen, 2026-12-16). */
+    aspect-ratio: 1;
     padding: 4px;
     box-sizing: border-box;
     pointer-events: none;
@@ -252,5 +257,36 @@
   .build-row.fit .build-name {
     flex: 0 0 auto;
     font-size: var(--font-size-min, 14px);
+  }
+
+  /* Grow: the row takes the page's spare height and its tiles share it.
+     Each picture keeps at least its usual size. */
+  .build-row.grow {
+    flex: 1 1 auto;
+    min-height: min-content;
+  }
+
+  .build-row.grow :global(.ui-segments) {
+    flex: 1 1 auto;
+    grid-auto-rows: minmax(min-content, 1fr);
+  }
+
+  .build-row.grow :global(.ui-segments > button) {
+    align-items: stretch;
+  }
+
+  .build-row.grow :global(.segment-label) {
+    height: 100%;
+  }
+
+  .build-row.grow .build-tile {
+    height: 100%;
+  }
+
+  .build-row.grow .build-art {
+    flex: 1 1 auto;
+    max-width: none;
+    aspect-ratio: auto;
+    min-height: 96px;
   }
 </style>

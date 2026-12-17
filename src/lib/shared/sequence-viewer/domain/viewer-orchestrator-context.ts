@@ -128,6 +128,10 @@ export interface OrchestratorContext {
   onRenderProgress: (loaded: number, total: number) => void;
 
   isLoggedIn: boolean;
+  /** Signed in to a real account, not a guest. Video uploads need one: the
+   *  database takes a video record only from a full account, so a guest's
+   *  upload is always refused. */
+  isFullAccount: boolean;
   isOwned: boolean;
   isOwnedLibraryRecord: boolean;
   isSaved: boolean;

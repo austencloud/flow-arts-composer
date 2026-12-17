@@ -49,6 +49,7 @@
     onChange,
     colors,
     fit = false,
+    grow = false,
   }: {
     /** Buugeng or Big Buugeng; the tiles draw this size. */
     propType: PropType;
@@ -59,6 +60,10 @@
      *  rows of three, the tiles sized from that height, the screen's title
      *  standing in for the label. */
     fit?: boolean;
+    /** A details page with room to spare: the tiles grow into the height
+     *  left below them, never shorter than their usual size, so the moving
+     *  props draw bigger (Austen, 2026-12-16). Keeps the label. */
+    grow?: boolean;
   } = $props();
 
   const LABEL_KEYS = BUUGENG_STYLE_LABEL_KEYS;
@@ -127,6 +132,7 @@
 <div
   class="style-row"
   class:fit
+  class:grow
   bind:clientWidth={width}
   data-testid="buugeng-style-row"
 >
@@ -268,5 +274,36 @@
   .style-row.fit .style-name {
     flex: 0 0 auto;
     font-size: var(--font-size-min, 14px);
+  }
+
+  /* Grow: the row takes the page's spare height and its tiles share it.
+     Each picture keeps at least its usual size. */
+  .style-row.grow {
+    flex: 1 1 auto;
+    min-height: min-content;
+  }
+
+  .style-row.grow :global(.ui-segments) {
+    flex: 1 1 auto;
+    grid-auto-rows: minmax(min-content, 1fr);
+  }
+
+  .style-row.grow :global(.ui-segments > button) {
+    align-items: stretch;
+  }
+
+  .style-row.grow :global(.segment-label) {
+    height: 100%;
+  }
+
+  .style-row.grow .style-tile {
+    height: 100%;
+  }
+
+  .style-row.grow .style-art {
+    flex: 1 1 auto;
+    max-width: none;
+    aspect-ratio: auto;
+    min-height: 72px;
   }
 </style>

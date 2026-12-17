@@ -80,7 +80,10 @@
       {fitToParent}
     />
   {:else if hasGlyphs}
-    {#each parts as part (part.token)}
+    <!-- Not keyed by text: a name can hold the same piece twice (the "×"
+         marks in a three-sequence tunnel name, a typed word said twice), and
+         a repeated key throws. A piece is known by its place in the name. -->
+    {#each parts as part}
       {#if part.glyph}
         <TKAWordGlyph
           word={part.token}

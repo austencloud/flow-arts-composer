@@ -56,6 +56,8 @@ void AFlowFestHUD::DrawHUD()
     if (!Canvas || !PlayerOwner || !GEngine) return;
     AFlowFestCharacter* Traveler = Cast<AFlowFestCharacter>(PlayerOwner->GetPawn());
     if (!Traveler) return;
+    RunMenuScript(Traveler);
+    if (Traveler->IsMenuOpen()) { DrawMenu(Traveler); return; }
     if (Traveler->IsWardrobeOpen()) { DrawWardrobe(Traveler); return; }
     if (Traveler->IsJamSlice()) return; // Jam polish: the jam slice hides the objective and draws its own quiet hint.
 
@@ -209,6 +211,7 @@ void AFlowFestHUD::NotifyHitBoxClick(FName BoxName)
 {
     Super::NotifyHitBoxClick(BoxName);
     AFlowFestCharacter* Traveler = PlayerOwner ? Cast<AFlowFestCharacter>(PlayerOwner->GetPawn()) : nullptr;
+    if (Traveler && Traveler->IsMenuOpen()) { HandleMenuClick(Traveler, BoxName.ToString()); return; }
     if (!Traveler || !Traveler->IsWardrobeOpen()) return;
     const FString Key = BoxName.ToString();
     if (Key.StartsWith(TEXT("character:"))) Traveler->ChooseCharacter(FName(*Key.Mid(10)));

@@ -130,7 +130,40 @@ built $($when.ToString('s'))
     }
     Say 'smoke test passed'
 
-    # 5. A list of every file with its size and hash, so d1 can prove its copy is whole.
+    # 5. A picture of each place the opening menu's Look around offers, taken from this build.
+    # The game reads <project>\MenuCards\<place>.png; timing.tsv beside them holds each frame rate.
+    if ($G.menuCards) {
+        $cards = Join-Path $package "$projectDir\MenuCards"
+        New-Item -ItemType Directory -Force -Path $cards | Out-Null
+        $exe = @(Get-ChildItem -LiteralPath (Join-Path $package "$projectDir\Binaries\Win64") -Filter "$projectDir*.exe" -File)[0].FullName
+        $cardUser = Join-Path $job 'cards-user'
+        $rows = @("place`thour`tavg_ms`tfps")
+        foreach ($spec in ($G.menuCards -split ',')) {
+            $place, $hour = $spec -split '@'
+            $png = Join-Path $cards "$place.png"
+            $log = Join-Path $job "card-$place.log"
+            $cardArgs = @('-windowed', '-ResX=1280', '-ResY=720', '-NoSplash', "-FlowFestReview=$place", "-FlowFestHour=$hour",
+                "-FlowFestCapture=$png", '-FlowFestCaptureFrames=1', '-FlowFestCaptureStart=20', '-FlowFestCaptureInterval=0.1',
+                '-FlowFestAutoExit', '-FlowFestCleanShot', '-RenderOffscreen', '-unattended', '-Multiprocess', "-abslog=$log", "-userdir=$cardUser\")
+            $p = Start-Process -FilePath $exe -ArgumentList $cardArgs -WorkingDirectory $package -WindowStyle Hidden -PassThru
+            if (-not $p.WaitForExit(240000)) { $p.Kill() }
+            $ms = $null
+            if (Test-Path -LiteralPath $log) {
+                $m = Select-String -LiteralPath $log -Pattern 'frame timing after 10s warmup: avg ([\d.]+) ms' | Select-Object -Last 1
+                if ($m) { $ms = [double]$m.Matches[0].Groups[1].Value }
+            }
+            $fps = if ($ms) { [math]::Round(1000 / $ms, 1) } else { '' }
+            $rows += "$place`t$hour`t$ms`t$fps"
+            Say "menu picture $place at $hour`: $(if (Test-Path -LiteralPath $png) { 'taken' } else { 'MISSING' }), $fps fps"
+        }
+        $rows | Set-Content -LiteralPath (Join-Path $cards 'timing.tsv') -Encoding utf8
+        foreach ($leftover in "$projectDir\Saved") {
+            $path = Join-Path $package $leftover
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+        }
+    }
+
+    # 6. A list of every file with its size and hash, so d1 can prove its copy is whole.
     $rows = Get-ChildItem -LiteralPath $package -Recurse -File | Sort-Object FullName | ForEach-Object {
         $rel = $_.FullName.Substring($package.Length + 1)
         "{0}`t{1}`t{2}" -f $rel, $_.Length, (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash

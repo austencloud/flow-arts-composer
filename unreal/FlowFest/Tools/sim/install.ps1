@@ -23,7 +23,7 @@ $link = Join-Path $programs "$($G.name).lnk"
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($link)
 $shortcut.TargetPath = Join-Path $Root "Current\$($G.project).exe"
-$shortcut.Arguments = "-userdir=$Root\Player\"
+$shortcut.Arguments = ("-userdir=$Root\Player\ " + $G.launchArgs).Trim()
 $shortcut.WorkingDirectory = Join-Path $Root 'Current'
 $shortcut.IconLocation = "$icon,0"
 $shortcut.Description = $G.description

@@ -34,6 +34,7 @@ function makeCtx(over: Partial<Record<string, unknown>> = {}) {
     isOwned: false,
     isOwnedLibraryRecord: false,
     isLoggedIn: false,
+    isFullAccount: false,
     sequence: { id: "seq-1", name: "Alpha Loop", word: "ALPHA" },
     practiceActive: false,
     invokeGatedAction: vi.fn((_id: string, run: () => void) => run()),
@@ -104,6 +105,7 @@ describe("buildHeaderActions", () => {
         isOwnedLibraryRecord: true,
         isSaved: true,
         isLoggedIn: true,
+        isFullAccount: true,
       }),
       "full",
       wiring
@@ -113,6 +115,15 @@ describe("buildHeaderActions", () => {
     expect(a.onDeleteRequest).toBeTypeOf("function");
     expect(VIDEO_UPLOAD_ENABLED).toBe(true);
     expect(a.onVideoUpload).toBeTypeOf("function");
+  });
+
+  it("signed-in guest: no video upload, because the database refuses a guest's video record", () => {
+    const a = buildHeaderActions(
+      makeCtx({ isLoggedIn: true, isFullAccount: false }),
+      "full",
+      wiring
+    );
+    expect(a.onVideoUpload).toBeUndefined();
   });
 
   it("matching content without the exact owned record has no management actions", () => {

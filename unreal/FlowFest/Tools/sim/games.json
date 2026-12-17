@@ -9,6 +9,8 @@
     "packageArgs": ["-ContentAsIs", "-BuildEditor"],
     "smokeArgs": ["-Smoke", "-AutoExit", "-Offscreen"],
     "rigCatalog": true,
-    "icon": "make-icon.py"
+    "icon": "make-icon.py",
+    "launchArgs": "-FlowFestMenu",
+    "menuCards": "gate@16,camp@17.5,upper@17,woods@15,fire@23,jam-entrance@20,jam-stage@21,overview@15"
   }
 }

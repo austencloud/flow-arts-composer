@@ -336,6 +336,23 @@ AFlowFestCharacter::AFlowFestCharacter()
     EUCWheel->SetVisibility(false);
 }
 
+bool AFlowFestCharacter::WantsMenu()
+{
+    // Opening menu: the Start menu shortcut passes -FlowFestMenu. Review, showcase, smoke, jam and
+    // evidence runs keep their own start, so tests never see it. Read from the command line alone,
+    // because the game saves once while it is still being set up, before BeginPlay finishes.
+    static const bool bWants = [] {
+        const TCHAR* Cmd = FCommandLine::Get();
+        FString Unused;
+        return FParse::Param(Cmd, TEXT("FlowFestMenu")) && !FParse::Value(Cmd, TEXT("FlowFestReview="), Unused) &&
+            !FParse::Value(Cmd, TEXT("FlowFestShowcase="), Unused) && !FParse::Param(Cmd, TEXT("FlowFestSmoke")) &&
+            !FParse::Param(Cmd, TEXT("FlowFestLibrary")) && !FParse::Value(Cmd, TEXT("FlowFestMotion="), Unused) &&
+            !FParse::Value(Cmd, TEXT("FlowFestActivity="), Unused) && !FParse::Param(Cmd, TEXT("FlowFestJam")) &&
+            !FParse::Param(Cmd, TEXT("FlowFestWardrobe"));
+    }();
+    return bWants;
+}
+
 void AFlowFestCharacter::BeginPlay()
 {
     Super::BeginPlay();
@@ -353,6 +370,7 @@ void AFlowFestCharacter::BeginPlay()
     bAutoExit = FParse::Param(FCommandLine::Get(), TEXT("FlowFestAutoExit"));
     bSmoke = FParse::Param(FCommandLine::Get(), TEXT("FlowFestSmoke"));
     bLibraryReview = FParse::Param(FCommandLine::Get(), TEXT("FlowFestLibrary"));
+    bMenuEnabled = WantsMenu();
     if (!CapturePath.IsEmpty() && (FPaths::IsRelative(CapturePath) || !CapturePath.EndsWith(TEXT(".png"), ESearchCase::IgnoreCase)))
     {
         UE_LOG(LogTemp, Error, TEXT("FlowFestCapture must be an absolute .png path"));
@@ -414,10 +432,11 @@ void AFlowFestCharacter::Tick(float DeltaSeconds)
     if (JamSlice) bInitialPlacementDone = true; // Jam polish: the slice places the player and sets the clock.
     if (FestivalWorld && !bInitialPlacementDone)
     {
-        if (bReviewMode) PlaceReviewCamera();
+        if (bMenuEnabled) StartMenu();
+        else if (bReviewMode) PlaceReviewCamera();
         else SetActorLocation(FestivalWorld->GetLandmark(TEXT("start")) + FVector(0, 0, 110), false);
         bInitialPlacementDone = true;
-        if (!bReviewMode) ApplyPhaseTime();
+        if (!bReviewMode && !bMenuEnabled) ApplyPhaseTime();
         SyncPlayerCamp();
         if (Showcase == TEXT("flow") || Showcase == TEXT("idle") || Showcase == TEXT("ride") || Showcase == TEXT("jump") || Showcase == TEXT("walk"))
         {
@@ -700,7 +719,13 @@ void AFlowFestCharacter::JumpOrRise()
     if (bPhotoFly) bRise = true; else if (!bInVehicle) Jump();
 }
 void AFlowFestCharacter::StopJumpOrRise() { bRise = false; StopJumping(); }
-void AFlowFestCharacter::QuitGame() { if (bWardrobeOpen) { ToggleWardrobe(); return; } ReportFrameTiming(); FPlatformMisc::RequestExit(false); }
+void AFlowFestCharacter::QuitGame()
+{
+    // With the opening menu, Esc opens it instead of quitting (the HUD normally takes Esc first).
+    if (bMenuEnabled) { MenuBack(); return; }
+    if (bWardrobeOpen) { ToggleWardrobe(); return; }
+    ReportFrameTiming(); FPlatformMisc::RequestExit(false);
+}
 
 void AFlowFestCharacter::ReportFrameTiming()
 {
@@ -1298,6 +1323,20 @@ void AFlowFestCharacter::SaveProgress()
 {
     // Jam polish: the -Jam slice never writes over the journey's save.
     if (JamSlice) return;
+    // Opening menu: looking around never writes over the journey; only a new character or prop carries over.
+    if (WantsMenu() && !bJourneyActive)
+    {
+        if (UFlowFestSaveGame* Kept = Cast<UFlowFestSaveGame>(UGameplayStatics::LoadGameFromSlot(SaveSlot(), 0)))
+            if (ValidateSave(Kept) && (Kept->CharacterId != CharacterId || Kept->PropId != EquippedPropId) &&
+                CharacterChoices.ContainsByPredicate([this](const FFlowFestChoice& C) { return C.Id == CharacterId; }) &&
+                PropChoices.ContainsByPredicate([this](const FFlowFestChoice& C) { return C.Id == EquippedPropId; }))
+            {
+                Kept->CharacterId = CharacterId;
+                Kept->PropId = EquippedPropId;
+                UGameplayStatics::SaveGameToSlot(Kept, SaveSlot(), 0);
+            }
+        return;
+    }
     UFlowFestSaveGame* Save = Cast<UFlowFestSaveGame>(UGameplayStatics::CreateSaveGameObject(UFlowFestSaveGame::StaticClass()));
     if (!Save) return;
     Save->Phase = Phase; Save->Camp = Camp; Save->Jam = Jam;
@@ -1347,6 +1386,7 @@ void AFlowFestCharacter::LoadProgress()
     if (bWardrobeOpen) ToggleWardrobe();
     UFlowFestSaveGame* Save = Cast<UFlowFestSaveGame>(UGameplayStatics::LoadGameFromSlot(SaveSlot(), 0));
     if (!ValidateSave(Save)) { Notify(TEXT("No valid native save; journey unchanged")); return; }
+    if (bMenuEnabled) { bJourneyActive = true; bLookVisit = false; }
     StopFlow();
     Phase = Save->Phase; Camp = Save->Camp; Jam = Save->Jam;
     bReviewMode = Save->bExplorationOnly; bFirstPerson = false;
@@ -1383,6 +1423,7 @@ void AFlowFestCharacter::LoadProgress()
 
 void AFlowFestCharacter::Restart()
 {
+    if (bMenuEnabled) { bJourneyActive = true; bLookVisit = false; }
     StopFlow();
     if (bWardrobeOpen) ToggleWardrobe();
     bReviewMode = false;
@@ -1885,6 +1926,7 @@ FString AFlowFestCharacter::GetModeLabel() const
 
 FString AFlowFestCharacter::GetObjectiveTitle() const
 {
+    if (bLookVisit) return FString::Printf(TEXT("Looking around  /  %s"), *MenuPlaceName(MenuPlace));
     if (bReviewMode) return FString::Printf(TEXT("Native site review  /  %s"), *ReviewSite.ToUpper());
     switch (Phase)
     {

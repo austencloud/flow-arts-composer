@@ -1564,6 +1564,7 @@
                   style={currentBuugengStyle}
                   onChange={chooseBuugengStyle}
                   {colors}
+                  grow={fillHeight > 0}
                 />
               {/if}
               {#if showTriadBuild}
@@ -1572,6 +1573,7 @@
                   build={currentTriadBuild}
                   onChange={chooseTriadBuild}
                   {colors}
+                  grow={fillHeight > 0}
                 />
               {/if}
               {#if chirality && isBuugengFamilyProp(drill.prop)}

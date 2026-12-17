@@ -32,7 +32,10 @@ export async function uploadRenderedFilm(
   input: UploadRenderedFilmInput
 ): Promise<void> {
   const user = getAuthSync()?.currentUser;
-  if (!user) throw new Error("Sign in to save a film to this sequence.");
+  // A guest's video record is refused by the database, so stop before the
+  // file is uploaded rather than leave it behind with nothing pointing at it.
+  if (!user || user.isAnonymous)
+    throw new Error("Sign in to save a film to this sequence.");
 
   const mimeType = input.blob.type || "video/mp4";
   const extension = mimeType.includes("webm") ? "webm" : "mp4";

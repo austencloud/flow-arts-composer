@@ -95,6 +95,7 @@ interface ViewerOrchestratorContextInputs {
   getPropHand: () => ViewerPropHand;
   getFanAppearance: () => FanAppearance;
   getIsLoggedIn: () => boolean;
+  getIsFullAccount: () => boolean;
   getIsOwned: () => boolean;
   getIsPublished: () => boolean;
 }
@@ -211,6 +212,7 @@ export function createViewerOrchestratorContextState(
       handleDiscardFilmRender: inputs.exportCoordinator.handleDiscardFilmRender,
 
       isLoggedIn: inputs.getIsLoggedIn(),
+      isFullAccount: inputs.getIsFullAccount(),
       isOwned: inputs.getIsOwned(),
       isOwnedLibraryRecord: inputs.libraryActions.isOwnedLibraryRecord,
       isSaved: inputs.libraryActions.isSaved,

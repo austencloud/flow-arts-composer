@@ -49,7 +49,8 @@
  *   node scripts/release.js --update-notes 0.7.11 --changelog notes.json - Update existing release notes
  */
 
-import admin from "firebase-admin";
+import { Firestore, FieldValue } from "firebase-admin/firestore";
+import { createRequire } from "module";
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { execFileSync, execSync } from "child_process";
 import * as readline from "readline";
@@ -67,18 +68,49 @@ import {
   toPublicChangelog,
 } from "./lib/release-module-gate.mjs";
 
-const serviceAccount = JSON.parse(
-  readFileSync("./serviceAccountKey.json", "utf8")
-);
+// Firestore access with no key file. The run borrows the keyless release
+// account through Austen's own gcloud login, one hour at a time, and the token
+// stays in memory. Sana's setup: E:/tka-security/plans/2026-12-16-release-access.md.
+const RELEASE_PROJECT = "the-kinetic-alphabet";
+const RELEASE_ACCOUNT = `composer-release@${RELEASE_PROJECT}.iam.gserviceaccount.com`;
 
-// Initialize Firebase Admin
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
-  });
+function borrowReleaseToken() {
+  let token;
+  try {
+    token = execSync(
+      `gcloud auth print-access-token --impersonate-service-account=${RELEASE_ACCOUNT} --project=${RELEASE_PROJECT} --quiet`,
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
+    ).trim();
+  } catch (error) {
+    const why = String(error.stderr || error.message)
+      .split("\n")
+      .filter((line) => line.trim() && !/impersonation/i.test(line))[0];
+    throw new Error(
+      `Could not borrow ${RELEASE_ACCOUNT}. Is gcloud signed in as Austen, and is Sana's setup done? ${why || ""}`.trim()
+    );
+  }
+  if (!token) throw new Error(`gcloud gave no token for ${RELEASE_ACCOUNT}.`);
+  return token;
 }
 
-const db = admin.firestore();
+// firebase-admin's own Firestore takes only a key file or default credentials,
+// so the client is built here around an OAuth client from the same auth
+// library Firestore's transport uses. It asks gcloud for a new token only when
+// Firestore needs one, so commands that never touch Firestore never ask.
+const requireHere = createRequire(import.meta.url);
+const firestorePath = createRequire(requireHere.resolve("firebase-admin")).resolve(
+  "@google-cloud/firestore"
+);
+const { OAuth2Client } = createRequire(
+  createRequire(firestorePath).resolve("google-gax")
+)("google-auth-library");
+const releaseAuth = new OAuth2Client();
+releaseAuth.refreshHandler = async () => ({
+  access_token: borrowReleaseToken(),
+  expiry_date: Date.now() + 55 * 60 * 1000,
+});
+
+const db = new Firestore({ projectId: RELEASE_PROJECT, authClient: releaseAuth });
 
 // Import config values
 const { ADMIN_USER_ID, ADMIN_USER } = config;
@@ -683,7 +715,7 @@ async function prepareFirestoreRelease(
     batch.update(ref, {
       fixedInVersion: version,
       status: "archived",
-      archivedAt: admin.firestore.FieldValue.serverTimestamp(),
+      archivedAt: FieldValue.serverTimestamp(),
     });
   });
 
@@ -694,7 +726,7 @@ async function prepareFirestoreRelease(
     feedbackCount: feedbackItems.length,
     feedbackSummary: summary,
     changelogEntries,
-    releasedAt: admin.firestore.FieldValue.serverTimestamp(),
+    releasedAt: FieldValue.serverTimestamp(),
   };
 
   // Highlights ride on the entries (`highlight: true`). The parallel
@@ -717,7 +749,7 @@ async function createFirestoreVersion(version, changelogEntries) {
     feedbackCount: 0,
     feedbackSummary: { bugs: 0, features: 0, general: 0 },
     changelogEntries,
-    releasedAt: admin.firestore.FieldValue.serverTimestamp(),
+    releasedAt: FieldValue.serverTimestamp(),
     source: "git-history", // Mark as generated from git history
   };
 
@@ -737,7 +769,7 @@ async function updateReleaseNotes(version, changelogEntries) {
   const versionRef = db.collection("versions").doc(version);
   const updateData = {
     changelogEntries,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   };
 
   await versionRef.set(updateData, { merge: true });
