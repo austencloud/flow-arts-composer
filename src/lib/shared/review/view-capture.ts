@@ -15,6 +15,7 @@
  */
 
 import { refreshInteractiveCanvasFrame } from "#lib/shared/3d/rendering/interactive-canvas-frame.js";
+import { stripCarryParam } from "#lib/shared/carry/carry-param.js";
 
 /** A first-person camera pose. Angles in radians, position in world metres. */
 export interface ViewPose {
@@ -386,7 +387,7 @@ export async function capturePage(): Promise<PageCapture> {
 
   const capture: PageCapture = {
     scene: "page",
-    url: window.location.href,
+    url: stripCarryParam(window.location.href),
     route: window.location.pathname,
     viewport: {
       width: window.innerWidth,

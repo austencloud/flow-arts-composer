@@ -10735,5 +10735,13 @@
   "create_loop_mark_label": "閉合 LOOP",
   "create_loop_start_failed": "LOOP 分頁無法啟動。請關閉「創作」後重新開啟。",
   "site_home_tagline": "記下流動藝術動作。看它們動起來。",
-  "site_home_clip_label": "兩個人一起轉棍"
+  "site_home_clip_label": "兩個人一起轉棍",
+  "carry_arrived_one_from_app": "你的序列已從 {app} 帶過來。",
+  "carry_arrived_many_from_app": "{count} 個序列已從 {app} 帶過來。",
+  "carry_arrived_one": "你的序列已帶過來。",
+  "carry_arrived_many": "{count} 個序列已帶過來。",
+  "carry_arrived_partial_one": "{count} 個序列中有 1 個已帶過來。其餘的仍在你建立它們的地方。",
+  "carry_arrived_partial_other": "{count} 個序列中有 {saved} 個已帶過來。其餘的仍在你建立它們的地方。",
+  "carry_arrived_no_room": "這裡沒有空間儲存你的序列。它仍在你建立它的地方。",
+  "carry_arrived_no_room_many": "這裡沒有空間儲存你的 {count} 個序列。它們仍在你建立它們的地方。"
 }

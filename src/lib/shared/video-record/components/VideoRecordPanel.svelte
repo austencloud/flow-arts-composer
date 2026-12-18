@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
+  import { stripCarryParam } from "#lib/shared/carry/carry-param.js";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
   import { browser } from "$app/env";
   import { toast } from "#lib/shared/toast/state/toast-state.svelte.js";
@@ -272,7 +273,7 @@
       await navigator.share({
         title: `TKA Recording: ${sequenceName}`,
         text: `Check out my flow recording: ${sequenceName}`,
-        url: window.location.href,
+        url: stripCarryParam(window.location.href),
       });
     } catch (error) {
       if ((error as Error).name !== "AbortError") {

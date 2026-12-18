@@ -1,5 +1,6 @@
 <script lang="ts">
   import SavePropDialog from "#lib/shared/library/components/SavePropDialog.svelte";
+  import { stripCarryParam } from "#lib/shared/carry/carry-param.js";
   import { resolveViewingProps } from "#lib/shared/foundation/services/prop-viewing.js";
   import { onMount, onDestroy, untrack, type Snippet } from "svelte";
   import {
@@ -1316,7 +1317,9 @@
       getStateParams: () => urlSession.captureNowAsParams({ full: true }),
     },
     {
-      getCurrentUrl: () => (browser ? window.location.href : ""),
+      // A shared link never carries a guest's own work (shared/carry).
+      getCurrentUrl: () =>
+        browser ? stripCarryParam(window.location.href) : "",
       buildUrl: (shareSequence, metadata) =>
         generateViewerURL(shareSequence, {
           compress: true,

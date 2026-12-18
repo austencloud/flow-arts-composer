@@ -13,6 +13,7 @@ import {
   shouldPreloadRouteAsset,
 } from "#lib/server/performance/landing-preload-policy.js";
 import { normalizeModuleId } from "#lib/shared/navigation/config/module-definitions.js";
+import { stripCarryParam } from "#lib/shared/carry/carry-param.js";
 import { inlineSelfTimingBar } from "#lib/server/performance/self-timing-bar-inline.js";
 import { inlineOverture } from "#lib/server/performance/overture-inline.js";
 import { injectAppShellHead } from "#lib/server/seo/app-shell-head.js";
@@ -383,9 +384,11 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
       status,
       message: err.message,
       stack: kind === "unknown" ? err.stack : undefined,
+      // A guest's sequences can ride in the address (shared/carry); the log
+      // keeps the rest of the query and never the carry.
       url: (() => {
         try {
-          return event.url.pathname + event.url.search;
+          return stripCarryParam(event.url.pathname + event.url.search);
         } catch {
           return event.url.pathname;
         }

@@ -10797,5 +10797,13 @@
   "create_loop_mark_label": "Cierra el LOOP",
   "create_loop_start_failed": "La pestaña LOOP no pudo iniciarse. Cierra Crear y vuelve a abrirla.",
   "site_home_tagline": "Anota movimientos de las artes de flow. Mira cómo se reproducen.",
-  "site_home_clip_label": "Dos personas girando bastones juntas"
+  "site_home_clip_label": "Dos personas girando bastones juntas",
+  "carry_arrived_one_from_app": "Tu secuencia vino contigo desde {app}.",
+  "carry_arrived_many_from_app": "{count} secuencias vinieron contigo desde {app}.",
+  "carry_arrived_one": "Tu secuencia vino contigo.",
+  "carry_arrived_many": "{count} secuencias vinieron contigo.",
+  "carry_arrived_partial_one": "1 de tus {count} secuencias vino contigo. El resto sigue donde lo creaste.",
+  "carry_arrived_partial_other": "{saved} de tus {count} secuencias vinieron contigo. El resto sigue donde lo creaste.",
+  "carry_arrived_no_room": "Aquí no había espacio para tu secuencia. Sigue donde la creaste.",
+  "carry_arrived_no_room_many": "Aquí no había espacio para tus {count} secuencias. Siguen donde las creaste."
 }

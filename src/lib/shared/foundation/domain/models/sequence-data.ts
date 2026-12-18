@@ -230,12 +230,16 @@ export interface SequenceData {
    * the background Firestore write behind the save succeeded (or the
    * content already existed there under another doc), "pending"
    * immediately after the optimistic Dexie write while that sync is in
-   * flight, "failed" if it errored. Undefined for sequences that never went
-   * through the save flow (e.g. other users' public sequences).
+   * flight, "failed" if it errored. "local" for a guest's sequence written on
+   * this device only (it came along from an in-app browser): no cloud write
+   * was made or is wanted while the person is a guest, and the retry pass
+   * leaves it alone until they have a full account. Undefined for sequences
+   * that never went through the save flow (e.g. other users' public
+   * sequences).
    * Local-only — stripped before every Firestore write in
    * LibraryRepository.saveSequence so it never reaches the cloud doc.
    */
-  readonly syncStatus?: "synced" | "pending" | "failed";
+  readonly syncStatus?: "synced" | "pending" | "failed" | "local";
   /**
    * Save-time visibility + notes snapshot, kept alongside syncStatus so a
    * retried sync (browser `online` event / app boot) can reconstruct the

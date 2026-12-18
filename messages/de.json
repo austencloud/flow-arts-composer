@@ -10856,5 +10856,13 @@
   "create_loop_mark_label": "Schließt den LOOP",
   "create_loop_start_failed": "Der LOOP-Tab konnte nicht starten. Schließe „Erstellen“ und öffne es erneut.",
   "site_home_tagline": "Schreibe Bewegungen der Flow Arts auf. Sieh zu, wie sie ablaufen.",
-  "site_home_clip_label": "Zwei Menschen drehen gemeinsam Stäbe"
+  "site_home_clip_label": "Zwei Menschen drehen gemeinsam Stäbe",
+  "carry_arrived_one_from_app": "Deine Sequenz ist aus {app} mitgekommen.",
+  "carry_arrived_many_from_app": "{count} Sequenzen sind aus {app} mitgekommen.",
+  "carry_arrived_one": "Deine Sequenz ist mitgekommen.",
+  "carry_arrived_many": "{count} Sequenzen sind mitgekommen.",
+  "carry_arrived_partial_one": "1 von {count} Sequenzen ist mitgekommen. Der Rest ist noch dort, wo du ihn erstellt hast.",
+  "carry_arrived_partial_other": "{saved} von {count} Sequenzen sind mitgekommen. Der Rest ist noch dort, wo du ihn erstellt hast.",
+  "carry_arrived_no_room": "Hier war kein Platz für deine Sequenz. Sie ist noch dort, wo du sie erstellt hast.",
+  "carry_arrived_no_room_many": "Hier war kein Platz für deine {count} Sequenzen. Sie sind noch dort, wo du sie erstellt hast."
 }

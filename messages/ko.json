@@ -10797,5 +10797,13 @@
   "create_loop_mark_label": "LOOP를 닫음",
   "create_loop_start_failed": "LOOP 탭을 시작하지 못했어요. 만들기를 닫고 다시 열어 주세요.",
   "site_home_tagline": "플로우 아트 동작을 적어 보세요. 다시 재생해서 볼 수 있어요.",
-  "site_home_clip_label": "두 사람이 함께 스태프를 돌리는 모습"
+  "site_home_clip_label": "두 사람이 함께 스태프를 돌리는 모습",
+  "carry_arrived_one_from_app": "{app}에서 만든 시퀀스를 가져왔어요.",
+  "carry_arrived_many_from_app": "{app}에서 만든 시퀀스 {count}개를 가져왔어요.",
+  "carry_arrived_one": "시퀀스를 가져왔어요.",
+  "carry_arrived_many": "시퀀스 {count}개를 가져왔어요.",
+  "carry_arrived_partial_one": "시퀀스 {count}개 중 1개를 가져왔어요. 나머지는 만든 곳에 그대로 있어요.",
+  "carry_arrived_partial_other": "시퀀스 {count}개 중 {saved}개를 가져왔어요. 나머지는 만든 곳에 그대로 있어요.",
+  "carry_arrived_no_room": "여기에는 시퀀스를 저장할 공간이 없었어요. 시퀀스는 만든 곳에 그대로 있어요.",
+  "carry_arrived_no_room_many": "여기에는 시퀀스 {count}개를 저장할 공간이 없었어요. 시퀀스는 만든 곳에 그대로 있어요."
 }

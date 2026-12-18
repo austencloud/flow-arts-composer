@@ -10797,5 +10797,13 @@
   "create_loop_mark_label": "Fecha o LOOP",
   "create_loop_start_failed": "A aba LOOP não pôde iniciar. Feche Criar e abra de novo.",
   "site_home_tagline": "Anote movimentos das artes de flow. Veja-os em ação.",
-  "site_home_clip_label": "Duas pessoas girando bastões juntas"
+  "site_home_clip_label": "Duas pessoas girando bastões juntas",
+  "carry_arrived_one_from_app": "Sua sequência veio com você do {app}.",
+  "carry_arrived_many_from_app": "{count} sequências vieram com você do {app}.",
+  "carry_arrived_one": "Sua sequência veio com você.",
+  "carry_arrived_many": "{count} sequências vieram com você.",
+  "carry_arrived_partial_one": "1 das suas {count} sequências veio com você. O resto continua onde você criou.",
+  "carry_arrived_partial_other": "{saved} das suas {count} sequências vieram com você. O resto continua onde você criou.",
+  "carry_arrived_no_room": "Não havia espaço aqui para sua sequência. Ela continua onde você a criou.",
+  "carry_arrived_no_room_many": "Não havia espaço aqui para suas {count} sequências. Elas continuam onde você as criou."
 }

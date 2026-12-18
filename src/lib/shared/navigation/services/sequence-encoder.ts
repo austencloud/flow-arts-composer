@@ -706,7 +706,7 @@ export function encodeSequence(sequence: SequenceData): string {
  * The text a link carries: the plain text, with a marker in the header when a
  * hand shifts between the two grids (see skew-link-marker).
  */
-function encodeSequenceForLink(sequence: SequenceData): string {
+export function encodeSequenceForLink(sequence: SequenceData): string {
   return encodeSequenceWithFloatFormat(sequence, "token", true);
 }
 

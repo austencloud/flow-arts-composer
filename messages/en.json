@@ -11042,5 +11042,13 @@
   "create_loop_mark_label": "Closes the LOOP",
   "create_loop_start_failed": "The LOOP tab couldn't start. Close Create and open it again.",
   "site_home_tagline": "Write down flow arts moves. Watch them play back.",
-  "site_home_clip_label": "Two people spinning staffs together"
+  "site_home_clip_label": "Two people spinning staffs together",
+  "carry_arrived_one_from_app": "Your sequence came with you from {app}.",
+  "carry_arrived_many_from_app": "{count} sequences came with you from {app}.",
+  "carry_arrived_one": "Your sequence came with you.",
+  "carry_arrived_many": "{count} sequences came with you.",
+  "carry_arrived_partial_one": "1 of your {count} sequences came with you. The rest are still where you made them.",
+  "carry_arrived_partial_other": "{saved} of your {count} sequences came with you. The rest are still where you made them.",
+  "carry_arrived_no_room": "There was no room here for your sequence. It is still where you made it.",
+  "carry_arrived_no_room_many": "There was no room here for your {count} sequences. They are still where you made them."
 }

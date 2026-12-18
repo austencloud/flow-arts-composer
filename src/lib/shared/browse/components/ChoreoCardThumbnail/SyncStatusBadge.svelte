@@ -14,7 +14,11 @@ absolutely positioned, so an unmount couldn't reflow anything either way -
 this keeps the toggle explicit per .claude/rules/no-layout-shift.md).
 -->
 <script lang="ts">
-  const { status }: { status?: "synced" | "pending" | "failed" } = $props();
+  // "local" (a guest's device-only copy) is neither syncing nor failed, so it
+  // shows nothing, like "synced".
+  const {
+    status,
+  }: { status?: "synced" | "pending" | "failed" | "local" } = $props();
 
   const visible = $derived(status === "pending" || status === "failed");
   const isFailed = $derived(status === "failed");

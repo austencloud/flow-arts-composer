@@ -10796,5 +10796,13 @@
   "create_loop_mark_label": "Chiude il LOOP",
   "create_loop_start_failed": "La scheda LOOP non si è avviata. Chiudi Crea e riaprila.",
   "site_home_tagline": "Annota i movimenti delle flow arts. Guardali prendere vita.",
-  "site_home_clip_label": "Due persone che fanno girare i bastoni insieme"
+  "site_home_clip_label": "Due persone che fanno girare i bastoni insieme",
+  "carry_arrived_one_from_app": "La tua sequenza è venuta con te da {app}.",
+  "carry_arrived_many_from_app": "{count} sequenze sono venute con te da {app}.",
+  "carry_arrived_one": "La tua sequenza è venuta con te.",
+  "carry_arrived_many": "{count} sequenze sono venute con te.",
+  "carry_arrived_partial_one": "1 delle tue {count} sequenze è venuta con te. Il resto è ancora dove l’hai creato.",
+  "carry_arrived_partial_other": "{saved} delle tue {count} sequenze sono venute con te. Il resto è ancora dove l’hai creato.",
+  "carry_arrived_no_room": "Qui non c’era spazio per la tua sequenza. È ancora dove l’hai creata.",
+  "carry_arrived_no_room_many": "Qui non c’era spazio per le tue {count} sequenze. Sono ancora dove le hai create."
 }

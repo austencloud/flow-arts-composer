@@ -21,6 +21,7 @@ import { resolveAuthDomain } from "#lib/shared/auth/auth-domain.js";
 import { getInAppBrowserDetector } from "#lib/shared/auth/get-in-app-browser-detector.js";
 import { startGoogleRedirect } from "#lib/shared/auth/services/google-redirect-sign-in.js";
 import { captureException } from "#lib/shared/analytics/services/posthog.js";
+import { carryArrivalSettled } from "#lib/shared/carry/carry-param.js";
 
 const HANDOFF_PARAM = "signin";
 const HANDOFF_VALUE = "google";
@@ -73,6 +74,9 @@ export async function resumeGoogleHandoff(
     showSignIn();
     return;
   }
+  // A guest's sequences can ride along in the same address (see
+  // shared/carry). Keep them on this device before leaving for Google.
+  await carryArrivalSettled();
   try {
     await startGoogleRedirect(auth);
   } catch (error) {

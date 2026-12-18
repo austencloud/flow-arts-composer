@@ -79,10 +79,22 @@ export function buildSequenceFilePayload(
     encoding: SEQUENCE_FILE_ENCODING,
     sequence: encodeSequence(sequence),
   };
-  const letters = sequence.steps.map((step) => step.letter ?? "");
-  if (letters.some(Boolean)) payload.letters = letters;
+  const letters = sequenceStepLetters(sequence);
+  if (letters) payload.letters = letters;
   if (options.link) payload.link = options.link;
   return payload;
+}
+
+/**
+ * Each step's letter in step order ("" for a step without one), or undefined
+ * when no step has a letter. The one letters rule for everything that carries
+ * a sequence as flat text: picture files, videos, and the in-app browser carry.
+ */
+export function sequenceStepLetters(
+  sequence: SequenceData
+): string[] | undefined {
+  const letters = sequence.steps.map((step) => step.letter ?? "");
+  return letters.some(Boolean) ? letters : undefined;
 }
 
 export function serializeSequenceFilePayload(
@@ -157,7 +169,7 @@ export function parseSequenceFilePayload(
  * are applied; every other step is left for the hydrator to derive, which
  * keeps a letter that is already set.
  */
-function applyFileLetters(
+export function applyFileLetters(
   sequence: SequenceData,
   letters: string[] | undefined
 ): SequenceData {

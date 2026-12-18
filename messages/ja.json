@@ -10797,5 +10797,13 @@
   "create_loop_mark_label": "LOOPを閉じる",
   "create_loop_start_failed": "LOOPタブを開始できませんでした。クリエイトを閉じて、もう一度開いてください。",
   "site_home_tagline": "フローアーツの技を書き留めましょう。再生して動きを確認できます。",
-  "site_home_clip_label": "2人が一緒にスタッフを回している様子"
+  "site_home_clip_label": "2人が一緒にスタッフを回している様子",
+  "carry_arrived_one_from_app": "{app}で作ったシーケンスを引き継ぎました。",
+  "carry_arrived_many_from_app": "{app}で作った{count}件のシーケンスを引き継ぎました。",
+  "carry_arrived_one": "シーケンスを引き継ぎました。",
+  "carry_arrived_many": "{count}件のシーケンスを引き継ぎました。",
+  "carry_arrived_partial_one": "{count}件中1件のシーケンスを引き継ぎました。残りは作成した場所に残っています。",
+  "carry_arrived_partial_other": "{count}件中{saved}件のシーケンスを引き継ぎました。残りは作成した場所に残っています。",
+  "carry_arrived_no_room": "ここには保存する空きがありませんでした。シーケンスは作成した場所に残っています。",
+  "carry_arrived_no_room_many": "ここには{count}件を保存する空きがありませんでした。シーケンスは作成した場所に残っています。"
 }

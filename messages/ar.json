@@ -10797,5 +10797,13 @@
   "create_loop_mark_label": "يُغلق LOOP",
   "create_loop_start_failed": "تعذّر بدء تبويب LOOP. أغلق «إنشاء» وافتحه من جديد.",
   "site_home_tagline": "دوّن حركات فنون الحركة. وشاهدها تُعاد أمامك.",
-  "site_home_clip_label": "شخصان يدوّران العصي معًا"
+  "site_home_clip_label": "شخصان يدوّران العصي معًا",
+  "carry_arrived_one_from_app": "انتقل تسلسلك معك من {app}.",
+  "carry_arrived_many_from_app": "انتقلت تسلسلاتك معك من {app}: {count}",
+  "carry_arrived_one": "انتقل تسلسلك معك.",
+  "carry_arrived_many": "انتقلت تسلسلاتك معك: {count}",
+  "carry_arrived_partial_one": "انتقل معك 1 من أصل {count} من تسلسلاتك. والباقي ما زال حيث أنشأته.",
+  "carry_arrived_partial_other": "انتقل معك {saved} من أصل {count} من تسلسلاتك. والباقي ما زال حيث أنشأته.",
+  "carry_arrived_no_room": "لم تكن هنا مساحة لتسلسلك. ما زال حيث أنشأته.",
+  "carry_arrived_no_room_many": "لم تكن هنا مساحة لتسلسلاتك ({count}). ما زالت حيث أنشأتها."
 }

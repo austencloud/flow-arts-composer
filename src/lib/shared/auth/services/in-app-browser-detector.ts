@@ -62,6 +62,18 @@ const IN_APP_BROWSER_PATTERNS: BrowserPattern[] = [
   { pattern: /WebView/i, name: "WebView" },
 ];
 
+/**
+ * The app names detection can report, apart from the generic "WebView". Text
+ * that arrives in an address may be shown only when it is one of these.
+ */
+export const NAMED_IN_APP_BROWSERS: readonly string[] = [
+  ...new Set(
+    IN_APP_BROWSER_PATTERNS.map(({ name }) => name).filter(
+      (name) => name !== "WebView"
+    )
+  ),
+];
+
 export type InAppBrowserPlatform = "ios" | "android" | "other";
 
 export class InAppBrowserDetector {
@@ -69,6 +81,15 @@ export class InAppBrowserDetector {
 
   isInAppBrowser(): boolean {
     return this.detect().isInApp;
+  }
+
+  /**
+   * The in-app browser's app name ("Facebook", "Instagram"), or null when this
+   * is not one or it is only known as a generic webview.
+   */
+  getAppName(): string | null {
+    const { isInApp, name } = this.detect();
+    return isInApp && name && name !== "WebView" ? name : null;
   }
 
   /** Which escape hatch applies. Android gets a scheme; iOS gets instructions. */

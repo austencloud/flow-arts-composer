@@ -23,6 +23,10 @@ import { browser } from "$app/env";
 import * as staticPublicEnv from "$app/env/public";
 import { getDeviceId } from "#lib/shared/foundation/services/device-id.js";
 import {
+  hasHeldCarry,
+  stripCarryDeep,
+} from "#lib/shared/carry/carry-param.js";
+import {
   REPLAY_BLOCK_CLASS,
   replayCanvasFps,
   setReplayRecordingProbe,
@@ -282,6 +286,29 @@ export const redactEmailsFromElements: BeforeSendFn = (
   return event;
 };
 
+/**
+ * PostHog `before_send` hook: strips the carry (a guest's sequences riding in
+ * the address out of an in-app browser, see shared/carry) from everything an
+ * event holds: `$current_url`, `$referrer`, the `$initial_*` and
+ * `$session_entry_*` copies, `$set` and `$set_once`, element chains, and the
+ * replay's own events (`$snapshot_data`, whose page events record the
+ * address). Nothing about a guest's sequence is stored on our side. Same return
+ * contract as `dropKnownNoise`.
+ *
+ * Replay batches are large and almost no page ever holds a carry, so a
+ * `$snapshot` is walked only on a page whose address has held one.
+ */
+export const redactCarryFromEvent: BeforeSendFn = (
+  event: CaptureResult | null
+) => {
+  if (!event) return event;
+  if (event.event === "$snapshot" && !hasHeldCarry()) return event;
+  stripCarryDeep(event.properties);
+  stripCarryDeep(event.$set);
+  stripCarryDeep(event.$set_once);
+  return event;
+};
+
 /** PostHog `before_send` hook for agent browsers: nothing leaves the page. */
 const dropEverything: BeforeSendFn = () => null;
 
@@ -446,7 +473,7 @@ async function initializePostHog(): Promise<void> {
     // $identify calls that the captureEnabled switches above do not cover.
     before_send: agentBrowser
       ? [dropEverything]
-      : [dropKnownNoise, redactEmailsFromElements],
+      : [dropKnownNoise, redactEmailsFromElements, redactCarryFromEvent],
 
     // Load feature flags immediately
     loaded: (posthog) => {

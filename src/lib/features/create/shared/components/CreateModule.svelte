@@ -1025,8 +1025,12 @@
           hasDeepLink = true;
           await draftRecovery.resume(requestedMode, requestedDraft);
           // A reload should restore the resumed editor, not reopen an old version.
-          draftUrl.searchParams.delete("draft");
-          replaceState(draftUrl, {});
+          // Rebuilt from the address as it is now: the awaits above give
+          // other writers (the carry, the tab sync) time to change it, and
+          // the address read at mount would put their old values back.
+          const cleanedUrl = new URL(window.location.href);
+          cleanedUrl.searchParams.delete("draft");
+          replaceState(cleanedUrl, {});
         }
 
         logger.success("Autosave started");

@@ -9,6 +9,7 @@
  * $effect owned by that component.
  */
 import { announcePictographEdit } from "#lib/shared/pictograph/shared/state/pictograph-edit-motion.svelte.js";
+import { stripCarryParam } from "#lib/shared/carry/carry-param.js";
 import { setGridRotationDirection } from "#lib/shared/pictograph/grid/state/grid-rotation-state.svelte.js";
 import type { SequenceSelection } from "#lib/shared/selection/sequence-selection.svelte.js";
 import type { Letter } from "#lib/shared/foundation/domain/models/letter.js";
@@ -666,7 +667,8 @@ export class CodexExplorerState {
     writeLetterExplorerRoute(exactUrl, this.routeState());
     mutateCurrentUrl((url) => writeLetterExplorerRoute(url, this.routeState()));
     try {
-      await navigator.clipboard.writeText(exactUrl.href);
+      // The carry (shared/carry) is the guest's own work, not the letter's.
+      await navigator.clipboard.writeText(stripCarryParam(exactUrl.href));
       toast.success("Exact letter link copied");
     } catch {
       toast.error("Could not copy the letter link");

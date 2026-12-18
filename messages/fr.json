@@ -10797,5 +10797,13 @@
   "create_loop_mark_label": "Ferme le LOOP",
   "create_loop_start_failed": "L'onglet LOOP n'a pas pu démarrer. Ferme Créer puis rouvre-le.",
   "site_home_tagline": "Note des mouvements des arts du flow. Regarde-les s'animer.",
-  "site_home_clip_label": "Deux personnes font tourner des bâtons ensemble"
+  "site_home_clip_label": "Deux personnes font tourner des bâtons ensemble",
+  "carry_arrived_one_from_app": "Ta séquence est venue avec toi depuis {app}.",
+  "carry_arrived_many_from_app": "{count} séquences sont venues avec toi depuis {app}.",
+  "carry_arrived_one": "Ta séquence est venue avec toi.",
+  "carry_arrived_many": "{count} séquences sont venues avec toi.",
+  "carry_arrived_partial_one": "1 de tes {count} séquences est venue avec toi. Le reste est encore là où tu l’as créé.",
+  "carry_arrived_partial_other": "{saved} de tes {count} séquences sont venues avec toi. Le reste est encore là où tu l’as créé.",
+  "carry_arrived_no_room": "Il n’y avait pas de place ici pour ta séquence. Elle est encore là où tu l’as créée.",
+  "carry_arrived_no_room_many": "Il n’y avait pas de place ici pour tes {count} séquences. Elles sont encore là où tu les as créées."
 }

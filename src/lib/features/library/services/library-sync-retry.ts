@@ -176,11 +176,22 @@ export async function retryPendingSyncs(): Promise<void> {
     const ownerUid = authState.effectiveUserId;
     const ownedIds = getOwnedSequenceIdSet(ownerUid);
     if (!ownerUid || ownedIds.size === 0) return;
+    // A "local" row is a guest's device-only copy (it came along from an
+    // in-app browser), and nothing about it may be written to the cloud while
+    // they are a guest. Once the same identity is a full account (a guest who
+    // made an account keeps their uid), it syncs like any pending row, so the
+    // work comes along with the account.
+    const ownerIsFullAccount = isFullAccountUser(
+      authState.isAuthenticated,
+      authState.isAnonymous
+    );
 
     const candidates = await db.sequences
       .filter(
         (s) =>
-          (s.syncStatus === "pending" || s.syncStatus === "failed") &&
+          (s.syncStatus === "pending" ||
+            s.syncStatus === "failed" ||
+            (s.syncStatus === "local" && ownerIsFullAccount)) &&
           // Only rows THIS account recorded as its own.
           ownedIds.has(s.id)
       )

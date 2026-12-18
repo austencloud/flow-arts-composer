@@ -10,6 +10,7 @@ import {
   getErrorHistory,
 } from "#lib/shared/error/state/error-state.svelte.js";
 import { showErrorToast } from "#lib/shared/error/state/error-toast-state.svelte.js";
+import { stripCarryParam } from "#lib/shared/carry/carry-param.js";
 
 /**
  * Error Handling Service Implementation
@@ -248,7 +249,9 @@ export class ErrorHandler {
       );
     }
 
-    return lines.join("\n");
+    // A guest's sequences can ride in the address (shared/carry). A report
+    // carries the address, the stack and extra data, so all of it is cut.
+    return stripCarryParam(lines.join("\n"));
   }
 
   // Stats & Cleanup

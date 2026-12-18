@@ -25,6 +25,10 @@
     isInModuleHistoryStep,
     isShallowGoto,
   } from "#lib/shared/navigation/services/url-state.js";
+  import {
+    CARRY_PARAM,
+    notifyCarryNavigation,
+  } from "#lib/shared/carry/carry-param.js";
   import { keepBareParams } from "#lib/shared/navigation/services/url-bare-params.js";
   import { page } from "$app/state";
   import { finishBootScreen } from "#lib/shared/application/services/boot-screen.js";
@@ -187,6 +191,9 @@
 
   afterNavigate((navigation) => {
     if (typeof window === "undefined") return;
+    // The carry (a guest's sequences leaving an in-app browser) keeps its
+    // address part right after every navigation. Inert until it starts.
+    notifyCarryNavigation(isShallowGoto(navigation));
     // Its own cleanup below is a shallow write, as are the params other code
     // writes on purpose; only a real arrival is pruned.
     if (isShallowGoto(navigation)) return;
@@ -553,6 +560,13 @@
     // Landing doesn't need DI container or auth - mark ready immediately
     containerReady = true;
 
+    // A guest's sequences carried out of an in-app browser wait for the app.
+    if (window.location.search.includes(`${CARRY_PARAM}=`)) {
+      void import("#lib/features/carry/carry-boot.js")
+        .then(({ holdCarryOnLanding }) => holdCarryOnLanding())
+        .catch((err: unknown) => console.warn("[Layout] Carry skipped:", err));
+    }
+
     return () => {
       if (analyticsFrame !== null) cancelAnimationFrame(analyticsFrame);
       if (window.visualViewport) {
@@ -641,6 +655,16 @@
     // Mark container ready so children can render immediately
     containerReady = true;
     startSettingsService();
+
+    // A guest's sequences leaving an in-app browser ride in the address: the
+    // sender writes them there, a normal browser takes them in. Loaded on its
+    // own so the encoder stays out of start-up code.
+    let stopCarry: (() => void) | undefined;
+    void import("#lib/features/carry/carry-boot.js")
+      .then(({ bootCarry }) => {
+        stopCarry = bootCarry();
+      })
+      .catch((err: unknown) => console.warn("[Layout] Carry skipped:", err));
 
     // Preload TKA letter glyph images (canvas word headers fall back to plain
     // text until these are ready). Decoding ~70 SVGs into canvas-ready images is
@@ -889,6 +913,7 @@
       authState.cleanup();
       cleanupModalUrlState();
       unsubscribeLibrarySyncRetry?.();
+      stopCarry?.();
 
       if (window.visualViewport) {
         window.visualViewport.removeEventListener(

@@ -8,6 +8,7 @@
 
 import { navigationState } from "#lib/shared/navigation/state/navigation-state.svelte.js";
 import { getSequenceOverlayState } from "#lib/shared/sequence-viewer/state/sequence-viewer-overlay-state.svelte.js";
+import { pendingEditSignal } from "#lib/shared/navigation/state/pending-edit-signal.svelte.js";
 import type { DeepLinkSequenceHandler } from "../../services/deep-link-sequence-handler";
 import type { CreateModuleState } from "../create-module-state.svelte";
 import type { ConstructTabState } from "../construct-tab-state.svelte";
@@ -32,6 +33,8 @@ export function createPendingEditEffect(config: PendingEditConfig): () => void {
   const cleanup = $effect.root(() => {
     $effect(() => {
       const currentModule = navigationState.currentModule;
+      // A handoff written while Create is already showing bumps this.
+      void pendingEditSignal.tick;
       if (currentModule !== "create") return;
 
       // Create stays mounted behind the viewer. Closing it must check for a
