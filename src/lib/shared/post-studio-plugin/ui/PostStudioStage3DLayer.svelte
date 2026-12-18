@@ -37,6 +37,8 @@
   } from "#lib/shared/sequence-viewer/tunnel/tunnel-cast-3d.js";
   import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
   import type { PostStage3D } from "../item-kinds";
+  import type { EffortId } from "#lib/shared/effort/domain/effort-types.js";
+  import type { EffortCurve } from "#lib/shared/effort/domain/effort-curve.js";
   import { propHandPalette } from "@austencloud/scene-3d/prop-hand-palette";
   import { backPerformerName, followerPropColors } from "../tunnel-performers";
   import { registerStage3DFrameSource } from "../stage-3d-registry";
@@ -61,6 +63,8 @@
     followerSequences,
     followerCount,
     performerSteps,
+    effort = "linear",
+    effortCurve = null,
     stage: clipStage,
     orbitAngle,
     postSeconds,
@@ -79,6 +83,10 @@
     followerCount: number;
     /** Front performer first, then each follower, in engine positions. */
     performerSteps: readonly number[];
+    /** The clip's effort: how each beat's motion is paced, as in its 2D drawing. */
+    effort?: EffortId;
+    /** A measured curve that replaces the effort, as it does in 2D. */
+    effortCurve?: EffortCurve | null;
     stage: PostStage3D;
     /** The orbit shot's turn at this post time. */
     orbitAngle: number;
@@ -124,6 +132,23 @@
     createEffectsConfigState(undefined, { persist: false })
   );
   setScene3DRenderContext(createScene3DRenderState());
+
+  // Every performer moves with the viewer's default effort; the clip sets it.
+  // The post owns it, so a change is not one of the stage's undo steps.
+  $effect(() => {
+    const id = effort;
+    untrack(() => {
+      if (viewer.defaultSettings.effortId === id) return;
+      getSceneUndoManager().withoutUndo(() => viewer.setDefaultEffort(id));
+    });
+  });
+  $effect(() => {
+    const curve = effortCurve;
+    untrack(() => {
+      if (viewer.defaultSettings.effortCurve === curve) return;
+      viewer.setDefaultEffortCurve(curve);
+    });
+  });
 
   let entered = $state(false);
   let sceneReady = $state(false);

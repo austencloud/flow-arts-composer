@@ -113,7 +113,12 @@ export class WebGL2Backend implements RenderBackend {
       alpha: true,
       premultipliedAlpha: true,
       antialias: false,
-      preserveDrawingBuffer: false,
+      // A Post Studio export reads this canvas later, from a timer, not in
+      // the frame that drew it. Without a kept buffer it read back empty, so
+      // kept light and the Trails effect were missing from every export while
+      // the preview showed them. Each frame clears the screen itself, so on
+      // screen nothing changes; fire, charcoal and LED keep theirs the same way.
+      preserveDrawingBuffer: true,
       // Required for the `__TKA_TRAIL_DEPTH` path's per-pixel age ordering.
       // Cheap even when the flag is off - the existing accumulator path
       // never enables DEPTH_TEST so the depth buffer just goes unused.

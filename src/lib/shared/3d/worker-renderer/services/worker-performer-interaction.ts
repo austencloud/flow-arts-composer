@@ -48,6 +48,7 @@ export interface WorkerPerformerInteractionViewer {
   readonly selectedPerformerIndices: readonly number[];
   readonly performerSelectionMode: boolean;
   readonly isCameraDragging: boolean;
+  readonly performerEditViewOpen?: boolean;
   registerPerformerPlacement?(fn: () => void): () => void;
   readonly performerManager: {
     readonly performers: Array<{ position: StagePosition }>;
@@ -223,6 +224,9 @@ export class WorkerPerformerInteractionBridge {
       },
       get isCameraDragging() {
         return options.viewer.isCameraDragging;
+      },
+      get performerEditViewOpen() {
+        return options.viewer.performerEditViewOpen ?? false;
       },
       performerManager: options.viewer.performerManager,
       replacePerformerSelection: (index: number) =>

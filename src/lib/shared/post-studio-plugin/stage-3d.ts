@@ -91,6 +91,23 @@ export function stage3DCastCharacters(
   });
 }
 
+type StageEffort = NonNullable<
+  NonNullable<PostAnimationItem["animationAppearance"]>["effortPreset"]
+>;
+
+/**
+ * The effort a 3D clip's performers move with: the clip's own Movement and
+ * paths effort, the one its 2D drawing uses, else the post's (`inherited`).
+ * The stage used to keep the 3D viewer's Linear whatever the clip said, so a
+ * 3D ending under a Dab tunnel moved on a different beat feel.
+ */
+export function stage3DEffort(
+  item: Pick<PostAnimationItem, "animationAppearance">,
+  inherited: StageEffort
+): StageEffort {
+  return item.animationAppearance?.effortPreset ?? inherited;
+}
+
 /**
  * The orbit camera's turn, in radians, at a post time: zero where the clip
  * starts, one full turn every `secondsPerTurn`. Earlier times turn it back,

@@ -14,6 +14,10 @@ import {
   type HandSide,
 } from "#lib/shared/pictograph/shared/domain/enums/pictograph-enums.js";
 import {
+  flipOrientation,
+  mirrorOrientation,
+} from "#lib/shared/pictograph/shared/domain/geometry/mirror-vertical.js";
+import {
   VERTICAL_MIRROR_LOCATION_MAP,
   HORIZONTAL_MIRROR_LOCATION_MAP,
 } from "#lib/shared/create/domain/strict-loop-placement-maps.js";
@@ -35,6 +39,8 @@ function reverseHandPath(
 export function mirrorMotion(motion: MotionData): MotionData {
   return createMotionData({
     ...motion,
+    startOrientation: mirrorOrientation(motion.startOrientation),
+    endOrientation: mirrorOrientation(motion.endOrientation),
     startLocation: VERTICAL_MIRROR_LOCATION_MAP[motion.startLocation],
     endLocation: VERTICAL_MIRROR_LOCATION_MAP[motion.endLocation],
     arrowLocation: VERTICAL_MIRROR_LOCATION_MAP[motion.arrowLocation],
@@ -46,6 +52,8 @@ export function mirrorMotion(motion: MotionData): MotionData {
 export function flipMotion(motion: MotionData): MotionData {
   return createMotionData({
     ...motion,
+    startOrientation: flipOrientation(motion.startOrientation),
+    endOrientation: flipOrientation(motion.endOrientation),
     startLocation: HORIZONTAL_MIRROR_LOCATION_MAP[motion.startLocation],
     endLocation: HORIZONTAL_MIRROR_LOCATION_MAP[motion.endLocation],
     arrowLocation: HORIZONTAL_MIRROR_LOCATION_MAP[motion.arrowLocation],

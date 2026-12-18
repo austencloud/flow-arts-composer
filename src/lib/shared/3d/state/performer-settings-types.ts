@@ -1,4 +1,5 @@
 import type { EffortId } from "#lib/shared/effort/domain/effort-types.js";
+import type { EffortCurve } from "#lib/shared/effort/domain/effort-curve.js";
 import { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
 import { Plane, PlaneMode, type PropBuild } from "@austencloud/scene-3d";
 import type { EffectType } from "#lib/shared/effects/domain/effects-config.js";
@@ -7,6 +8,12 @@ import type { GridJoin } from "@tka/tka-types";
 export interface DefaultPerformerSettings {
   prop: PropType;
   effortId: EffortId;
+  /**
+   * A measured effort that replaces `effortId` for performers with no effort
+   * of their own. Set only by a host that owns the cast (a Post Studio clip,
+   * `setDefaultEffortCurve`); never saved or undone with the scene.
+   */
+  effortCurve?: EffortCurve | null;
   planeMode: PlaneMode;
   customLeftPlane: Plane;
   customRightPlane: Plane;

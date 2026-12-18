@@ -43,7 +43,7 @@
   import type { AdditionalLayerProps } from "#lib/shared/animation-engine/domain/types/trail-capture-types.js";
   import { DEFAULT_CONFIG } from "#lib/shared/sequence-viewer/tunnel/tunnel-config.js";
   import { buildTunnelLayers } from "#lib/shared/sequence-viewer/tunnel/tunnel-layer-builder.js";
-  import { sampleTunnelProps } from "#lib/shared/sequence-viewer/tunnel/tunnel-prop-sampling.js";
+  import { sampleTunnelPropsUnder } from "#lib/shared/sequence-viewer/tunnel/tunnel-prop-sampling.js";
   import type { SequenceFrame } from "@austencloud/video-editor/core";
   import { performerArrows } from "../performer-arrows";
   import {
@@ -81,7 +81,11 @@
     barFillAt,
     type PostBarFill,
   } from "#lib/shared/media-composition/domain/post-bar-fill.js";
-  import { postFrameLookScale } from "../post-frame-look-scale";
+  import {
+    canvasLookShare,
+    postFrameLookScale,
+    type LookSize,
+  } from "../post-frame-look-scale";
   import PostStudioSplitHands, {
     type SplitCanvas,
   } from "./PostStudioSplitHands.svelte";
@@ -114,6 +118,7 @@
     mandalaIn = 1,
     lookBlend,
     effectsIn = 1,
+    ledFullBoxes = undefined,
   }: {
     sequence: SequenceData;
     sequencePosition: number;
@@ -193,6 +198,12 @@
     lookBlend?: number;
     /** A square's own glow and effects fading in after a hand-off, 0 to 1. */
     effectsIn?: number;
+    /**
+     * The boxes the post's animation clips rest in. The largest is full size;
+     * a smaller canvas glows smaller, in step with its grid. Without them the
+     * light keeps the post frame's size.
+     */
+    ledFullBoxes?: readonly LookSize[];
   } = $props();
 
   const inheritedVisibility = getAnimationVisibilityManager();
@@ -219,7 +230,31 @@
       wordHeader: false,
       darkMode: true,
       ...animationAppearance,
+      effortCurve: animationAppearance.effortCurve ?? null,
     });
+  }
+  // Every performer in the tunnel moves like the front pair: on the clip's own
+  // Effort and paths when it has an Appearance, else the app's. The managers
+  // are plain objects, so their changes are counted here for the samples
+  // below to follow, paused or playing.
+  let motionRevision = $state(0);
+  const countMotionChange = () => motionRevision++;
+  itemVisibility.registerObserver(countMotionChange);
+  inheritedVisibility.registerObserver(countMotionChange);
+  onDestroy(() => {
+    itemVisibility.unregisterObserver(countMotionChange);
+    inheritedVisibility.unregisterObserver(countMotionChange);
+  });
+  function sampleFollower(
+    copy: SequenceData,
+    position: number
+  ): { left: PropState; right: PropState } {
+    void motionRevision;
+    return sampleTunnelPropsUnder(
+      copy,
+      position,
+      animationAppearance ? itemVisibility : inheritedVisibility
+    );
   }
   const inheritedEffects = getEffectsConfigContext();
   const initialEffects = inheritedEffects?.snapshot() ?? DEFAULT_EFFECTS_CONFIG;
@@ -236,6 +271,8 @@
         wordHeader: false,
         darkMode: true,
         ...appearance,
+        // A clip that drops its measured curve goes back to its preset.
+        effortCurve: appearance.effortCurve ?? null,
       });
       const effectConfig = postAnimationEffectsConfig(
         appearance,
@@ -276,8 +313,25 @@
   });
   const shared = getViewerStudioSurfaces();
   const owner = {};
-  // The LED glow is judged at one post size; the frame says how far this one is from it.
-  let ledLookScale = $state<number | undefined>(undefined);
+  // The LED glow is judged at one post size; the frame says how far this one
+  // is from it, and this clip's box how much smaller than full it is drawn.
+  let frameLook = $state<{ scale: number; frame: LookSize } | undefined>(
+    undefined
+  );
+  let layerWidth = $state(0);
+  let layerHeight = $state(0);
+  const ledLookScale = $derived(
+    frameLook === undefined
+      ? undefined
+      : frameLook.scale *
+          (ledFullBoxes
+            ? canvasLookShare(
+                { width: layerWidth, height: layerHeight },
+                frameLook.frame,
+                ledFullBoxes
+              )
+            : 1)
+  );
 
   function destination(
     node: HTMLElement,
@@ -443,7 +497,7 @@
     if (!tunnelHook || hookCopies.length === 0) return [];
     const progress = tunnelHook.progress;
     return hookCopies.map((copy, index) => {
-      const props = sampleTunnelProps(copy, sequencePosition);
+      const props = sampleFollower(copy, sequencePosition);
       return {
         leftProp: props.left,
         rightProp: props.right,
@@ -466,7 +520,7 @@
   const promotedProps = $derived(
     promoted === null
       ? null
-      : sampleTunnelProps(
+      : sampleFollower(
           followerSequences?.[promoted] ?? sequence,
           followerPositions[promoted]!
         )
@@ -497,7 +551,7 @@
   const followerLayers = $derived(
     followerPositions.length > 0 && draw.followers.length > 0
       ? followerPositions.map((position, index): AdditionalLayerProps => {
-          const props = sampleTunnelProps(
+          const props = sampleFollower(
             followerSequences?.[index] ?? sequence,
             position
           );
@@ -648,7 +702,7 @@
       drawn.primary !== null && drawn.primary > 0 ? drawn.primary - 1 : null;
     const pair =
       index !== null
-        ? sampleTunnelProps(
+        ? sampleFollower(
             followerSequences?.[index] ?? sequence,
             followerPositions[index]!
           )
@@ -667,7 +721,7 @@
       layers:
         drawn.followers.length > 0
           ? followerPositions.map((position, i): AdditionalLayerProps => {
-              const props = sampleTunnelProps(
+              const props = sampleFollower(
                 followerSequences?.[i] ?? sequence,
                 position
               );
@@ -800,6 +854,8 @@
 
 <div
   class="animation-layer"
+  bind:clientWidth={layerWidth}
+  bind:clientHeight={layerHeight}
   class:light={animationAppearance?.darkMode === false}
   class:see-through={panelAlpha < 1}
   style:--panel-alpha={panelAlpha < 1 ? panelAlpha : undefined}
@@ -832,7 +888,7 @@
       : undefined}
     bind:clientWidth={stageWidth}
     bind:clientHeight={stageHeight}
-    use:postFrameLookScale={(scale) => (ledLookScale = scale)}
+    use:postFrameLookScale={(scale, frame) => (frameLook = { scale, frame })}
   >
     <!-- The canvas and everything drawn over it: the lifted panel moves and
          scales this one box, and shifts the step number inside it. -->

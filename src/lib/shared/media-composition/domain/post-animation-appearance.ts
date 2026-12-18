@@ -6,6 +6,11 @@ import {
   TrailEffect,
   TrailMode,
 } from "#lib/shared/animation-engine/domain/types/trail-types.js";
+import {
+  EFFORT_CURVE_MAX_SAMPLES,
+  EFFORT_CURVE_MIN_SAMPLES,
+  isEffortCurve,
+} from "#lib/shared/effort/domain/effort-curve.js";
 
 /**
  * Display flags for a live animation, independent of viewer settings.
@@ -49,6 +54,19 @@ export const PostAnimationAppearanceSchema = z
         "bounce",
         "anticipation",
       ])
+      .optional(),
+    /**
+     * A measured effort that replaces `effortPreset` for every performer the
+     * clip draws: eased progress at evenly spaced times through the beat,
+     * first 0 and last 1 (`effort-curve.ts`).
+     */
+    effortCurve: z
+      .array(z.number().finite())
+      .min(EFFORT_CURVE_MIN_SAMPLES)
+      .max(EFFORT_CURVE_MAX_SAMPLES)
+      .refine(isEffortCurve, {
+        message: "an effort curve starts at 0 and ends at 1",
+      })
       .optional(),
     darkMode: z.boolean().optional(),
     /** Full canonical effects snapshot, scoped to this timeline item. */

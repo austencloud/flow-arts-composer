@@ -125,39 +125,56 @@ const EPS = 1e-9;
 // step 3. Austen approved the higher caps that day: forearms under 4 cm 97
 // and 68, under 8 cm 365 and 316, torso 644 and 1,273, ch07 other arm 642
 // and own forearm 2,912, ch18 palms 4.
+// Least-bend wrist side, 2026-12-15 (810b9129d2, 532ef948a9): each hand rolls
+// round its staff to the side that bends the wrist least, and the socket
+// places the wrist from that choice. It merged without this test, which a
+// patch-only change does not pick up, and main was red from then until
+// 2026-12-17. Measured that day with the package before and after the change:
+// palms sit on their staffs far more (gap over 3 cm ch07 1,736 to 196, ch18
+// 2,306 to 315; p90 0.0382 to 0.0006 and 0.0567 to 0.0034 m) and staffs pass
+// through arms and heads less (own forearm 2,924 to 1,497 and 2,672 to 1,344,
+// other arm 642 to 473 and 626 to 455, head 64 to 18 and 149 to 88). The arms
+// come close more often: forearms under 4 cm 96 to 146 and 91 to 122, most of
+// the new frames in split-same (aaaa, bbbb, cccc step 2) and tog-opp ekek
+// step 2; palms under 6 cm 7 to 18 and 4 to 21; ch07 displaced head and torso
+// 509 to 517 and planned 1,189 to 1,190; ch18 torso 1,269 to 1,288. Austen
+// watched a before and after film of those crossings and kept the change on
+// 2026-12-17, so every gate moved to the measured number: tighter where it
+// improved, higher on those seven. Elbow and shoulder planning (step 4) still
+// owns bringing the forearm and palm counts down.
 const GATES: Record<string, Gate> = {
   ch07: {
-    maxGapOver3cm: 1_736,
-    maxGapP90M: 0.0382,
-    maxForearmsUnder4cm: 97,
-    maxForearmsUnder8cm: 365,
-    maxPalmsUnder6cm: 7,
-    maxRenderedHead: 64,
-    maxRenderedTorso: 644,
+    maxGapOver3cm: 196,
+    maxGapP90M: 0.0006,
+    maxForearmsUnder4cm: 146,
+    maxForearmsUnder8cm: 278,
+    maxPalmsUnder6cm: 18,
+    maxRenderedHead: 18,
+    maxRenderedTorso: 618,
     maxRenderedLeg: 20,
-    maxRenderedOtherArm: 642,
-    maxRenderedOwnUpperArm: 1_910,
-    maxRenderedOwnForearm: 2_924,
-    maxDisplacedHeadTorso: 509,
-    maxPlannedHeadTorso: 1_189,
-    maxTwistOver60: 2_633,
+    maxRenderedOtherArm: 473,
+    maxRenderedOwnUpperArm: 1_793,
+    maxRenderedOwnForearm: 1_497,
+    maxDisplacedHeadTorso: 517,
+    maxPlannedHeadTorso: 1_190,
+    maxTwistOver60: 2_628,
     maxRoutingLaneMismatchFrames: 460,
   },
   ch18: {
-    maxGapOver3cm: 2_308,
-    maxGapP90M: 0.0569,
-    maxForearmsUnder4cm: 91,
-    maxForearmsUnder8cm: 316,
-    maxPalmsUnder6cm: 4,
-    maxRenderedHead: 149,
-    maxRenderedTorso: 1_273,
-    maxRenderedLeg: 21,
-    maxRenderedOtherArm: 626,
-    maxRenderedOwnUpperArm: 1_829,
-    maxRenderedOwnForearm: 2_672,
-    maxDisplacedHeadTorso: 820,
-    maxPlannedHeadTorso: 1_610,
-    maxTwistOver60: 2_614,
+    maxGapOver3cm: 315,
+    maxGapP90M: 0.0034,
+    maxForearmsUnder4cm: 122,
+    maxForearmsUnder8cm: 290,
+    maxPalmsUnder6cm: 21,
+    maxRenderedHead: 88,
+    maxRenderedTorso: 1_288,
+    maxRenderedLeg: 17,
+    maxRenderedOtherArm: 455,
+    maxRenderedOwnUpperArm: 1_667,
+    maxRenderedOwnForearm: 1_344,
+    maxDisplacedHeadTorso: 815,
+    maxPlannedHeadTorso: 1_609,
+    maxTwistOver60: 2_610,
     maxRoutingLaneMismatchFrames: 460,
   },
 };

@@ -2,7 +2,7 @@
   import { onDestroy, untrack } from "svelte";
   import { Popover } from "bits-ui";
   import { t } from "#lib/shared/i18n/i18n.svelte.js";
-  import { flyFade } from "#lib/shared/transitions/motion.js";
+  import { flyFade, growFade } from "#lib/shared/transitions/motion.js";
   import { DURATION } from "#lib/shared/transitions/transitions.js";
   import DisplayPanel from "#lib/shared/animation-engine/components/settings-panels/DisplayPanel.svelte";
   import PathShapePanel from "#lib/shared/animation-engine/components/settings-panels/PathShapePanel.svelte";
@@ -22,6 +22,7 @@
   import LightsToggleButton from "#lib/shared/ui/components/LightsToggleButton.svelte";
   import { RAIL_CATEGORY_ACCENTS } from "#lib/shared/animation-panel/pill-nav/rail-category-accents.js";
   import { EFFORTS } from "#lib/shared/effort/domain/effort-types.js";
+  import { applyEffortCurve } from "#lib/shared/effort/domain/effort-curve.js";
   import type { TimingSection } from "#lib/shared/media-composition/domain/take-timing.js";
   import {
     EFFECT_COLORS,
@@ -57,6 +58,7 @@
     postAnimationTrailSettings,
   } from "#lib/shared/media-composition/domain/post-animation-effects.svelte.js";
   import { tkaEditorOf } from "./tka-editor-context";
+  import { tunnelLookClips, tunnelLookFor } from "../tunnel-look";
 
   type Section = "props" | "effects" | "efforts" | "display";
   const ALL_SECTIONS: readonly Section[] = [
@@ -79,6 +81,7 @@
     fill = false,
     defaultPropType = PropType.STAFF,
     sections = ALL_SECTIONS,
+    tunnelScope = "tunnel",
   }: {
     editor: PostEditorState;
     item?: PostAnimationItem | PostMovesItem | null;
@@ -103,6 +106,11 @@
     defaultPropType?: PropType;
     /** Which sections to offer, in the rail's order. One section shows without the rail. */
     sections?: readonly Section[];
+    /**
+     * On a clip that draws part of a tunnel: "tunnel" carries each change to
+     * every clip of that tunnel, "clip" keeps it on this one.
+     */
+    tunnelScope?: "tunnel" | "clip";
   } = $props();
 
   const id = $props.id();
@@ -129,9 +137,15 @@
     (item?.animationAppearance ?? appearanceOverride)?.effortPreset ??
       inheritedEffort
   );
+  /** A measured curve on the clip replaces its preset for every performer. */
+  const appliedCustom = $derived(
+    Boolean((item?.animationAppearance ?? appearanceOverride)?.effortCurve)
+  );
   const appliedEffortLabel = $derived(
-    EFFORTS.find((effort) => effort.id === appliedEffort)?.label ??
-      appliedEffort
+    appliedCustom
+      ? "Custom"
+      : (EFFORTS.find((effort) => effort.id === appliedEffort)?.label ??
+          appliedEffort)
   );
   const appliedScope = $derived(
     scopeLabel ??
@@ -223,6 +237,7 @@
   const visibility = new AnimationVisibilityStateManager({ ephemeral: true });
   let darkMode = $state(visibility.isDarkMode());
   let effortPreset = $state(visibility.getEffortPreset());
+  let effortCurve = $state.raw(visibility.getEffortCurve());
   let pathShape = $state(visibility.getPathShape());
   let motionAware = $state(visibility.getMotionAwarePaths());
   const propCount = $derived(
@@ -231,8 +246,28 @@
     ).length
   );
   const effortLabel = $derived(
-    EFFORTS.find((effort) => effort.id === effortPreset)?.label ?? "Linear"
+    effortCurve
+      ? "Custom"
+      : (EFFORTS.find((effort) => effort.id === effortPreset)?.label ??
+          "Linear")
   );
+  /** The measured curve drawn small, time across and progress up. */
+  const effortCurvePath = $derived.by(() => {
+    if (!effortCurve) return "";
+    const samples = 48;
+    const values = Array.from({ length: samples + 1 }, (_, i) =>
+      applyEffortCurve(effortCurve!, i / samples)
+    );
+    const low = Math.min(0, ...values);
+    const high = Math.max(1, ...values);
+    const y = (value: number) => 32 - ((value - low) / (high - low)) * 28;
+    return values
+      .map(
+        (value, i) =>
+          `${i ? "L" : "M"}${(2 + (i / samples) * 52).toFixed(1)} ${y(value).toFixed(1)}`
+      )
+      .join(" ");
+  });
   const pathLabel = $derived(
     motionAware
       ? "Hybrid"
@@ -244,6 +279,7 @@
   );
   function updateSummary(): void {
     effortPreset = visibility.getEffortPreset();
+    effortCurve = visibility.getEffortCurve();
     pathShape = visibility.getPathShape();
     motionAware = visibility.getMotionAwarePaths();
   }
@@ -332,6 +368,7 @@
           wordHeader: false,
           ...appearance,
           effortPreset,
+          effortCurve: appearance?.effortCurve ?? null,
           darkMode: appearance?.darkMode ?? true,
         });
         darkMode = visibility.isDarkMode();
@@ -360,6 +397,8 @@
     const appearance = Object.fromEntries(
       keys.map((key) => [key, settings[key]])
     ) as Appearance;
+    const curve = visibility.getEffortCurve();
+    if (curve) appearance.effortCurve = [...curve];
     if (pickedPropType) appearance.propType = pickedPropType;
     if (mandalaThickness !== DEFAULT_MANDALA_THICKNESS)
       appearance.mandalaThickness = mandalaThickness;
@@ -388,28 +427,72 @@
     return appearance;
   }
 
+  // A tunnel built as many clips (the whole cast, then each person and hand)
+  // keeps a look on each one, so a change made on one clip used to leave the
+  // rest as they were (Austen, 2026-12-17: "it appears to only affect one of
+  // the performers in the tunnel"). A change reaches the whole tunnel unless
+  // this clip alone is picked.
+  const tunnelClips = $derived(
+    item?.kind === "animation" && !onAppearanceChange
+      ? tunnelLookClips(editor.project, item.id)
+      : []
+  );
+
   function save(settingKey?: string): void {
     if (syncing || locked) return;
     const appearance = snapshot();
     const previous: Partial<Appearance> = lastSnapshot ?? {};
     lastSnapshot = appearance;
+    const changed = [
+      ...new Set([...Object.keys(previous), ...Object.keys(appearance)]),
+    ].filter(
+      (key) =>
+        JSON.stringify(previous[key as keyof Appearance]) !==
+        JSON.stringify(appearance[key as keyof Appearance])
+    ) as (keyof Appearance)[];
     if (onAppearanceChange) {
-      const changed = [
-        ...new Set([...Object.keys(previous), ...Object.keys(appearance)]),
-      ].filter(
-        (key) =>
-          JSON.stringify(previous[key as keyof Appearance]) !==
-          JSON.stringify(appearance[key as keyof Appearance])
-      ) as (keyof Appearance)[];
       onAppearanceChange(appearance, settingKey, changed);
       return;
     }
     if (!item) return;
     const itemId = item.id;
+    const others =
+      tunnelScope === "tunnel" && changed.length > 0
+        ? tunnelClips
+            .filter((clip) => clip.id !== itemId)
+            .map((clip) => clip.id)
+        : [];
     const change = (
       project: Parameters<typeof updateItem>[0],
       ctx: Parameters<typeof updateItem>[3]
-    ) => updateItem(project, itemId, { animationAppearance: appearance }, ctx);
+    ) => {
+      let next = updateItem(
+        project,
+        itemId,
+        { animationAppearance: appearance },
+        ctx
+      );
+      for (const otherId of others) {
+        const other = next.tracks
+          .flatMap((track) => track.items)
+          .find((candidate) => candidate.id === otherId) as
+          | PostAnimationItem
+          | undefined;
+        next = updateItem(
+          next,
+          otherId,
+          {
+            animationAppearance: tunnelLookFor(
+              other?.animationAppearance,
+              appearance,
+              changed
+            ),
+          },
+          ctx
+        );
+      }
+      return next;
+    };
     if (settingKey)
       editor.editSetting(
         `${appearanceKey ?? itemId}:effects:${settingKey}`,
@@ -573,6 +656,25 @@
               />
               <div class="effort-section">
                 <h3>{hasCustomTiming ? "Base movement" : "Movement style"}</h3>
+                {#if effortCurve}
+                  <div
+                    class="custom-effort"
+                    role="status"
+                    transition:growFade={{ duration: DURATION.normal }}
+                  >
+                    <svg
+                      class="custom-effort-curve"
+                      viewBox="0 0 56 34"
+                      aria-hidden="true"
+                    >
+                      <path d={effortCurvePath} />
+                    </svg>
+                    <span
+                      ><strong>Custom</strong>, measured from the footage. A
+                      style below replaces it.</span
+                    >
+                  </div>
+                {/if}
                 <EffortPanel
                   visibilityManagerOverride={visibility}
                   fit={bounded}
@@ -900,6 +1002,35 @@
   .bounded .effort-section {
     flex: 1;
     min-height: 0;
+  }
+  .custom-effort {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: var(--min-touch-target, 44px);
+    padding: 0.375rem 0.625rem;
+    border: 1px solid var(--theme-accent, #8b6cff);
+    border-radius: 0.5rem;
+    background: color-mix(
+      in srgb,
+      var(--theme-accent, #8b6cff) 14%,
+      transparent
+    );
+    color: var(--theme-text, #fff);
+    font-size: var(--font-size-min, 14px);
+    line-height: 1.3;
+  }
+  .custom-effort-curve {
+    flex: none;
+    width: 56px;
+    height: 34px;
+  }
+  .custom-effort-curve path {
+    fill: none;
+    stroke: var(--theme-accent, #8b6cff);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .movement-heading {
     display: flex;

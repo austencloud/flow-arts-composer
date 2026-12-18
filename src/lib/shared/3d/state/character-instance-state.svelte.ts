@@ -45,7 +45,7 @@ import {
   DEFAULT_CHARACTER_ID,
   type CharacterId,
 } from "../domain/character-model";
-import { applyEffort } from "#lib/shared/effort/domain/effort-easing-unified.js";
+import { easeBeat } from "#lib/shared/effort/domain/effort-curve.js";
 import type { EffortId } from "#lib/shared/effort/domain/effort-types.js";
 import type { EffortTimeline } from "#lib/shared/effort/domain/effort-timeline-types.js";
 import { findPhraseAtBeat } from "#lib/shared/effort/domain/effort-timeline-types.js";
@@ -185,6 +185,13 @@ export function createCharacterInstanceState(
   );
   const effectiveEffortId = $derived(
     _settings.effortId ?? getDefaults().effortId
+  );
+  // A host's measured curve (a Post Studio clip's) eases a performer that has
+  // no effort of its own; one that picked an effort keeps it.
+  const effectiveEffortCurve = $derived(
+    (_settings.effortId ?? null) === null
+      ? (getDefaults().effortCurve ?? null)
+      : null
   );
   // The per-performer effect OVERRIDE only. `null` means "inherit the global
   // default" - the inherited value (config.tipEffectMap wildcard) is resolved
@@ -447,7 +454,11 @@ export function createCharacterInstanceState(
       return {
         left: step?.left ?? null,
         right: step?.right ?? null,
-        progress: applyEffort(effectiveEffortId, rawProgress),
+        progress: easeBeat(
+          effectiveEffortId,
+          effectiveEffortCurve,
+          rawProgress
+        ),
       };
     }
 

@@ -26,6 +26,21 @@ describe('fits3DViewport', () => {
 		expect(fits3DViewport(850, 750)).toBe(true);
 	});
 
+	it('keeps an unfolded Fold in 3D when he turns it, browser bars and all', () => {
+		// His windows from the 12-17 recording: upright, then turned.
+		expect(fits3DViewport(707, 676)).toBe(true);
+		expect(fits3DViewport(823, 566)).toBe(true);
+		expect(fits3DViewport(823, 656)).toBe(true);
+	});
+
+	it('keeps every phone out, the largest held sideways included', () => {
+		expect(MIN_3D_VIEWPORT_PX).toBeGreaterThan(480);
+		expect(fits3DViewport(960, 412)).toBe(false); // phone, sideways
+		expect(fits3DViewport(915, 412)).toBe(false); // Fold cover, sideways
+		expect(fits3DViewport(740, 360)).toBe(false); // small phone, sideways
+		expect(fits3DViewport(412, 915)).toBe(false); // Fold cover, upright
+	});
+
 	it('includes tablets and desktop', () => {
 		expect(fits3DViewport(768, 1024)).toBe(true); // iPad portrait
 		expect(fits3DViewport(1024, 768)).toBe(true); // iPad landscape
@@ -33,9 +48,9 @@ describe('fits3DViewport', () => {
 	});
 
 	it('is exact at the boundary', () => {
-		expect(fits3DViewport(MIN_3D_VIEWPORT_PX, MIN_3D_VIEWPORT_PX)).toBe(true); // 600×600
-		expect(fits3DViewport(MIN_3D_VIEWPORT_PX - 1, 2000)).toBe(false); // 599 short side
-		expect(fits3DViewport(2000, MIN_3D_VIEWPORT_PX - 1)).toBe(false); // 599 short side, other axis
+		expect(fits3DViewport(MIN_3D_VIEWPORT_PX, MIN_3D_VIEWPORT_PX)).toBe(true); // 540×540
+		expect(fits3DViewport(MIN_3D_VIEWPORT_PX - 1, 2000)).toBe(false); // 539 short side
+		expect(fits3DViewport(2000, MIN_3D_VIEWPORT_PX - 1)).toBe(false); // 539 short side, other axis
 	});
 
 	it('is orientation-symmetric', () => {

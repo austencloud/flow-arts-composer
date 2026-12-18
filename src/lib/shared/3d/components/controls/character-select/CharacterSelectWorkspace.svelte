@@ -12,6 +12,8 @@
     onIntent: (id: CharacterId) => void;
     onCancelIntent: () => void;
     onSelect: (id: CharacterId) => void;
+    /** One page's height in the performer edit view's band; see the picker. */
+    pageHeight?: number;
   }
 
   let {
@@ -21,6 +23,7 @@
     onIntent,
     onCancelIntent,
     onSelect,
+    pageHeight = 0,
   }: Props = $props();
 
   const currentDefinition = $derived(
@@ -37,7 +40,11 @@
 
 <!-- The tab already says "Character" and the tiles are the whole message, so
      the pane is the grid and nothing else. -->
-<div class="character-select-shell" style:--performer-color={performerColor}>
+<div
+  class="character-select-shell"
+  class:paged={pageHeight > 0}
+  style:--performer-color={performerColor}
+>
   <span class="selection-status" aria-live="polite">
     {pendingDefinition
       ? `Loading ${pendingDefinition.name}`
@@ -49,7 +56,8 @@
   <PerformerCharacterPicker
     selectedCharacterId={currentCharacterId}
     groupLabel="Choose a character"
-    fill
+    fill={pageHeight <= 0}
+    {pageHeight}
     {pendingCharacterId}
     {onSelect}
     {onIntent}
@@ -64,6 +72,10 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+  }
+
+  .character-select-shell.paged {
+    flex: none;
   }
 
   .selection-status {

@@ -184,6 +184,12 @@
   const reservedSceneWidth = $derived(
     immersive || !showSceneChrome ? 0 : sceneControlLayout.reservedWidth
   );
+  // The performer edit view's band and tools row, upright.
+  const reservedSceneBottom = $derived(
+    immersive || !showSceneChrome
+      ? 0
+      : (sceneControlLayout.reservedBottom ?? 0)
+  );
 
   // The canvas is the product on this route. Controls and notation are useful
   // once it is visible, but neither should hold the first scene frame hostage.
@@ -213,6 +219,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- Backdrop tap-to-exit is a redundant convenience; the immersive toggle button (below) is keyboard-accessible. -->
 <div
+  data-viewer-3d-fullscreen
   class="viewer-3d-fullscreen"
   class:immersive
   class:contained
@@ -290,6 +297,7 @@
     class="canvas-area"
     data-scene-inspector-docked={reservedSceneWidth > 0 || undefined}
     style:--scene-control-reserved-width="{reservedSceneWidth}px"
+    style:--scene-control-reserved-bottom="{reservedSceneBottom}px"
   >
     {#if surface}
       {@render surface()}
@@ -411,8 +419,10 @@
     min-height: 0;
     overflow: hidden;
     margin-right: var(--scene-control-reserved-width, 0px);
-    transition: margin-right var(--duration-emphasis)
-      var(--ease-out, var(--ease-out));
+    margin-bottom: var(--scene-control-reserved-bottom, 0px);
+    transition:
+      margin-right var(--duration-emphasis) var(--ease-out, var(--ease-out)),
+      margin-bottom var(--duration-emphasis) var(--ease-out, var(--ease-out));
   }
 
   .scene-command-bar {

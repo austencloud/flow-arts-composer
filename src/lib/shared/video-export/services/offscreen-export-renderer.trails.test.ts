@@ -61,7 +61,7 @@ function makeHandle() {
         captureFrame: vi.fn(),
         clearTrails: vi.fn(),
       },
-      renderer: { loadGridTexture: vi.fn(async () => {}) },
+      renderer: { loadGridTexture: vi.fn(async () => {}), setDarkMode: vi.fn() },
       effectManager: { trailOverlay: { clearBuffers: vi.fn() } },
     },
     dispose: vi.fn(),

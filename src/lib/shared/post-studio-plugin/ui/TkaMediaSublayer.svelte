@@ -25,6 +25,7 @@
   import { stage3DSlots } from "./stage-3d-slots.svelte";
   import { createPerformerSequences } from "../performer-sequences.svelte";
   import { postFollowers } from "../tunnel-performers";
+  import { postAnimationBoxes } from "../post-frame-look-scale";
   import { sequencePositionToAnimationTime } from "#lib/shared/animation-engine/services/step-calculator.js";
   import { beatSeconds, hasGrid } from "@austencloud/video-editor/core";
   import { cardEndingOf } from "../card-ending";
@@ -68,6 +69,8 @@
   /** An animation turning into its square's look on one surface, 0 to 1. */
   const lookBlend = $derived(layer.lookBlend ?? 0);
   const effectsIn = $derived(layer.effectsIn ?? 1);
+  // The post's largest animation box glows at the look it was judged at.
+  const ledFullBoxes = $derived(postAnimationBoxes(editor.project));
   // A staggered tunnel: the red/blue performer stops early and the others
   // follow it on the same tapped count.
   // The 2D clip and the 3D stage read these same positions.
@@ -248,6 +251,7 @@
     {mandalaIn}
     {lookBlend}
     {effectsIn}
+    {ledFullBoxes}
     {playing}
     leftPropType={cardRenderOptions?.leftPropTypeOverride ??
       cardRenderOptions?.propTypeOverride}

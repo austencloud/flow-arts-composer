@@ -3,6 +3,7 @@ import {
   DENSE_GAP,
   DOCK_PICTURE_TILE,
   fitEffectDock,
+  fitEffectPage,
   fitEffectPicker,
   fitEffectPictures,
   MIN_DOCK_PICTURE_HEIGHT,
@@ -189,5 +190,27 @@ describe("fitEffectDock", () => {
     ] as const) {
       expect(dock(width, height)).toMatchObject({ cols: 8, rows: 2 });
     }
+  });
+});
+
+describe("fitEffectPage", () => {
+  it("takes six across in three rows in the Fold's short upright band, with two spare cells", () => {
+    const fit = fitEffectPage({ width: 580, height: 195, count: 16, spare: 2 });
+    expect(fit?.cols).toBe(6);
+    expect(fit?.rows).toBe(3);
+    // The two cells past the sixteen effects hold Scene Motion and the
+    // scene's effect.
+    expect((fit?.cols ?? 0) * (fit?.rows ?? 0) - 16).toBe(2);
+  });
+
+  it("keeps four by four in the sideways column, spare controls on page 2", () => {
+    const fit = fitEffectPage({ width: 340, height: 420, count: 16, spare: 2 });
+    expect(fit?.cols).toBe(4);
+    expect(fit?.rows).toBe(4);
+  });
+
+  it("never draws a tile narrower than a fingertip", () => {
+    const fit = fitEffectPage({ width: 300, height: 120, count: 16, spare: 2 });
+    expect(fit === null || fit.tileWidth >= 44).toBe(true);
   });
 });

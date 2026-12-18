@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { getViewer3DContext } from "../context/viewer-3d-context";
   import BottomSheet from "./controls/BottomSheet.svelte";
   import MobileScenePerformerSheet from "./MobileScenePerformerSheet.svelte";
@@ -25,6 +25,15 @@
     /** Lets a host make room for the active compact sheet without teaching
      *  this shared control surface about the host's surrounding layout. */
     onSheetChange?: (sheet: "performer" | "scene" | null) => void;
+    /**
+     * False when the host draws the performer's controls itself (the
+     * performer edit view). The sheet is still tracked and reported as open,
+     * so the bar steps aside and the host knows to show its view.
+     */
+    performerSheet?: boolean;
+    /** Opens on the performer, for a host carrying an open edit across a
+     *  change of layout (the window turned or unfolded). Read once. */
+    initialSheet?: "performer" | null;
   }
   let {
     showPlayback = true,
@@ -38,11 +47,13 @@
     closePerformerRequest = 0,
     closeSheetsRequest = 0,
     onSheetChange,
+    performerSheet = true,
+    initialSheet = null,
   }: Props = $props();
 
   type Sheet = "performer" | "everything" | null;
   const viewer = getViewer3DContext();
-  let openSheet = $state<Sheet>(null);
+  let openSheet = $state<Sheet>(untrack(() => initialSheet));
   let lastOpenPerformerRequest = $state(openPerformerRequest);
   let lastClosePerformerRequest = $state(closePerformerRequest);
   let lastCloseSheetsRequest = $state(closeSheetsRequest);
@@ -83,7 +94,7 @@
 
 <!-- Sheets render above everything in the bar -->
 <BottomSheet
-  open={openSheet === "performer"}
+  open={performerSheet && openSheet === "performer"}
   title="Performer"
   onClose={() => (openSheet = null)}
 >

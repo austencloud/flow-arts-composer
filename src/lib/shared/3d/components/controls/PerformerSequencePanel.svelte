@@ -1,6 +1,7 @@
 <script lang="ts">
   import LazyMount from "#lib/shared/components/LazyMount.svelte";
   import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
+  import { simplifyRepeatedWord } from "#lib/shared/foundation/utils/word-simplifier.js";
 
   interface Props {
     performerName: string;
@@ -36,7 +37,11 @@
 <div class="sequence-section">
   {#if hasSequence}
     <div class="sequence-summary">
-      <strong>{sequenceWord ?? "Untitled sequence"}</strong>
+      <strong
+        >{sequenceWord
+          ? simplifyRepeatedWord(sequenceWord)
+          : "Untitled sequence"}</strong
+      >
       {#if sequenceSteps !== null}
         <span>{sequenceSteps} steps</span>
       {/if}

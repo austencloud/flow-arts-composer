@@ -84,6 +84,7 @@
     onSceneReadyChange,
     onViewer3DSettingChange,
     onViewer3DAction,
+    onPerformerEditChange,
     suppressProgress,
     showcasePlayback = false,
     practiceActive,
@@ -520,6 +521,8 @@
   let leasedCurrent3DEntry = false;
   let contactBoundaryReportedReady = $state(false);
   let saveMenuHost: VisualSequenceSaveContextMenuHost | undefined = $state();
+  /** The performer edit view is open in the workspace. */
+  let performerEditOpen = $state(false);
   let sceneControlLayout = $state<SceneControlLayout>({
     presentation: "overlay",
     panelWidth: 520,
@@ -775,6 +778,8 @@
     data-scene-inspector-docked={sceneControlLayout.reservedWidth > 0 ||
       undefined}
     style:--scene-control-reserved-width="{sceneControlLayout.reservedWidth}px"
+    style:--scene-control-reserved-bottom="{sceneControlLayout.reservedBottom ??
+      0}px"
   >
     {#if side === "left" && is3DActive && layout.focusedPane === "animation" && !layout.isMobile && !layout.suppressCloseButton}
       <div
@@ -1098,9 +1103,14 @@
         onSettingChange: onViewer3DSettingChange,
         onAction: onViewer3DAction,
         onLayoutChange: (next: SceneControlLayout) => (sceneControlLayout = next),
+        onPerformerEditChange: (open: boolean) => {
+          performerEditOpen = open;
+          onPerformerEditChange?.(open);
+        },
       }}
     />
-    {#if is3DRailPresented && showViewer3DIntro}
+    <!-- The rail hint points at a rail the edit view has put away. -->
+    {#if is3DRailPresented && showViewer3DIntro && !performerEditOpen}
       <Viewer3DRailHint
         onSettingChange={onViewer3DSettingChange}
         force={replayViewer3DIntro}

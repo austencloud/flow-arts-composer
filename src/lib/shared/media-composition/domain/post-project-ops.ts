@@ -1,4 +1,9 @@
 import {
+  EFFORT_CURVE_MAX_SAMPLES,
+  EFFORT_CURVE_MIN_SAMPLES,
+  isEffortCurve,
+} from "#lib/shared/effort/domain/effort-curve.js";
+import {
   POST_BACKGROUNDS,
   POST_CANVAS_RATIOS,
   findItem,
@@ -957,6 +962,12 @@ function applyOp(
       return setTunnelHookSpeed(project, parseSpeed(op.speed), ctx);
     }
     case "appearance": {
+      // updateItem passes over a look that breaks the schema; say why instead.
+      const curve = op.set.effortCurve;
+      if (curve !== undefined && curve !== null && !isEffortCurve(curve))
+        throw new Error(
+          `effortCurve: ${EFFORT_CURVE_MIN_SAMPLES} to ${EFFORT_CURVE_MAX_SAMPLES} numbers, evenly spaced through the beat, the first 0 and the last 1.`
+        );
       let next = project;
       for (const id of itemIds(project, op.item ?? "animations")) {
         const item = next.tracks

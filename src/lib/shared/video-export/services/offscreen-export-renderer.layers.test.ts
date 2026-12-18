@@ -124,7 +124,10 @@ describe("OffscreenExportRenderer motion visibility", () => {
           captureFrame: vi.fn(),
           clearTrails: vi.fn(),
         },
-        renderer: { loadGridTexture: vi.fn(async () => {}) },
+        renderer: {
+          loadGridTexture: vi.fn(async () => {}),
+          setDarkMode: vi.fn(),
+        },
         effectManager: { trailOverlay: { clearBuffers: vi.fn() } },
       },
       dispose: vi.fn(),
@@ -176,6 +179,22 @@ describe("OffscreenExportRenderer motion visibility", () => {
       expect.anything(),
       0,
       expect.any(Number)
+    );
+  });
+
+  it("draws the grid in the export's look, not the viewer's", async () => {
+    // The engine boots in the viewer's theme, and renderFrame() never reaches
+    // the PlaybackSync path that would switch it. A light viewer's black grid
+    // points then vanish on the video's black frame.
+    const handle = makeHandle();
+    factoryState.handle = handle;
+    const r = new OffscreenExportRenderer(playback, panelState);
+
+    await r.initialize({ ...baseInit, previewDarkMode: true });
+
+    expect(handle.context.renderer.setDarkMode).toHaveBeenCalledWith(
+      true,
+      false
     );
   });
 

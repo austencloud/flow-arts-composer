@@ -155,8 +155,8 @@
 
     function counts() {
       return {
-        strands: goo.sim.strands.length,
-        drops: goo.sim.drops.length,
+        strands: goo.strandCount,
+        drops: goo.dropCount,
       };
     }
 

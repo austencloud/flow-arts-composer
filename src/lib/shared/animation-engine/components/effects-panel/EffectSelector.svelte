@@ -63,6 +63,9 @@
      *  gives the grid (`fitEffectPictures`). Takes the place of `catalog`;
      *  needs `portrait`. */
     pictures?: EffectPictureFit | null;
+    /** Cells after the effects in a `pictures` grid whose last row has room
+     *  (the edit view's band puts Scene Motion there). */
+    trailing?: Snippet;
   }
 
   const {
@@ -81,6 +84,7 @@
     dock = false,
     pair,
     pictures = null,
+    trailing,
   }: Props = $props();
 
   // With two props every tile keeps both dot slots mounted, so a dot fades
@@ -307,6 +311,7 @@
         {/if}
       </button>
     {/each}
+    {#if pictureGrid && trailing}{@render trailing()}{/if}
   </div>
 </div>
 

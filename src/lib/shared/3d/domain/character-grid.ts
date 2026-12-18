@@ -80,3 +80,64 @@ export function resolveCharacterGrid(
   const held = Math.min(columns, count);
   return { columns: held, rows: Math.ceil(count / held), fills: false };
 }
+
+export interface CharacterPage {
+  columns: number;
+  /** Rows of tiles on one page. */
+  rows: number;
+  /** Every tile's height in px, so a whole number of rows fills a page. */
+  tileHeight: number;
+  /** How many pages the whole cast takes. */
+  pages: number;
+}
+
+/**
+ * The character picker on pages, in the performer edit view's band: the most
+ * tiles a page holds, each at least as big as a face and a name need, and a
+ * whole number of rows filling the page's height. The band never scrolls, so
+ * the rest of the cast goes on the pages after.
+ */
+export function resolveCharacterPage(
+  count: number,
+  width: number,
+  pageHeight: number,
+  gap: number
+): CharacterPage {
+  const spacing = Number.isFinite(gap) && gap > 0 ? gap : 0;
+  if (!(count > 0) || !(width > 0) || !(pageHeight > 0)) {
+    return { columns: 1, rows: 1, tileHeight: 0, pages: 1 };
+  }
+  let best: CharacterPage | null = null;
+  let bestPerPage = 0;
+  for (let rows = 1; rows <= count; rows++) {
+    const tileHeight = (pageHeight - spacing * (rows - 1)) / rows;
+    if (tileHeight < MIN_TILE_HEIGHT) break;
+    // The narrowest tile this height allows: the portrait's shape, and never
+    // narrower than a name.
+    const narrowest = Math.max(MIN_TILE_WIDTH, tileHeight * TILE_SHAPE);
+    const columns = Math.max(
+      1,
+      Math.min(count, Math.floor((width + spacing) / (narrowest + spacing)))
+    );
+    const tileWidth = (width - spacing * (columns - 1)) / columns;
+    if (tileWidth < MIN_TILE_WIDTH) continue;
+    const perPage = columns * rows;
+    if (perPage > bestPerPage) {
+      bestPerPage = perPage;
+      best = {
+        columns,
+        rows,
+        tileHeight: Math.floor(tileHeight),
+        pages: Math.ceil(count / perPage),
+      };
+    }
+  }
+  return (
+    best ?? {
+      columns: 1,
+      rows: 1,
+      tileHeight: Math.floor(pageHeight),
+      pages: count,
+    }
+  );
+}

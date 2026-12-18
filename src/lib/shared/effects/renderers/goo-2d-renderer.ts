@@ -21,6 +21,16 @@ import {
   type GooStrand,
   type GooTipInput,
 } from "./goo-strand-sim";
+import {
+  BULB_BLEND,
+  DROP_MIN_SHOWN,
+  DROP_THICKNESS,
+  ROOT_THICKNESS,
+  STRAND_THICKNESS,
+  dropShown,
+  neckRadius,
+  taperTornEnd,
+} from "./goo-strand-shape";
 
 /**
  * Goo for the Canvas2D backend: the 3D goo, seen flat.
@@ -31,8 +41,13 @@ import {
  *
  * Drawing is the 3D goo's wet material on a WebGL2 canvas (see
  * `GooLiquidGL`): every rope, drop and bead is a lit, rounded body of liquid
- * reflecting the same night studio. Where WebGL2 is missing the same shapes
- * are filled flat.
+ * reflecting the same night studio. The shapes are the sim's, adjusted for the
+ * eye (see `goo-strand-shape`). Where WebGL2 is missing the same shapes are
+ * filled flat, each prop in its own color.
+ *
+ * Each prop has its own sim, so its liquid keeps its own color even after the
+ * prop has stopped making more. Classic wears the prop's color; every other
+ * look wears the palette's core.
  */
 
 /** Canvas pixels per meter of liquid at the reference canvas. */
@@ -46,21 +61,63 @@ const RINGS = (GOO_NODES - 1) * SUB + 1;
 const HAIRLINE = 0.6;
 /** Depth every piece is drawn at; the union of pieces sorts within it. */
 const DEPTH_AIR = 0.75;
+/** Draw at twice the resolution up to this many pixels, so edges stay crisp. */
+const SUPERSAMPLE_MAX_PIXELS = 1_000_000;
+/** Body glow of a look with no glow of its own, as a share of its halo. */
+const BODY_GLOW_OF_HALO = 0.22;
+/** Halo levels, each half the size of the one before. */
+const HALO_LEVELS = 5;
 
 type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 type Matrix = { a: number; b: number; c: number; d: number; e: number; f: number };
+type Rgb = [number, number, number];
+type Layer = { canvas: HTMLCanvasElement | OffscreenCanvas; ctx: Ctx2D };
+
+/** One prop's liquid: its own sim, so it keeps its color after letting go. */
+interface PropGoo {
+  sim: GooStrandSim;
+  tips: GooTipInput[];
+  /** The color the liquid was last made in, and its linear form. */
+  hex: string;
+  color: Rgb;
+}
 
 export class Goo2DRenderer {
-  readonly sim = new GooStrandSim();
+  private props = new Map<number, PropGoo>();
   private painter: GooLiquidGL | null | undefined;
   private air = new GooPieces();
-  private tips: GooTipInput[] = [];
-  private layers: Array<{ canvas: HTMLCanvasElement | OffscreenCanvas; ctx: Ctx2D }> = [];
+  /** Where each prop's pieces end in `air`, and the color it is drawn in. */
+  private runEnd: number[] = [];
+  private runHex: string[] = [];
+  private runColor: Rgb = [0, 0, 0];
+  private layers: Layer[] = [];
   private ringX = new Float32Array(RINGS);
   private ringY = new Float32Array(RINGS);
   private ringR = new Float32Array(RINGS);
   private shadeKey = "";
   private shade: GooLiquidShade | null = null;
+
+  get strandCount(): number {
+    let n = 0;
+    for (const prop of this.props.values()) n += prop.sim.strands.length;
+    return n;
+  }
+
+  get dropCount(): number {
+    let n = 0;
+    for (const prop of this.props.values()) n += prop.sim.drops.length;
+    return n;
+  }
+
+  /** Props that still have liquid, making more or letting go. For tests. */
+  get propCount(): number {
+    return this.props.size;
+  }
+
+  /** The pieces of the last frame, in device pixels. For tests. */
+  get drawn(): GooPieces {
+    return this.air;
+  }
 
   render(
     ctx: CanvasRenderingContext2D,
@@ -80,10 +137,21 @@ export class Goo2DRenderer {
       height: H / (Math.hypot(m.c, m.d) || 1),
     };
 
-    this.tips.length = 0;
+    for (const prop of this.props.values()) prop.tips.length = 0;
     for (const e of emitters) {
       if (!tipWearsEffect(e, params.trackingMode)) continue;
-      this.tips.push({ id: emitterId(e.propIndex, e.tipIndex), x: e.x, y: e.y });
+      let prop = this.props.get(e.propIndex);
+      if (!prop) {
+        prop = { sim: new GooStrandSim(), tips: [], hex: "", color: [0, 0, 0] };
+        this.props.set(e.propIndex, prop);
+      }
+      prop.tips.push({ id: emitterId(e.propIndex, e.tipIndex), x: e.x, y: e.y });
+      // Classic is the prop's own color; the rest wear the palette's core.
+      const hex = params.palette === "classic" ? e.color : params.resolvedPalette.core;
+      if (hex !== prop.hex) {
+        prop.hex = hex;
+        prop.color = hexToLinear(hex);
+      }
     }
     const look = resolveGooLook2D(params.palette);
     const liquid = normalizeGooLiquidControls(params);
@@ -103,10 +171,18 @@ export class Goo2DRenderer {
       pxPerMeter: k,
       look,
     };
-    this.sim.step(this.tips, dt, material, bounds);
+    for (const [index, prop] of this.props) {
+      prop.sim.step(prop.tips, dt, material, bounds);
+      // A prop that has stopped is stepped until its last drop is gone.
+      if (!prop.tips.length && !prop.sim.strands.length && !prop.sim.drops.length) {
+        this.props.delete(index);
+      }
+    }
 
     const rs = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
-    this.buildAir(material, m, k, rs);
+    const ss = W * H <= SUPERSAMPLE_MAX_PIXELS ? 2 : 1;
+    const M: Matrix = { a: m.a * ss, b: m.b * ss, c: m.c * ss, d: m.d * ss, e: m.e * ss, f: m.f * ss };
+    this.buildAir(material, M, k, rs * ss);
     if (!this.air.count) return;
 
     const shade = this.resolveShade(params, look);
@@ -117,28 +193,28 @@ export class Goo2DRenderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = params.blendMode ?? "source-over";
     ctx.globalAlpha = 1;
-    const glow = look.glow > 0 ? this.glowLayers(W, H) : null;
+    const glow = look.halo > 0 ? this.glowLayers(W, H, ss === 1 ? 1 : 0) : null;
     let image: HTMLCanvasElement | OffscreenCanvas | null = null;
     if (this.painter) {
-      this.painter.draw(W, H, this.air, shade);
+      this.painter.draw(W * ss, H * ss, this.air, shade);
       image = this.painter.canvas;
     } else {
-      image = this.fillFlat(W, H, this.air, params.resolvedPalette.core, shade.alpha);
+      image = this.fillFlat(W * ss, H * ss, this.air, shade.alpha);
     }
     if (image) {
-      ctx.drawImage(image as CanvasImageSource, 0, 0);
       if (glow) {
+        // Each level is the one before, halved, so the halo is smooth.
+        let from = image as CanvasImageSource;
         for (const level of glow) {
-          level.ctx.drawImage(
-            image as CanvasImageSource,
-            0,
-            0,
-            level.canvas.width,
-            level.canvas.height
-          );
+          level.ctx.drawImage(from, 0, 0, level.canvas.width, level.canvas.height);
+          from = level.canvas as CanvasImageSource;
         }
         this.addGlow(ctx, look, W, H, glow);
       }
+      ctx.globalCompositeOperation = params.blendMode ?? "source-over";
+      ctx.globalAlpha = 1;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(image as CanvasImageSource, 0, 0, W, H);
     }
     ctx.restore();
   }
@@ -146,21 +222,30 @@ export class Goo2DRenderer {
   /** The ropes and the drops in flight, in device pixels. */
   private buildAir(material: GooMaterial, m: Matrix, k: number, rs: number): void {
     this.air.clear();
-    for (const strand of this.sim.strands) this.ropePieces(strand, m, k, rs);
-    for (const drop of this.sim.drops) this.dropPiece(drop, material, m, k, rs);
+    this.runEnd.length = 0;
+    this.runHex.length = 0;
+    for (const prop of this.props.values()) {
+      this.runColor = prop.color;
+      for (const strand of prop.sim.strands) this.ropePieces(strand, m, k, rs);
+      for (const drop of prop.sim.drops) this.dropPiece(drop, material, m, k, rs);
+      this.runEnd.push(this.air.count);
+      this.runHex.push(prop.hex);
+    }
   }
 
   /**
    * The 3D goo's rope surface: a rounded root, the centerline as a
    * Catmull-Rom curve whose radius follows each segment's volume, and the
-   * bulb blended in as a sphere.
+   * bulb blended in as a sphere. The radius is drawn thicker than the sim's,
+   * thinned toward a thread near the snap size, and pointed at a torn end.
    */
   private ropePieces(strand: GooStrand, m: Matrix, k: number, rs: number): void {
     const n = strand.count;
     if (n < 1) return;
     const { ringX: X, ringY: Y, ringR: R } = this;
     const bulb = sphereRadius(strand.bulb);
-    const glob = strand.attached ? strand.nozzle * 0.75 : 0;
+    const glob = strand.attached ? strand.nozzle * 0.75 * ROOT_THICKNESS : 0;
+    const pinch = strand.pinch;
     const px = strand.x;
     const py = strand.y;
     const point = (p: Float32Array, node: number) => {
@@ -170,7 +255,7 @@ export class Goo2DRenderer {
     };
     const blend = (radius: number, x: number, y: number) => {
       const toBulb = Math.hypot(x - px[n - 1]!, y - py[n - 1]!);
-      radius = smoothMax(radius, Math.sqrt(Math.max(0, bulb * bulb - toBulb * toBulb)), bulb * 0.35);
+      radius = smoothMax(radius, Math.sqrt(Math.max(0, bulb * bulb - toBulb * toBulb)), bulb * BULB_BLEND);
       if (glob > 0) {
         const toRoot = Math.hypot(x - px[0]!, y - py[0]!);
         radius = smoothMax(radius, Math.sqrt(Math.max(0, glob * glob - toRoot * toRoot)), glob * 0.35);
@@ -195,7 +280,7 @@ export class Goo2DRenderer {
           const radius = (1 - t) * (1 - t) * start + 2 * t * (1 - t) * thread + t * t * end;
           X[rings] = x;
           Y[rings] = y;
-          R[rings] = blend(radius, x, y);
+          R[rings] = blend(neckRadius(radius, pinch), x, y);
           rings++;
         }
       }
@@ -204,19 +289,22 @@ export class Goo2DRenderer {
       R[rings] = Math.max(bulb, segmentRadius(strand, n - 2));
       rings++;
     }
-    const scale = k * rs;
+    if (!strand.attached) taperTornEnd(X, Y, R, rings, strand.nozzle, strand.age);
+    // A rope this fat already reads as thick; doubling it would make a club of it.
+    for (let i = 0; i < rings; i++) R[i] = Math.min(R[i]!, 0.017 + (R[i]! - 0.017) * 0.25);
+    const scale = k * rs * STRAND_THICKNESS;
     let ax = m.a * X[0]! * k + m.c * Y[0]! * k + m.e;
     let ay = m.b * X[0]! * k + m.d * Y[0]! * k + m.f;
     let ar = Math.max(HAIRLINE, R[0]! * scale);
     if (rings === 1) {
-      this.air.push(ax, ay, ar, ax, ay, ar, 1, 1, DEPTH_AIR, 0);
+      this.air.push(ax, ay, ar, ax, ay, ar, 1, 1, DEPTH_AIR, this.runColor);
       return;
     }
     for (let ring = 1; ring < rings; ring++) {
       const bx = m.a * X[ring]! * k + m.c * Y[ring]! * k + m.e;
       const by = m.b * X[ring]! * k + m.d * Y[ring]! * k + m.f;
       const br = Math.max(HAIRLINE, R[ring]! * scale);
-      this.air.push(ax, ay, ar, bx, by, br, 1, 1, DEPTH_AIR, 0);
+      this.air.push(ax, ay, ar, bx, by, br, 1, 1, DEPTH_AIR, this.runColor);
       ax = bx;
       ay = by;
       ar = br;
@@ -234,6 +322,8 @@ export class Goo2DRenderer {
     k: number,
     rs: number
   ): void {
+    const shown = dropShown(drop.age);
+    if (shown <= DROP_MIN_SHOWN) return;
     const size = drop.r;
     const tension = clamp01(material.tension);
     const omega =
@@ -256,9 +346,9 @@ export class Goo2DRenderer {
     }
     const x = drop.x * k;
     const y = drop.y * k;
-    const hx = ux * half * k;
-    const hy = uy * half * k;
-    const r = Math.max(HAIRLINE, radius * k * rs);
+    const hx = ux * half * k * DROP_THICKNESS;
+    const hy = uy * half * k * DROP_THICKNESS;
+    const r = Math.max(HAIRLINE, radius * k * rs * DROP_THICKNESS);
     this.air.push(
       m.a * (x - hx) + m.c * (y - hy) + m.e,
       m.b * (x - hx) + m.d * (y - hy) + m.f,
@@ -267,42 +357,35 @@ export class Goo2DRenderer {
       m.b * (x + hx) + m.d * (y + hy) + m.f,
       r,
       1,
-      1,
+      shown,
       DEPTH_AIR,
-      0
+      this.runColor
     );
   }
 
   private resolveShade(params: GooParams, look: GooLook2D): GooLiquidShade {
-    const palette = params.resolvedPalette;
-    const key = `${palette.core}|${palette.puddleTint}|${params.clarity}|${look.metal}|${look.glow}`;
+    const key = `${params.clarity}|${look.metal}|${look.glow}|${look.halo}`;
     if (this.shade && key === this.shadeKey) return this.shade;
-    const core = hexToLinear(palette.core);
-    const tint = hexToLinear(palette.puddleTint, core);
     const metal = look.metal * 0.9;
     this.shadeKey = key;
     this.shade = {
-      core,
-      // Pooled liquid is the deep tint warmed toward the core, as in 3D.
-      puddle: [
-        tint[0] + (core[0] - tint[0]) * 0.35,
-        tint[1] + (core[1] - tint[1]) * 0.35,
-        tint[2] + (core[2] - tint[2]) * 0.35,
-      ],
       // Liquid metal is opaque however clear the setting is.
-      alpha: Math.max(metal, 0.97 - 0.22 * clamp01(params.clarity)),
+      alpha: Math.max(metal, 0.97 - 0.1 * clamp01(params.clarity)),
       metal,
-      glow: look.glow,
+      // The body's own glow; looks with a halo but no glow still lift a little.
+      glow: look.glow > 0 ? look.glow : look.halo * BODY_GLOW_OF_HALO,
     };
     return this.shade;
   }
 
-  /** Without WebGL2: the same shapes, filled in the body color. */
+  /**
+   * Without WebGL2: the same shapes, filled flat, each prop in its own color
+   * and each fading drop at its own opacity.
+   */
   private fillFlat(
     W: number,
     H: number,
     pieces: GooPieces,
-    color: string,
     alpha: number
   ): HTMLCanvasElement | OffscreenCanvas | null {
     const layer = this.layer(0, W, H);
@@ -312,33 +395,50 @@ export class Goo2DRenderer {
     g.globalCompositeOperation = "source-over";
     g.globalAlpha = 1;
     g.clearRect(0, 0, W, H);
-    g.globalAlpha = alpha;
-    g.fillStyle = color;
-    g.beginPath();
     const d = pieces.data;
-    for (let i = 0; i < pieces.count; i++) {
-      const o = i * GOO_PIECE_FLOATS;
-      traceRoundCone(g, d[o]!, d[o + 1]!, d[o + 4]!, d[o + 2]!, d[o + 3]!, d[o + 5]!);
+    let first = 0;
+    for (let run = 0; run < this.runEnd.length; run++) {
+      const end = this.runEnd[run]!;
+      g.fillStyle = this.runHex[run]!;
+      // One path per stretch of equal opacity; overlapping pieces merge in it.
+      let open = false;
+      let current = -1;
+      for (let i = first; i < end; i++) {
+        const o = i * GOO_PIECE_FLOATS;
+        const a = d[o + 7]! * alpha;
+        if (a !== current) {
+          if (open) g.fill();
+          g.globalAlpha = a;
+          g.beginPath();
+          current = a;
+          open = true;
+        }
+        traceRoundCone(g, d[o]!, d[o + 1]!, d[o + 4]!, d[o + 2]!, d[o + 3]!, d[o + 5]!);
+      }
+      if (open) g.fill();
+      first = end;
     }
-    g.fill();
     return layer.canvas;
   }
 
-  private glowLayers(
-    W: number,
-    H: number
-  ): Array<{ canvas: HTMLCanvasElement | OffscreenCanvas; ctx: Ctx2D }> | null {
-    const near = this.layer(1, Math.ceil(W / 8), Math.ceil(H / 8));
-    const far = this.layer(2, Math.ceil(W / 24), Math.ceil(H / 24));
-    if (!near || !far) return null;
-    for (const { canvas, ctx } of [near, far]) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalCompositeOperation = "source-over";
-      ctx.globalAlpha = 1;
-      ctx.imageSmoothingEnabled = true;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+  /**
+   * The halo's levels, each half the size of the one before, cleared for this
+   * frame. `first` skips the full-size level when the picture is already that
+   * size. Null when a level cannot be made.
+   */
+  private glowLayers(W: number, H: number, first: number): Layer[] | null {
+    const levels: Layer[] = [];
+    for (let i = first; i < HALO_LEVELS; i++) {
+      const level = this.layer(1 + i, Math.max(1, Math.ceil(W / 2 ** i)), Math.max(1, Math.ceil(H / 2 ** i)));
+      if (!level) return null;
+      level.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      level.ctx.globalCompositeOperation = "source-over";
+      level.ctx.globalAlpha = 1;
+      level.ctx.imageSmoothingEnabled = true;
+      level.ctx.clearRect(0, 0, level.canvas.width, level.canvas.height);
+      levels.push(level);
     }
-    return [near, far];
+    return levels;
   }
 
   /** A soft halo: the liquid shrunk, smeared by scaling, and added back. */
@@ -347,21 +447,20 @@ export class Goo2DRenderer {
     look: GooLook2D,
     W: number,
     H: number,
-    levels: Array<{ canvas: HTMLCanvasElement | OffscreenCanvas; ctx: Ctx2D }>
+    levels: Layer[]
   ): void {
+    const n = levels.length;
     ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = Math.min(1, 0.45 * look.glow);
-    ctx.drawImage(levels[0]!.canvas as CanvasImageSource, 0, 0, W, H);
-    ctx.globalAlpha = Math.min(1, 0.35 * look.glow);
-    ctx.drawImage(levels[1]!.canvas as CanvasImageSource, 0, 0, W, H);
+    ctx.globalAlpha = Math.min(1, 0.45 * look.halo);
+    ctx.drawImage(levels[n - 3]!.canvas as CanvasImageSource, 0, 0, W, H);
+    ctx.globalAlpha = Math.min(1, 0.35 * look.halo);
+    ctx.drawImage(levels[n - 2]!.canvas as CanvasImageSource, 0, 0, W, H);
+    ctx.globalAlpha = Math.min(1, 0.6 * look.halo);
+    ctx.drawImage(levels[n - 1]!.canvas as CanvasImageSource, 0, 0, W, H);
   }
 
-  private layer(
-    slot: number,
-    w: number,
-    h: number
-  ): { canvas: HTMLCanvasElement | OffscreenCanvas; ctx: Ctx2D } | null {
+  private layer(slot: number, w: number, h: number): Layer | null {
     const held = this.layers[slot];
     if (held && held.canvas.width === w && held.canvas.height === h) return held;
     const canvas = createOffscreen(w, h);
@@ -372,9 +471,10 @@ export class Goo2DRenderer {
   }
 
   dispose(): void {
-    this.sim.clear();
+    this.props.clear();
     this.air.clear();
-    this.tips = [];
+    this.runEnd.length = 0;
+    this.runHex.length = 0;
     this.layers = [];
   }
 }

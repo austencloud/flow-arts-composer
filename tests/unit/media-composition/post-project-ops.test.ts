@@ -140,6 +140,44 @@ describe("scripted post edits", () => {
     }
   });
 
+  it("sets a measured effort curve, takes it off again, and refuses one that misses a landing", () => {
+    const curve = [0, 0.19, 0.45, 0.75, 1];
+    const animation = (p: ReturnType<typeof post>) =>
+      p.tracks
+        .flatMap((track) => track.items)
+        .find((item) => item.id === "anim") as PostAnimationItem;
+    const set = applyPostProjectOps(
+      post(),
+      [{ op: "appearance", item: "anim", set: { effortCurve: curve } }],
+      ctx
+    );
+    expect(animation(set).animationAppearance?.effortCurve).toEqual(curve);
+
+    const cleared = applyPostProjectOps(
+      set,
+      [{ op: "appearance", item: "anim", set: { effortCurve: null } }],
+      ctx
+    );
+    expect(animation(cleared).animationAppearance).not.toHaveProperty(
+      "effortCurve"
+    );
+
+    // Saved quietly, a bad curve would be dropped and the clip stay on its preset.
+    expect(() =>
+      applyPostProjectOps(
+        post(),
+        [
+          {
+            op: "appearance",
+            item: "anim",
+            set: { effortCurve: [0, 0.5, 0.9] },
+          },
+        ],
+        ctx
+      )
+    ).toThrow(/effortCurve/);
+  });
+
   it("removes the hook and puts the post back where it was", () => {
     const before = post();
     const after = applyPostProjectOps(

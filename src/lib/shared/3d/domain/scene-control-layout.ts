@@ -25,6 +25,13 @@ export interface SceneControlLayout {
   presentation: SceneControlPresentation;
   panelWidth: number;
   reservedWidth: number;
+  /**
+   * Room kept along the stage's bottom edge, set only while the performer
+   * edit view holds its band and tools row there. The host moves the stage's
+   * bottom edge up by this much, the way it moves the right edge for
+   * `reservedWidth`.
+   */
+  reservedBottom?: number;
 }
 
 const COMPACT_WIDTH = 768;
@@ -109,9 +116,9 @@ export type SceneStageSubject = "cast" | "bodies";
 
 /**
  * The stage frames the whole cast, prop reach included, except while the
- * docked panel is choosing a character: the body is then what is being judged,
- * so it stands as large as the stage allows. A phone sheet or a floating panel
- * covers the stage instead of resizing it, and the view stays where it is.
+ * docked panel or the performer edit view is choosing a character: the body
+ * is then what is being judged, so it stands as large as the stage allows.
+ * Both resize the stage; `dockIsOpen` is true for either.
  */
 export function sceneStageSubject(
   dockIsOpen: boolean,
@@ -152,6 +159,143 @@ export function stageBarShares(
   return { top: share(topBarBottomPx), bottom: share(bottomBarPx) };
 }
 
+// ── The performer edit view ───────────────────────────────────────────────
+// Where the performer panel would cover the stage (a phone, an unfolded Fold),
+// editing a performer opens a view that gives the stage its own share of the
+// screen instead. Upright the choices sit in one band under the stage;
+// sideways they take a column beside it. Either way the tools run along the
+// bottom edge.
+
+export type PerformerEditArrangement = "stacked" | "beside";
+
+/** The tools row along the edit view's bottom edge: an icon over its name. */
+export const EDIT_TOOLS_ROW_HEIGHT = 60;
+/** The column of choices when the stage stands beside it. */
+export const EDIT_COLUMN_WIDTH = 360;
+/**
+ * At least this much wider than tall and the space is held sideways. An
+ * unfolded Fold held upright (707x676) is nearly square, and Austen holds it
+ * upright: it stays stacked. Turned (823x566) it is half again as wide.
+ */
+const BESIDE_MIN_ASPECT = 1.2;
+/** The band takes this share of the height, between the limits below. */
+const EDIT_BAND_SHARE = 0.32;
+const EDIT_BAND_MIN_HEIGHT = 200;
+const EDIT_BAND_MAX_HEIGHT = 280;
+
+export interface PerformerEditMetrics {
+  arrangement: PerformerEditArrangement;
+  /** The band of choices under the stage, stacked; 0 beside. */
+  bandHeight: number;
+  /** The column of choices beside the stage; 0 stacked. */
+  columnWidth: number;
+  toolsRowHeight: number;
+  /** What the stage gives up on its right edge. */
+  reservedWidth: number;
+  /** What the stage gives up along its bottom edge. */
+  reservedBottom: number;
+}
+
+/**
+ * The arrangement and sizes of the edit view for the space it fills once it
+ * is open. They depend on that size alone, never on the tool, so changing
+ * tools never moves the stage. The stage gets most of any extra height: the
+ * band grows a third as fast and stops at its ceiling.
+ */
+export function performerEditMetrics(
+  width: number,
+  height: number
+): PerformerEditMetrics {
+  const beside =
+    width > 0 &&
+    height > 0 &&
+    width >= height * BESIDE_MIN_ASPECT &&
+    width - EDIT_COLUMN_WIDTH >= MIN_USABLE_STAGE_WIDTH;
+  if (beside) {
+    return {
+      arrangement: "beside",
+      bandHeight: 0,
+      columnWidth: EDIT_COLUMN_WIDTH,
+      toolsRowHeight: EDIT_TOOLS_ROW_HEIGHT,
+      reservedWidth: EDIT_COLUMN_WIDTH,
+      reservedBottom: EDIT_TOOLS_ROW_HEIGHT,
+    };
+  }
+  const bandHeight = Math.round(
+    clamp(
+      (Number.isFinite(height) ? height : 0) * EDIT_BAND_SHARE,
+      EDIT_BAND_MIN_HEIGHT,
+      EDIT_BAND_MAX_HEIGHT
+    )
+  );
+  return {
+    arrangement: "stacked",
+    bandHeight,
+    columnWidth: 0,
+    toolsRowHeight: EDIT_TOOLS_ROW_HEIGHT,
+    reservedWidth: 0,
+    reservedBottom: bandHeight + EDIT_TOOLS_ROW_HEIGHT,
+  };
+}
+
+/**
+ * The edit view replaces the panel wherever that panel would be drawn over
+ * the stage: the phone sheet (compact) and the floating panel (overlay). A
+ * docked column already leaves the stage its own room.
+ */
+export function usesPerformerEditView(
+  presentation: SceneControlPresentation
+): boolean {
+  return presentation !== "docked";
+}
+
+export interface SceneControlSize {
+  width: number;
+  height: number;
+}
+
+/**
+ * The size the presentation is decided from.
+ *
+ * Opening the edit view hides the host's header and mode bar, and the
+ * workspace grows into that room. Deciding from the grown size can call a
+ * sideways Fold (823x566) wide enough for the docked column, which closes the
+ * edit view, which brings the chrome back, which reopens it: a loop. So while
+ * the edit view is open the decision reads the workspace as it would be with
+ * that chrome back, `yielded` being the room the chrome gave up when it
+ * opened. A turned or unfolded window still changes the live size, so the
+ * decision follows the window, never the edit view.
+ */
+export function sceneControlDecisionSize(
+  live: SceneControlSize,
+  editOpen: boolean,
+  yielded: SceneControlSize
+): SceneControlSize {
+  if (!editOpen) return live;
+  return {
+    width: Math.max(0, live.width - Math.max(0, yielded.width)),
+    height: Math.max(0, live.height - Math.max(0, yielded.height)),
+  };
+}
+
+/**
+ * The space the edit view fills once it is open: the workspace now plus the
+ * chrome still in the way, which steps aside as the view opens and comes back
+ * when it closes. While that chrome animates out the workspace grows by what
+ * it loses, so the sum holds still. The arrangement and the camera both read
+ * this, so the stage and the camera each move once, straight to where they
+ * end. Settled open, nothing is in the way and it is the live size.
+ */
+export function performerEditFrameSize(
+  live: SceneControlSize,
+  inTheWay: SceneControlSize
+): SceneControlSize {
+  return {
+    width: live.width + Math.max(0, inTheWay.width),
+    height: live.height + Math.max(0, inTheWay.height),
+  };
+}
+
 export function resolveSceneControlLayout(
   workspaceWidth: number,
   workspaceHeight: number,
@@ -190,4 +334,36 @@ export function resolveSceneControlLayout(
     panelWidth: dockedWidth,
     reservedWidth: inspectorOpen ? dockedWidth + railAndSeam : 0,
   };
+}
+
+/** A camera pose as the viewer reports it. */
+export interface CameraPoseLike {
+  position: { x: number; y: number; z: number };
+  target: { x: number; y: number; z: number };
+  fov?: number;
+}
+
+/**
+ * Below this (scene units) a gesture left the camera where it was: a tap
+ * goes through the camera controls too, and must not count as a move.
+ */
+export const CAMERA_MOVE_EPSILON = 0.02;
+
+/** Whether the camera really moved between two poses: eye, aim or zoom. */
+export function cameraPoseMoved(
+  from: CameraPoseLike | null | undefined,
+  to: CameraPoseLike | null | undefined
+): boolean {
+  if (!from || !to) return false;
+  const gap = (
+    a: { x: number; y: number; z: number },
+    b: { x: number; y: number; z: number }
+  ) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  return (
+    gap(from.position, to.position) > CAMERA_MOVE_EPSILON ||
+    gap(from.target, to.target) > CAMERA_MOVE_EPSILON ||
+    (from.fov !== undefined &&
+      to.fov !== undefined &&
+      Math.abs(from.fov - to.fov) > 0.5)
+  );
 }

@@ -220,6 +220,11 @@ export class OffscreenExportRenderer {
     // override path (sets state types + loads textures + syncs dimensions to state).
     // "staff" is the floor so a missing type still draws.
     const darkMode = init.previewDarkMode ?? vm.isDarkMode();
+    // The renderer booted in the viewer's own theme, and renderFrame() bypasses
+    // PlaybackSync, the only place previewDarkMode reaches it. Without this the
+    // grid keeps the viewer's ink: a light viewer's black grid points vanish
+    // on the video's black frame.
+    this.handle.context.renderer.setDarkMode(darkMode, false);
     const left = init.leftPropType ?? "staff";
     const right = init.rightPropType ?? "staff";
     await this.handle.engine.prepareExportPropTypes(

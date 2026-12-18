@@ -4,12 +4,18 @@
   import { getViewer3DContext } from "../../context/viewer-3d-context";
   import {
     RAIL_SECOND_COLUMN_WIDTH,
+    performerEditFrameSize,
+    performerEditMetrics,
     resolveSceneControlLayout,
+    sceneControlDecisionSize,
+    usesPerformerEditView,
+    cameraPoseMoved,
     sceneStageFramingAspect,
     sceneStageSubject,
     stageBarShares,
     type SceneControlHostTool,
     type SceneControlLayout,
+    type SceneControlSize,
     type SceneControlTool,
     type SceneStageSubject,
     type StageBars,
@@ -26,6 +32,7 @@
   import SelectionToolbar from "#lib/shared/components/selection/SelectionToolbar.svelte";
   import SceneControlInspector from "./SceneControlInspector.svelte";
   import SceneControlRail from "./SceneControlRail.svelte";
+  import PerformerEditView from "./PerformerEditView.svelte";
   import type {
     PerformerEditSink,
     PerformerHubTab,
@@ -102,6 +109,14 @@
     /** Compact sheets are independent from the desktop rail. Hosts can use
      *  this signal to animate surrounding chrome out of their way. */
     onCompactSheetChange?: (sheet: "performer" | "scene" | null) => void;
+    /**
+     * Fires when the performer edit view opens or closes. The sequence viewer
+     * hides its header, its "Made with" line and its mode bar meanwhile, as it
+     * does for practice. Chrome that steps aside like that carries
+     * `data-performer-edit-yields`, inside an ancestor marked
+     * `data-performer-edit-frame`, so the view can plan for the room it gains.
+     */
+    onPerformerEditChange?: (open: boolean) => void;
   }
 
   let {
@@ -123,6 +138,7 @@
     onPerformerEdit,
     onInspectorChange,
     onCompactSheetChange,
+    onPerformerEditChange,
     hostTool = null,
     hostPanel,
     hostPanelTitle = "Scene editor",
@@ -158,6 +174,8 @@
     const request = viewer.performerPlacementRequest;
     if (request === lastPlacementRequest) return;
     lastPlacementRequest = request;
+    // The edit view leaves the stage visible, so it stays open for the tap.
+    if (untrack(() => editLatched)) return;
     activeTool = null;
     hostPanelOpen = false;
     performerCloseRequest += 1;
@@ -268,15 +286,69 @@
     });
   });
 
+  // ─── The performer edit view ───
+  // The host chrome that steps aside while it is open, measured where it is
+  // drawn, and how much of it there was when the view opened.
+  let chromeInTheWay = $state<SceneControlSize>({ width: 0, height: 0 });
+  let chromeYielded = $state<SceneControlSize>({ width: 0, height: 0 });
+  // Whether the view is open, as last settled. The decision below reads it,
+  // and whether the view is open reads the decision, so it is written by an
+  // effect rather than derived: no cycle.
+  let editLatched = $state(false);
+
+  /**
+   * The chrome still in the way: rows above or below (`data-performer-edit-yields`)
+   * take height, a side rail (`data-performer-edit-yields="width"`) width.
+   */
+  function measureChromeInTheWay(): SceneControlSize {
+    const frame = workspaceEl?.closest("[data-performer-edit-frame]");
+    const size = { width: 0, height: 0 };
+    if (!frame) return size;
+    for (const element of frame.querySelectorAll<HTMLElement>(
+      "[data-performer-edit-yields]"
+    )) {
+      if (element.dataset.performerEditYields === "width") {
+        size.width += element.offsetWidth;
+      } else {
+        size.height += element.offsetHeight;
+      }
+    }
+    return size;
+  }
+
+  const editFrame = $derived(
+    performerEditFrameSize(
+      { width: workspaceWidth, height: workspaceHeight },
+      chromeInTheWay
+    )
+  );
+  // Open, the presentation is decided from the workspace as it would be with
+  // the chrome back, so opening never decides itself away; see
+  // sceneControlDecisionSize.
+  const decisionSize = $derived(
+    editLatched
+      ? sceneControlDecisionSize(editFrame, true, chromeYielded)
+      : { width: workspaceWidth, height: workspaceHeight }
+  );
+
   const layout = $derived(
     resolveSceneControlLayout(
-      workspaceWidth,
-      workspaceHeight,
+      decisionSize.width,
+      decisionSize.height,
       rightColumnOpen,
       inspectorUsesDock,
       railColumns === 2 ? RAIL_SECOND_COLUMN_WIDTH : 0
     )
   );
+  const performerEditOpen = $derived(
+    usesPerformerEditView(layout.presentation) &&
+      ((layout.presentation === "compact" && compactSheet === "performer") ||
+        (layout.presentation === "overlay" && activeTool === "performer"))
+  );
+  const editMetrics = $derived(
+    performerEditMetrics(editFrame.width, editFrame.height)
+  );
+  let editCastRowEl = $state<HTMLElement | null>(null);
 
   function isModalTarget(target: EventTarget | null): boolean {
     return (
@@ -354,11 +426,325 @@
 
   let lastLayoutSignature = "";
   $effect(() => {
-    const current = layout;
-    const signature = `${current.presentation}:${current.panelWidth}:${current.reservedWidth}`;
+    const current: SceneControlLayout = performerEditOpen
+      ? {
+          ...layout,
+          reservedWidth: editMetrics.reservedWidth,
+          reservedBottom: editMetrics.reservedBottom,
+        }
+      : layout;
+    const signature = `${current.presentation}:${current.panelWidth}:${current.reservedWidth}:${current.reservedBottom ?? 0}`;
     if (signature === lastLayoutSignature) return;
     lastLayoutSignature = signature;
     onLayoutChange?.(current);
+  });
+
+  // Opening: note the chrome that is about to step aside, tell the host, and
+  // keep measuring it while it animates out (or back in on close), so the
+  // planned space holds still through the move.
+  let chromeFrame: number | null = null;
+  function followChrome(until: number): void {
+    if (chromeFrame !== null) cancelAnimationFrame(chromeFrame);
+    const tick = () => {
+      chromeInTheWay = measureChromeInTheWay();
+      chromeFrame =
+        performance.now() < until ? requestAnimationFrame(tick) : null;
+    };
+    tick();
+  }
+
+  $effect(() => {
+    const open = performerEditOpen;
+    if (open === untrack(() => editLatched)) return;
+    untrack(() => {
+      if (open) {
+        chromeYielded = measureChromeInTheWay();
+        chromeInTheWay = chromeYielded;
+        // Nothing chosen: the view opens on everyone, whom every tool edits.
+        if (viewer.selectedPerformerIndices.length === 0) {
+          viewer.selectAllPerformers();
+        }
+      } else {
+        chromeYielded = { width: 0, height: 0 };
+      }
+      editLatched = open;
+      viewer.setPerformerEditViewOpen(open);
+      onPerformerEditChange?.(open);
+      followChrome(performance.now() + DURATION.emphasis + 250);
+      if (open) beginEditCamera();
+      else endEditCamera();
+    });
+  });
+
+  onMount(() => () => {
+    if (chromeFrame !== null) cancelAnimationFrame(chromeFrame);
+    if (editLatched) {
+      viewer.setPerformerEditViewOpen(false);
+      onPerformerEditChange?.(false);
+    }
+  });
+
+  // An open edit carries across a change of layout (the window turned, a
+  // Fold unfolded): the same performer and tool, in the docked column or the
+  // edit view, whichever the new size takes. Read before the old layout's
+  // controls unmount and report themselves closed.
+  let presentationWas = untrack(() => layout.presentation);
+  let reopenSheet = $state<"performer" | null>(null);
+  $effect.pre(() => {
+    const presentation = layout.presentation;
+    if (presentation === presentationWas) return;
+    const from = presentationWas;
+    presentationWas = presentation;
+    untrack(() => {
+      const performerWasOpen =
+        from === "compact"
+          ? compactSheet === "performer"
+          : activeTool === "performer";
+      if (!performerWasOpen) return;
+      if (presentation === "compact") reopenSheet = "performer";
+      else chooseTool("performer");
+    });
+  });
+  $effect(() => {
+    if (compactSheet === "performer") reopenSheet = null;
+  });
+
+  function closePerformerEdit(): void {
+    if (layout.presentation === "compact") performerCloseRequest += 1;
+    else if (activeTool === "performer") activeTool = null;
+  }
+
+  // ─── The edit view's camera ───
+  // On open and whenever another performer is picked, the camera moves to fit
+  // them, prop reach included, in the stage left between the cast row and the
+  // play bar, keeping his viewing direction. On the Character tool the body is
+  // the subject. If he drags or zooms, his view stays until he picks another
+  // performer. Done returns the view he had, unless he moved it meanwhile.
+  type CameraPose = NonNullable<typeof viewer.cameraSnapshot>;
+  let cameraBeforeEdit: CameraPose | null = null;
+  let cameraHeld = false;
+  let cameraMovedInEdit = false;
+  let framedSelection = "";
+  let framedSubject: SceneStageSubject = "cast";
+  let framedSize = { width: 0, height: 0 };
+
+  function copyPose(snapshot: CameraPose | null | undefined): CameraPose | null {
+    return snapshot
+      ? {
+          ...snapshot,
+          position: { ...snapshot.position },
+          target: { ...snapshot.target },
+        }
+      : null;
+  }
+
+  const GESTURE_SETTLE_MS = 160;
+  /** Each framing of ours, counted, so a gesture can tell it overlapped one. */
+  let framingSerial = 0;
+
+  function beginEditCamera(): void {
+    cameraBeforeEdit = copyPose(viewer.cameraSnapshot);
+    cameraHeld = false;
+    cameraMovedInEdit = false;
+    framedSelection = "";
+    framedSize = { width: 0, height: 0 };
+  }
+
+  function endEditCamera(): void {
+    if (cameraBeforeEdit && !cameraMovedInEdit) {
+      // A layout change that hands the edit to the docked column (a Fold
+      // unfolded) frames the cast for that column; the view from the smaller
+      // screen would not suit it.
+      if (layout.presentation === "docked") {
+        requestAnimationFrame(frameDockedStage);
+      } else {
+        viewer.restoreCamera(cameraBeforeEdit);
+      }
+    }
+    cameraBeforeEdit = null;
+    cameraHeld = false;
+  }
+
+  /** The play bar at the stage's foot, which the stage keeps when it shrinks. */
+  function measureTransportHeight(): number {
+    const surface = workspaceEl?.closest(
+      "[data-motion-surface], [data-viewer-3d-fullscreen]"
+    );
+    const transport = surface?.querySelector<HTMLElement>(
+      ".viewer-3d-canvas .timeline-anchor"
+    );
+    return transport?.offsetHeight ?? 0;
+  }
+
+  function frameEditedPerformers(subject: SceneStageSubject): void {
+    if (!workspaceEl || !editLatched) return;
+    const metrics = editMetrics;
+    const stageWidth = Math.max(1, editFrame.width - metrics.reservedWidth);
+    const stageHeight = Math.max(
+      1,
+      editFrame.height - metrics.reservedBottom - measureTransportHeight()
+    );
+    const workspaceTop = workspaceEl.getBoundingClientRect().top;
+    const castRowBottom = editCastRowEl
+      ? editCastRowEl.getBoundingClientRect().bottom - workspaceTop + 8
+      : 0;
+    // Upright, the name control can sit over the stage's foot; keep the
+    // subject above it.
+    const nameEl = workspaceEl
+      .closest("[data-motion-surface], [data-viewer-3d-fullscreen]")
+      ?.querySelector<HTMLElement>("[data-performer-edit-name]");
+    const nameBar = nameEl ? nameEl.offsetHeight + 16 : 0;
+    framingSerial += 1;
+    viewer.frameEditedPerformers(
+      sceneStageFramingAspect(stageWidth, stageHeight),
+      subject,
+      stageBarShares(stageHeight, castRowBottom, nameBar)
+    );
+  }
+
+  // Development only: what the edit view framed, for the fold checks
+  // (E:/tka-studio/tools/viewer-boot/fold-shots.mjs), which project the box
+  // through the live camera and test it against the free stage.
+  if (import.meta.env.DEV && typeof window !== "undefined") {
+    onMount(() => {
+      const probe = () => ({
+        open: editLatched,
+        camera: viewer.cameraSnapshot,
+        subject: performerTab === "character" ? "bodies" : "cast",
+        box: viewer.editedCastFrameBox(performerTab === "character"),
+        selected: [...viewer.selectedPerformerIndices],
+        // Where each performer stands, so a check can tap one on the stage.
+        standing: viewer.performerManager.performers.map((performer) => ({
+          x: performer.position.x,
+          z: performer.position.z,
+        })),
+        castRowBottom: editCastRowEl?.getBoundingClientRect().bottom ?? null,
+        fovDeg: 50,
+      });
+      (window as unknown as Record<string, unknown>).__performerEditProbe =
+        probe;
+      return () => {
+        delete (window as unknown as Record<string, unknown>)
+          .__performerEditProbe;
+      };
+    });
+  }
+
+  // His gesture counts only if it really moved the camera: a tap goes
+  // through the camera controls too, and a tap must not keep the edit's shot
+  // after Done. Pinch and wheel end the same way. A gesture that began before
+  // the view opened (the tap that opened it), overlapped a framing of ours, or
+  // only let our framing arrive is not his move. The end pose is read a beat
+  // after release, once both renderers have reported it.
+  let gestureStart: CameraPose | null = null;
+  let gestureFraming = 0;
+  $effect(() => {
+    const dragging = viewer.isCameraDragging;
+    untrack(() => {
+      if (dragging) {
+        gestureStart = editLatched ? copyPose(viewer.cameraSnapshot) : null;
+        gestureFraming = framingSerial;
+        return;
+      }
+      const start = gestureStart;
+      gestureStart = null;
+      if (!editLatched || !start) return;
+      setTimeout(() => {
+        if (!editLatched || gestureFraming !== framingSerial) return;
+        const end = viewer.cameraSnapshot;
+        if (
+          cameraPoseMoved(start, end) &&
+          (!viewer.lastCameraAim || cameraPoseMoved(viewer.lastCameraAim, end))
+        ) {
+          cameraHeld = true;
+          cameraMovedInEdit = true;
+        }
+      }, GESTURE_SETTLE_MS);
+    });
+  });
+
+  $effect(() => {
+    if (!editLatched) return;
+    const selection = viewer.selectedPerformerIndices.join(",");
+    const subject: SceneStageSubject =
+      performerTab === "character" ? "bodies" : "cast";
+    const size = { width: editFrame.width, height: editFrame.height };
+    const performerCount = viewer.performerManager.performers.length;
+    if (size.width <= 0 || size.height <= 0 || performerCount === 0) return;
+    untrack(() => {
+      const picked = selection !== framedSelection;
+      const resized =
+        Math.abs(size.width - framedSize.width) > 24 ||
+        Math.abs(size.height - framedSize.height) > 24;
+      const subjectChanged = subject !== framedSubject;
+      if (picked) cameraHeld = false;
+      if (!picked && (cameraHeld || (!resized && !subjectChanged))) return;
+      framedSelection = selection;
+      framedSubject = subject;
+      framedSize = size;
+      // The cast row is laid out by the frame after the view opens.
+      requestAnimationFrame(() => frameEditedPerformers(subject));
+    });
+  });
+
+  // A placed or dragged performer can walk out of the shot: once the move
+  // ends, frame again, unless he has the camera.
+  let framedMoves = -1;
+  $effect(() => {
+    const moves = viewer.spatialEditCount;
+    if (!editLatched) {
+      framedMoves = -1;
+      return;
+    }
+    untrack(() => {
+      if (framedMoves === -1 || moves === framedMoves) {
+        framedMoves = moves;
+        return;
+      }
+      framedMoves = moves;
+      if (cameraHeld) return;
+      const subject: SceneStageSubject =
+        performerTab === "character" ? "bodies" : "cast";
+      requestAnimationFrame(() => frameEditedPerformers(subject));
+    });
+  });
+
+  // A longer prop or a wider reach can push the tips out of the shot. Once
+  // the change settles, fit again, unless he has the camera.
+  let reachTimer: ReturnType<typeof setTimeout> | undefined;
+  let framedReach = "";
+  $effect(() => {
+    if (!editLatched) {
+      framedReach = "";
+      return;
+    }
+    const selected = viewer.selectedPerformerIndices;
+    const performers = viewer.performerManager.performers;
+    const edited =
+      selected.length > 0
+        ? selected.map((index) => performers[index]).filter(Boolean)
+        : performers;
+    const reach = edited
+      .map(
+        (performer) =>
+          `${Math.round(performer.staffLength * 50)}:${Math.round(
+            performer.handDistance.left * 50
+          )}:${Math.round(performer.handDistance.right * 50)}`
+      )
+      .join(",");
+    untrack(() => {
+      if (framedReach === "" || cameraHeld) {
+        framedReach = reach;
+        return;
+      }
+      if (reach === framedReach) return;
+      clearTimeout(reachTimer);
+      reachTimer = setTimeout(() => {
+        framedReach = reach;
+        if (!cameraHeld && editLatched) frameEditedPerformers(framedSubject);
+      }, 400);
+    });
+    return () => clearTimeout(reachTimer);
   });
 
   // A compact workspace has its own sheet state. Clearing the desktop tool
@@ -401,6 +787,22 @@
   // subject and stands as large as the stage allows between those bars.
   let dockWasOpen = false;
   let stageSubjectWas: SceneStageSubject = "cast";
+  function frameDockedStage(): void {
+    if (workspaceHeight <= 0) return;
+    const dockIsOpen =
+      layout.presentation === "docked" && layout.reservedWidth > 0;
+    const stageSubject = sceneStageSubject(dockIsOpen, activeTool, performerTab);
+    const stageWidth = Math.max(
+      1,
+      workspaceWidth - (dockIsOpen ? layout.reservedWidth : 0)
+    );
+    viewer.frameAllPerformers(
+      sceneStageFramingAspect(stageWidth, workspaceHeight),
+      true,
+      stageSubject,
+      stageSubject === "bodies" ? measureStageBars() : undefined
+    );
+  }
   $effect(() => {
     const dockIsOpen =
       layout.presentation === "docked" && layout.reservedWidth > 0;
@@ -409,16 +811,7 @@
       (dockIsOpen !== dockWasOpen || stageSubject !== stageSubjectWas) &&
       workspaceHeight > 0
     ) {
-      const stageWidth = Math.max(
-        1,
-        workspaceWidth - (dockIsOpen ? layout.reservedWidth : 0)
-      );
-      viewer.frameAllPerformers(
-        sceneStageFramingAspect(stageWidth, workspaceHeight),
-        true,
-        stageSubject,
-        stageSubject === "bodies" ? measureStageBars() : undefined
-      );
+      untrack(frameDockedStage);
     }
     dockWasOpen = dockIsOpen;
     stageSubjectWas = stageSubject;
@@ -427,12 +820,27 @@
 
 <svelte:window
   onpointerdowncapture={(event) => {
-    if (rightColumnOpen && layout.presentation === "overlay") {
+    if (
+      rightColumnOpen &&
+      layout.presentation === "overlay" &&
+      !performerEditOpen
+    ) {
       dismiss.onBackdropPointerDown(event);
     }
   }}
   onkeydown={(event) => {
     if (
+      event.key === "Escape" &&
+      performerEditOpen &&
+      !viewer.performerSelectionMode &&
+      !event.defaultPrevented &&
+      !shouldDeferEscapeShortcut(document) &&
+      !isModalTarget(event.target)
+    ) {
+      closePerformerEdit();
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (
       event.key === "Escape" &&
       viewer.performerSelectionMode &&
       !shouldDeferEscapeShortcut(document) &&
@@ -458,6 +866,7 @@
   class:compact={layout.presentation === "compact"}
   class:compact-sheet-open={compactSheet !== null ||
     (hostPanelOpen && layout.presentation === "compact")}
+  class:performer-editing={performerEditOpen}
   bind:this={workspaceEl}
   bind:clientWidth={workspaceWidth}
   bind:clientHeight={workspaceHeight}
@@ -488,6 +897,8 @@
         closePerformerRequest={performerCloseRequest}
         {closeSheetsRequest}
         onSheetChange={handleCompactSheetChange}
+        performerSheet={false}
+        initialSheet={reopenSheet}
       />
       {#if hostPanel}
         <BottomSheet
@@ -499,7 +910,7 @@
         </BottomSheet>
       {/if}
     </div>
-  {:else}
+  {:else if !performerEditOpen}
     <!-- Choosing who you are editing changes the 3D scene, not just a panel, so
          it lives beside the scene and stays put while tools come and go. The
          canvas already selects performers on click
@@ -569,6 +980,17 @@
     {/if}
   {/if}
 
+  {#if performerEditOpen}
+    <PerformerEditView
+      metrics={editMetrics}
+      bind:activeTab={performerTab}
+      bind:castRow={editCastRowEl}
+      onDone={closePerformerEdit}
+      {onSettingChange}
+      {onPerformerEdit}
+    />
+  {/if}
+
   {#if viewer.performerSelectionMode}
     <div class="selection-toolbar-anchor" transition:growFade={{ axis: "y" }}>
       <SelectionToolbar
@@ -614,7 +1036,8 @@
   /* Compact sheets own the stage while they are open. A host transport may
      otherwise sit above this entire stacking context and cover the sheet's
      tabs even though the sheet itself has a higher local z-index. */
-  .scene-control-workspace.compact-sheet-open {
+  .scene-control-workspace.compact-sheet-open,
+  .scene-control-workspace.performer-editing {
     z-index: 40;
   }
 

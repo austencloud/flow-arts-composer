@@ -107,6 +107,8 @@
     fitRoom = false,
     wholeNames = false,
     leadInline = false,
+    stylesAfter = false,
+    sizeInBar = false,
     leadEnd,
     leadHeaded = false,
     drillEnd,
@@ -200,6 +202,17 @@
     wholeNames?: boolean;
     /** The lead and the Styles button share one row (a short sheet). */
     leadInline?: boolean;
+    /**
+     * The Styles button goes under the tiles, outside the bounded grid, so a
+     * paged host (the phone edit view) keeps every tile on its first page
+     * and the button on the next.
+     */
+    stylesAfter?: boolean;
+    /**
+     * The fan's look puts Standard / Big in its title row, so a paged host
+     * (the phone edit view) has room for its first row of looks on page 1.
+     */
+    sizeInBar?: boolean;
     /** Rendered after the Styles button in the lead row (a folded header). */
     leadEnd?: Snippet;
     /**
@@ -355,6 +368,15 @@
   const columnStart = (start: number) => `grid-column-start: ${start}`;
 
   const allBases = $derived(sections.flatMap((section) => section.bases));
+  // The flat grid drops the section labels from sight; each still names its
+  // section for a screen reader, before the section's first tile.
+  const sectionStarts = $derived(
+    new Map(
+      sections
+        .filter((section) => section.bases.length > 0)
+        .map((section) => [section.bases[0]!, section.label] as const)
+    )
+  );
   const selectedBase = $derived(
     selectedPropType === null ? null : getBasePropType(selectedPropType)
   );
@@ -1373,7 +1395,7 @@
     {/if}
   {/snippet}
 
-  <div class="grid-scroll themed-scrollbar">
+  <div class="grid-scroll themed-scrollbar" class:drilled={drill !== null}>
     {#if fill}
       <div class="fill-probe" bind:this={probeEl} aria-hidden="true"></div>
     {/if}
@@ -1411,12 +1433,14 @@
               <span class="drill-title">{drillTitle}</span>
               {#if drillEnd}
                 <span class="drill-bar-end">{@render drillEnd()}</span>
+              {:else if sizeInBar && drill.kind === "fan-look" && showSize && !fitRoom}
+                <span class="drill-bar-end">{@render sizeControl()}</span>
               {/if}
             </div>
           {/if}
           {#if drill.kind === "fan-look"}
             <div class="detail-options" class:fill={fillHeight > 0}>
-              {#if showSize && !fitRoom}{@render sizeControl()}{/if}
+              {#if showSize && !fitRoom && !sizeInBar}{@render sizeControl()}{/if}
               <FanStyleOptionsCore
                 fill={fillHeight > 0 && (layout !== "rail" || fitRoom)}
                 horizontal={layout === "rail" && !fitRoom}
@@ -1702,7 +1726,7 @@
             bind:this={leadEl}
           >
             {#if lead}<div class="lead-body">{@render lead()}</div>{/if}
-            {#if layout !== "rail" && stylesDoorBase !== null}
+            {#if layout !== "rail" && stylesDoorBase !== null && !stylesAfter}
               <div class="styles-row" transition:growFade={{ axis: "y" }}>
                 <!-- Beside the colours the short name keeps the row one line;
                      the button's accessible name still names the family. -->
@@ -1747,6 +1771,11 @@
             onclickcapture={handleRailClick}
           >
             {#each allBases as base, index (base)}
+              {#if sectionStarts.has(base)}
+                <span class="section-name-hidden" role="heading" aria-level="3"
+                  >{sectionStarts.get(base)}</span
+                >
+              {/if}
               {@render familyTile(
                 base,
                 flatLayout && index === flatLayout.orphanIndex
@@ -1773,7 +1802,11 @@
                 ? centeredOrphan(section.bases.length, fillCols)
                 : null}
               <div class="prop-section" class:primary={i === 0}>
-                <div class="section-label" class:first={i === 0}>
+                <div
+                  class="section-label"
+                  class:first={i === 0}
+                  data-page-heading
+                >
                   {section.label}
                 </div>
                 <div
@@ -1800,9 +1833,29 @@
       {/if}
     </Crossfade>
   </div>
+  {#if stylesAfter && layout !== "rail" && stylesDoorBase !== null && drill === null}
+    <div class="styles-after">
+      {@render stylesControl(stylesDoorBase, true)}
+    </div>
+  {/if}
 </div>
 
 <style>
+  .section-name-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .styles-after {
+    display: flex;
+    flex: none;
+    padding-top: 10px;
+  }
+
   .rail-toolbar {
     display: flex;
     flex-wrap: wrap;

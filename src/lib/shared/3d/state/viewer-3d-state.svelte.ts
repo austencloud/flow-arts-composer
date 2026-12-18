@@ -37,6 +37,7 @@ import type {
 import type { EffectType } from "#lib/shared/effects/domain/effects-config.js";
 import { PropType } from "#lib/shared/pictograph/prop/domain/enums/prop-type.js";
 import type { EffortId } from "#lib/shared/effort/domain/effort-types.js";
+import type { EffortCurve } from "#lib/shared/effort/domain/effort-curve.js";
 import {
   createPerformerManager,
   type PerformerManager,
@@ -76,8 +77,12 @@ import {
   castFrameBox,
   castStanding,
   castFrameCenter,
-  fitBodiesShot,
+  bodyFrameBox,
+  fitBoxInBand,
   fitCastDistance,
+  EDIT_CAST_HEIGHT_FILL,
+  BODY_HEIGHT_FILL,
+  BODY_MAX_WIDTH_FILL,
   isViewerCameraNearCast,
   joinedPerformerExtent,
   levelJoinedViewerOpeningShot,
@@ -871,6 +876,11 @@ function buildViewer3DState(
   // OrbitControls onstart/onend in Viewer3DCamera flip this flag so a drag
   // that ends near a performer's body doesn't accidentally select them.
   let isCameraDragging = $state(false);
+  /**
+   * The performer edit view is open. A tap on empty stage then keeps the
+   * selection instead of emptying it, so the view stays on its performer.
+   */
+  let performerEditViewOpen = $state(false);
 
   // Welcome animation: plays once per session on first 3D entry.
   // Fires on the next animation frame after registerSnapTo.
@@ -1103,12 +1113,49 @@ function buildViewer3DState(
     );
   }
 
+  /**
+   * Frame the performers being edited: the selection, or the whole cast when
+   * everyone (or no one) is selected. The performer edit view calls this as it
+   * opens and when another performer is picked. Prop reach is included and
+   * the fit keeps them between the bars over the stage, except on the
+   * Character tool, where the bodies are the subject. The live viewing
+   * direction is kept.
+   */
+  function frameEditedPerformers(
+    viewportAspect: number,
+    subject: SceneStageSubject,
+    bars: StageBars
+  ): void {
+    const selected = scopedPerformers();
+    framePerformers(
+      selected.length > 0 ? selected : performerManager.performers,
+      viewportAspect,
+      true,
+      subject,
+      bars,
+      true
+    );
+  }
+
+  /**
+   * Return the camera to a pose recorded before an edit: the performer edit
+   * view gives back the view he had when he opened it.
+   */
+  function restoreCamera(pose: {
+    position: { x: number; y: number; z: number };
+    target: { x: number; y: number; z: number };
+  }): void {
+    if (renderMode !== "3d" || !_snapToFn) return;
+    snapCameraTo(pose.position, pose.target, undefined, !reducedMotion());
+  }
+
   function framePerformers(
     performers: readonly CharacterInstanceState[],
     viewportAspect: number,
     preserveViewingDirection: boolean,
     subject: SceneStageSubject = "cast",
-    bars: StageBars = { top: 0, bottom: 0 }
+    bars: StageBars = { top: 0, bottom: 0 },
+    editing = false
   ): void {
     if (renderMode !== "3d" || !_snapToFn || performers.length === 0) return;
 
@@ -1147,6 +1194,8 @@ function buildViewer3DState(
     };
     if (subject === "bodies") {
       fitShotToBodies(framed, performers, viewportAspect, bars);
+    } else if (editing) {
+      fitShotToEditedCast(framed, performers, viewportAspect, bars);
     } else {
       fitShotToCast(framed, performers, viewportAspect);
     }
@@ -1169,24 +1218,58 @@ function buildViewer3DState(
     viewportAspect: number,
     bars: StageBars
   ): void {
+    const box = bodyFrameBox(
+      performers.map((performer) => performer.position),
+      stageGroundOffset + userProportionsState.groundY
+    );
+    if (box) fitShotInBand(shot, box, viewportAspect, bars);
+  }
+
+  /**
+   * The edit view's framing: the performers being edited, prop reach
+   * included, as large as the clear band between the bars allows.
+   */
+  function fitShotToEditedCast(
+    shot: {
+      eye: { x: number; y: number; z: number };
+      target: { x: number; y: number; z: number };
+    },
+    performers: readonly CharacterInstanceState[],
+    viewportAspect: number,
+    bars: StageBars
+  ): void {
+    const box = castBoxFor(performers);
+    if (box) {
+      fitShotInBand(shot, box, viewportAspect, bars, EDIT_CAST_HEIGHT_FILL);
+    }
+  }
+
+  /** Keep the shot's direction; aim and stand back so `box` fills the band. */
+  function fitShotInBand(
+    shot: {
+      eye: { x: number; y: number; z: number };
+      target: { x: number; y: number; z: number };
+    },
+    box: CastFrameBox,
+    viewportAspect: number,
+    bars: StageBars,
+    heightFill?: number
+  ): void {
     const direction = {
       x: shot.eye.x - shot.target.x,
       y: shot.eye.y - shot.target.y,
       z: shot.eye.z - shot.target.z,
     };
-    const fit = fitBodiesShot(
-      performers.map((performer) => performer.position),
-      stageGroundOffset + userProportionsState.groundY,
-      direction,
-      {
-        fovDeg: VIEWER_CAMERA_FOV_DEG,
-        aspect: viewportAspect,
-        maxDistance: VIEWER_FIT_MAX_DISTANCE,
-        topInset: bars.top,
-        bottomInset: bars.bottom,
-      }
-    );
-    if (!fit) return;
+    const fit = fitBoxInBand(box, direction, {
+      fovDeg: VIEWER_CAMERA_FOV_DEG,
+      aspect: viewportAspect,
+      maxDistance: VIEWER_FIT_MAX_DISTANCE,
+      topInset: bars.top,
+      bottomInset: bars.bottom,
+      ...(heightFill === undefined
+        ? { heightFill: BODY_HEIGHT_FILL, maxWidthFill: BODY_MAX_WIDTH_FILL }
+        : { heightFill }),
+    });
     const length = Math.hypot(direction.x, direction.y, direction.z) || 1;
     shot.target.x = fit.target.x;
     shot.target.y = fit.target.y;
@@ -1297,6 +1380,15 @@ function buildViewer3DState(
     );
     _defaultSettings.effortId = effortId;
     sceneUndo.commitState();
+  }
+
+  /**
+   * A host-owned measured effort for every performer without an effort of
+   * their own; `null` hands easing back to the default effort. It belongs to
+   * the host (a Post Studio clip), so the scene's undo and saves skip it.
+   */
+  function setDefaultEffortCurve(curve: EffortCurve | null): void {
+    _defaultSettings.effortCurve = curve;
   }
 
   function setDefaultPlaneMode(mode: PlaneMode): void {
@@ -1988,7 +2080,11 @@ function buildViewer3DState(
     }
   }
 
+  /** Counts finished moves (a placement or a floor drag), for reframing. */
+  let spatialEditCount = $state(0);
+
   function endSpatialEdit(): void {
+    spatialEditCount += 1;
     if (sceneUndo.isUndoDisabled || !_spatialBeforeSnapshot) return;
     const before = _spatialBeforeSnapshot;
     const after = captureViewerSnapshot();
@@ -2687,6 +2783,12 @@ function buildViewer3DState(
    * Animate the camera to a new position/target. No-ops if the camera
    * hasn't registered its snap callback yet.
    */
+  /** Where the last programmatic camera move was headed, not reactive. */
+  let lastCameraAim: {
+    position: { x: number; y: number; z: number };
+    target: { x: number; y: number; z: number };
+  } | null = null;
+
   function snapCameraTo(
     position: { x: number; y: number; z: number },
     target: { x: number; y: number; z: number },
@@ -2694,6 +2796,10 @@ function buildViewer3DState(
     animate: boolean = true,
     transitionTiming?: TimedTransition
   ) {
+    lastCameraAim = {
+      position: { ...position },
+      target: { ...target },
+    };
     _snapToFn?.(position, target, spherical, animate, transitionTiming);
   }
 
@@ -2861,6 +2967,14 @@ function buildViewer3DState(
     selectAllPerformers,
     frameAllPerformers,
     focusSelectedPerformers,
+    frameEditedPerformers,
+    restoreCamera,
+    get performerEditViewOpen() {
+      return performerEditViewOpen;
+    },
+    setPerformerEditViewOpen(value: boolean) {
+      performerEditViewOpen = value;
+    },
     get propSizeLinked() {
       return propSizeLinked;
     },
@@ -2914,6 +3028,7 @@ function buildViewer3DState(
     },
     setDefaultProp,
     setDefaultEffort,
+    setDefaultEffortCurve,
     setDefaultPlaneMode,
     setDefaultHandPlane,
     overrideCountForCategory,
@@ -2923,6 +3038,14 @@ function buildViewer3DState(
     resetAllPerformersPlanes,
     get effectToggles() {
       return effectToggles;
+    },
+    /** How many performer moves have finished; changes when one ends. */
+    get spatialEditCount() {
+      return spatialEditCount;
+    },
+    /** Where the last framing, restore or shot sent the camera. */
+    get lastCameraAim() {
+      return lastCameraAim;
     },
     get cameraSnapshot() {
       return cameraSnapshot;
@@ -3126,6 +3249,22 @@ function buildViewer3DState(
     openingShot,
     /** The box the whole cast draws in; the orbit pivot belongs inside it. */
     castFrameBox: () => castBoxFor(performerManager.performers),
+    /**
+     * The same box for the performers being edited (the selection, or all);
+     * with `bodies`, head to feet without the props, as the Character tool
+     * frames them.
+     */
+    editedCastFrameBox: (bodies = false) => {
+      const selected = scopedPerformers();
+      const edited =
+        selected.length > 0 ? selected : performerManager.performers;
+      return bodies
+        ? bodyFrameBox(
+            edited.map((performer) => performer.position),
+            stageGroundOffset + userProportionsState.groundY
+          )
+        : castBoxFor(edited);
+    },
     /** Where the performers stand; a rotate orbits around them. */
     castStanding: () =>
       castStanding(

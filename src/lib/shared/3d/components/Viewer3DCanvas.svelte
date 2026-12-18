@@ -31,7 +31,7 @@
    * so the workspace exists before choreography is chosen.
    */
 
-  import { onDestroy, onMount, type Snippet } from "svelte";
+  import { onDestroy, onMount, untrack, type Snippet } from "svelte";
   import { Canvas } from "@threlte/core";
   import { WebGLRenderer } from "three";
 
@@ -78,6 +78,9 @@
   import { createCharacterPlaybackAdapter } from "#lib/shared/timeline/adapters/character-playback-adapter.svelte.js";
   import type { PlaybackMode } from "#lib/shared/timeline/unified-playback-context.js";
   import { sceneLoadingPlaybackTransition } from "../domain/scene-loading-playback";
+  import { prefersReducedMotion } from "../environments/primitives/motion-preference";
+  import PanelSpinner from "#lib/shared/components/panel/PanelSpinner.svelte";
+  import { refreshInteractiveCanvasFrame } from "../rendering/interactive-canvas-frame";
   import { selectBeatPlaneStep } from "../domain/beat-plane-step-selection";
   import { getQualityTierDetector } from "../effects/quality/get-quality-tier-detector";
   import { createAdaptiveQualityState } from "../state/adaptive-quality-state.svelte";
@@ -750,6 +753,7 @@
   });
 
   function handleRendererReadyChange(ready: boolean): void {
+    if (ready) readyEpoch += 1;
     rendererReady = ready;
     environmentTransitionVisual.setRendererReady(ready);
     if (ready) adaptiveQuality.armSettleWindow();
@@ -793,9 +797,116 @@
 
   let lastWorkerPhase: WorkerSceneSwitchSnapshot["phase"] | null = null;
 
+  // ── Held picture across a renderer swap ──
+  // Picking an effect the worker cannot draw, or showing a plane guide, hands
+  // a live scene from the worker renderer to the main one, which takes
+  // seconds to build. The outgoing canvas's last picture stays over the stage
+  // until the new renderer's first ready frame, then crossfades away. The
+  // worker's canvas is a placeholder for an OffscreenCanvas, and drawImage
+  // reads its last committed frame; the main renderer's canvas is drawn again
+  // just before it is read.
+  let stageAreaEl = $state<HTMLDivElement | null>(null);
+  let heldPicture = $state<string | null>(null);
+  let heldLeaving = $state(false);
+  let heldSince = 0;
+  let heldTimer: ReturnType<typeof setTimeout> | undefined;
+  const HELD_PICTURE_LIMIT_MS = 20_000;
+
+  // Counts each "ready" a renderer reports, so the picture waits for the new
+  // renderer's own, not a flag left over from the one going away.
+  let readyEpoch = $state(0);
+  let heldEpoch = 0;
+
+  /** Whether a copied picture has anything in it (a cleared canvas has not). */
+  function pictureHasContent(copy: HTMLCanvasElement): boolean {
+    const probe = document.createElement("canvas");
+    probe.width = 24;
+    probe.height = 14;
+    const context = probe.getContext("2d", { willReadFrequently: true });
+    if (!context) return false;
+    context.drawImage(copy, 0, 0, probe.width, probe.height);
+    const { data } = context.getImageData(0, 0, probe.width, probe.height);
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i]! + data[i + 1]! + data[i + 2]! > 24) return true;
+    }
+    return false;
+  }
+
+  function holdLastPicture(): void {
+    if (heldPicture || !stageAreaEl) return;
+    const source = stageAreaEl.querySelector("canvas");
+    if (!source || source.width === 0 || source.height === 0) return;
+    try {
+      const copy = document.createElement("canvas");
+      copy.width = source.width;
+      copy.height = source.height;
+      const context = copy.getContext("2d");
+      if (!context) return;
+      // The main renderer's canvas keeps no picture between frames: draw one
+      // now and read it in the same task. The worker's placeholder keeps its
+      // last frame and has no provider.
+      refreshInteractiveCanvasFrame(source);
+      context.drawImage(source, 0, 0);
+      if (!pictureHasContent(copy)) return;
+      heldPicture = copy.toDataURL("image/jpeg", 0.86);
+      heldEpoch = readyEpoch;
+    } catch {
+      // An unreadable canvas keeps today's behaviour: the new renderer's
+      // own loading stage.
+      return;
+    }
+    heldLeaving = false;
+    heldSince = performance.now();
+    clearTimeout(heldTimer);
+    heldTimer = setTimeout(releaseHeldPicture, HELD_PICTURE_LIMIT_MS);
+  }
+
+  function releaseHeldPicture(): void {
+    clearTimeout(heldTimer);
+    if (!heldPicture || heldLeaving) return;
+    if (prefersReducedMotion()) {
+      heldPicture = null;
+      return;
+    }
+    heldLeaving = true;
+  }
+
+  // The renderer on screen is about to change, either way: copy its picture
+  // before the DOM changes, while its canvas is still there.
+  let workerHostWas = untrack(() => workerHostExact);
+  $effect.pre(() => {
+    const worker = workerHostExact;
+    if (worker === workerHostWas) return;
+    workerHostWas = worker;
+    untrack(() => {
+      const outgoingLive = worker ? legacyHasLiveScene : workerHasLiveScene;
+      if (outgoingLive && rendererReady) holdLastPicture();
+    });
+  });
+
+  // The incoming renderer has drawn its first ready frame: let the picture go.
+  $effect(() => {
+    if (!heldPicture || heldLeaving || readyEpoch <= heldEpoch) return;
+    if (workerHostExact && workerHasLiveScene && rendererReady) {
+      requestAnimationFrame(releaseHeldPicture);
+      return;
+    }
+    if (
+      !workerHostExact &&
+      rendererReady &&
+      legacyHasLiveScene &&
+      environmentSettled
+    ) {
+      // Two frames, so the scene under it has painted.
+      requestAnimationFrame(() => requestAnimationFrame(releaseHeldPicture));
+    }
+  });
+  onDestroy(() => clearTimeout(heldTimer));
+
   function failWorkerRenderer(
     reasons: readonly WorkerViewerFallbackReason[] | readonly string[]
   ): void {
+    if (workerHasLiveScene) holdLastPicture();
     const background = getSceneEnvironmentRendererKey(
       viewer3DState.environmentId
     );
@@ -1052,7 +1163,7 @@
          takes real space at the bottom and the stage shrinks to fit, so the
          bar never covers the scene. The loading curtain stays parented to the
          root so it still covers the transport during the scene-load hold. -->
-    <div class="stage-area">
+    <div class="stage-area" bind:this={stageAreaEl}>
       {#if useUnreal || renderEmptyScene || canvasMountReady || revealMode === "streaming" || buildOpening === true}
         {#if useUnreal}
           <UnrealComposerScene
@@ -1214,6 +1325,20 @@
           {/if}
         {/if}
       {/if}
+      {#if heldPicture}
+        <div
+          class="held-picture"
+          class:leaving={heldLeaving}
+          data-held-picture
+          aria-hidden="true"
+          ontransitionend={() => {
+            if (heldLeaving) heldPicture = null;
+          }}
+        >
+          <img src={heldPicture} alt="" draggable="false" />
+          <div class="held-busy"><PanelSpinner size={7} /></div>
+        </div>
+      {/if}
       <!-- The Unreal stream brings its own picture; the stand-in only bridges
            to the web scene's first frame. -->
       {#if buildOpening === true && !buildCoverGone && !useUnreal}
@@ -1299,6 +1424,35 @@
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
+  }
+
+  .held-picture {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    opacity: 1;
+    transition: opacity var(--duration-emphasis) var(--ease-out);
+  }
+
+  .held-picture.leaving {
+    opacity: 0;
+  }
+
+  .held-picture img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    user-select: none;
+  }
+
+  /* Bottom-right: the top corners hold the cast row and Done in the edit
+     view, and the bottom-left can hold the name. */
+  .held-busy {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
   }
 
   .timeline-anchor {

@@ -31,6 +31,7 @@ import {
   type FrameCompositorConfig,
 } from "./export-frame-compositor";
 import { OffscreenExportRenderer } from "#lib/shared/video-export/services/offscreen-export-renderer.js";
+import { videoExportDarkMode } from "#lib/shared/video-export/domain/video-theme.js";
 import { drawOpenerFrame } from "#lib/shared/compose/domain/video-opener-frame.js";
 import {
   layoutVideoCarouselFrame,
@@ -555,7 +556,9 @@ export class VideoExportOrchestrator implements IVideoExportOrchestrator {
         ov?.leftPathLines ?? visibilityManager.getVisibility("leftPathLines");
       const showRightPathLines =
         ov?.rightPathLines ?? visibilityManager.getVisibility("rightPathLines");
-      const isDarkMode = visibilityManager.isDarkMode();
+      // Videos always draw the dark look over their black frame, whatever the
+      // viewer's own theme (video-theme.ts says why).
+      const isDarkMode = videoExportDarkMode(options.previewDarkMode);
       // Grid is read from the global animation visibility/settings inside the
       // offscreen engine — there is no per-export grid flag on the offscreen init
       // or compositor to override here, so overlayOverrides.grid is a no-op at this
@@ -636,10 +639,11 @@ export class VideoExportOrchestrator implements IVideoExportOrchestrator {
           // which has no DI/settings bootstrap). null falls back to "staff".
           leftPropType: options.leftPropType ?? null,
           rightPropType: options.rightPropType ?? null,
-          // Match the live theme + grid. previewDarkMode falls back to the export's
-          // resolved isDarkMode; the visibility manager exposes no non-radial-points
-          // key, so default to true (the prior hardcoded value) for unchanged behavior.
-          previewDarkMode: options.previewDarkMode ?? isDarkMode,
+          // The stage draws in the same look as the overlays: the export's
+          // resolved isDarkMode. The visibility manager exposes no
+          // non-radial-points key, so default to true (the prior hardcoded
+          // value) for unchanged behavior.
+          previewDarkMode: isDarkMode,
           showNonRadialPoints: options.showNonRadialPoints ?? true,
           leftMotionVisible: options.leftMotionVisible,
           rightMotionVisible: options.rightMotionVisible,
@@ -680,7 +684,7 @@ export class VideoExportOrchestrator implements IVideoExportOrchestrator {
           await import("#lib/shared/media-composition/services/beat-carousel-painter.js");
         const painter = createBeatCarouselPainter(panelState.sequenceData, {
           orientation: carouselFrame.orientation,
-          palette: (options.previewDarkMode ?? isDarkMode) ? "dark" : "light",
+          palette: isDarkMode ? "dark" : "light",
         });
         await painter.prepare(carouselFrame.band);
         carouselBand = { painter, rect: carouselFrame.band };

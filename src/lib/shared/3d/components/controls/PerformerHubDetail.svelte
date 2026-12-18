@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
+  import PagedRegion from "#lib/shared/components/paged-region/PagedRegion.svelte";
   import { type PropBuild } from "@austencloud/scene-3d";
   import {
     CHARACTER_DEFINITIONS,
@@ -50,13 +51,39 @@
     onPerformerEdit?: PerformerEditSink;
     activeTab?: PerformerHubTab;
     showTabBar?: boolean;
+    /**
+     * `column`: the docked panel and the sheet, with its own header, place
+     * button, tab bar and one scroller. `band`: the performer edit view, which
+     * draws the tools row and the actions itself. The hub is then one box of
+     * choices that never scrolls: what does not fit goes on pages.
+     */
+    layout?: "column" | "band";
+    /**
+     * In `band` layout, a head row above the choices: the performer's name
+     * over "Performer 2 of 3", then place and remove, then this snippet (the
+     * edit view's Done). The edit view asks for it in its side column.
+     */
+    bandHead?: Snippet;
+    /** Where the band's page controls go; see PagedRegion. */
+    pagerControls?: "sides" | "footer";
+    /**
+     * In `band` layout, the compact name control (the name and its pencil,
+     * or the empty selection's note and Select all), for a host that shows it
+     * over the stage where the band has no head row.
+     */
+    identity?: Snippet | null;
   }
   let {
     onSettingChange,
     onPerformerEdit,
     activeTab = $bindable("prop"),
     showTabBar = true,
+    layout = "column",
+    bandHead,
+    pagerControls = "sides",
+    identity = $bindable(null),
   }: Props = $props();
+  const band = $derived(layout === "band");
 
   const viewer = getViewer3DContext();
   const allPerformers = $derived(viewer.performerManager.performers);
@@ -380,7 +407,8 @@
   let removeConfirmOpen = $state(false);
 
   // Removing is undoable from the viewer, so the person may turn this off.
-  function requestRemovePerformer(): void {
+  // The edit view calls it from its own remove button over the stage.
+  export function requestRemovePerformer(): void {
     if (shouldConfirm("skipRemovePerformerConfirmation")) {
       removeConfirmOpen = true;
     } else {
@@ -416,13 +444,97 @@
   function startFloorPlacement(): void {
     viewer.startPerformerPlacement();
   }
+
+  // The host draws the name control itself where the band has no head.
+  $effect(() => {
+    identity = band ? identityHeader : null;
+  });
+
+  // ─── Band pages ───
+  let bandPageHeight = $state(0);
+  let bandAnchor = $state("");
+  // Opening an effect's tuning or going back to all effects starts on page 1.
+  let effectsView = $state(0);
+  const bandResetKey = $derived(
+    `${activeTab}:${selectedIndices.join(",")}:${effectsView}`
+  );
+  const performerNumber = $derived(
+    selectedIndices.length === 1 && viewer.primaryPerformerIndex !== null
+      ? viewer.primaryPerformerIndex + 1
+      : null
+  );
 </script>
+
+{#snippet identityHeader()}
+  <PerformerIdentityHeader
+    compact
+    {performer}
+    {performerNumber}
+    performerCount={allPerformers.length}
+    selectedCount={selectedPerformers.length}
+    {isAllMode}
+    {performerColor}
+    {sequenceWord}
+    {sequenceSteps}
+    canRemove={false}
+    emptyHint={emptyScope?.message ?? null}
+    onSelectAll={selectAllFromEmptyScope}
+    {onSettingChange}
+  />
+{/snippet}
 
 <div
   class="hub-detail"
+  class:band
   style:--performer-color={performerColor}
   style:--pop-accent={performerColor}
 >
+  {#if band}
+    {#if bandHead}
+      <div class="band-head">
+        {@render identityHeader()}
+        <div class="band-actions">
+          {#if selectedIndices.length > 0}
+            <button
+              class="band-action"
+              type="button"
+              aria-label="Tap floor to place"
+              title="Tap floor to place"
+              onclick={startFloorPlacement}
+            >
+              <i class="fas fa-location-dot" aria-hidden="true"></i>
+            </button>
+          {/if}
+          {#if canRemove}
+            <button
+              class="band-action remove"
+              type="button"
+              aria-label="Remove performer"
+              title="Remove performer"
+              onclick={requestRemovePerformer}
+            >
+              <i class="fas fa-trash-can" aria-hidden="true"></i>
+            </button>
+          {/if}
+          {@render bandHead()}
+        </div>
+      </div>
+    {/if}
+    <div class="band-body" class:fill-grid={activeTab === "grid"}>
+      {#if activeTab === "grid"}
+        {@render panes(0)}
+      {:else}
+        <PagedRegion
+          resetKey={bandResetKey}
+          controls={pagerControls}
+          bind:anchor={bandAnchor}
+          bind:viewportHeight={bandPageHeight}
+        >
+          {@render panes(bandPageHeight)}
+        </PagedRegion>
+      {/if}
+    </div>
+  {:else}
   <PerformerIdentityHeader
     {performer}
     performerCount={allPerformers.length}
@@ -456,6 +568,11 @@
     bind:this={tabContentElement}
     bind:contentRect={tabContentRect}
   >
+    {@render panes(0)}
+  </div>
+  {/if}
+
+  {#snippet panes(pageHeight: number)}
     <div
       class="scoped-panes"
       class:locked={emptyScope?.locksTab}
@@ -476,6 +593,7 @@
               onIntent={queueCharacterSelectionIntent}
               onCancelIntent={cancelCharacterSelectionIntent}
               onSelect={(id) => void pickCharacter(id)}
+              {pageHeight}
             />
           </div>
         </div>
@@ -508,6 +626,7 @@
         >
           <div class="prop-section">
             <ScenePropPicker
+              {pageHeight}
               {currentProp}
               build={currentPropBuild}
               onBuildChange={handlePropBuildChange}
@@ -557,7 +676,7 @@
           aria-labelledby={showTabBar ? "hub-tab-planes" : undefined}
         >
           <div class="planes-section">
-            <PlanesPopover {onSettingChange} />
+            <PlanesPopover {onSettingChange} {pageHeight} />
           </div>
         </div>
       {/if}
@@ -593,8 +712,10 @@
                 : null}
               presentation="performer-hub"
               availableHeight={tabContentRect?.height ?? 0}
+              {pageHeight}
               onNavigate={() => {
                 if (tabContentElement) tabContentElement.scrollTop = 0;
+                effectsView++;
               }}
               onEffectEdit={(effect) =>
                 writeParameter({ field: "effect", value: effect }, () =>
@@ -615,9 +736,9 @@
         </div>
       {/if}
     </div>
-  </div>
+  {/snippet}
 
-  {#if showTabBar}
+  {#if showTabBar && !band}
     <div class="tab-divider" aria-hidden="true"></div>
 
     <!-- ─── Tab bar (bottom-anchored) ─── -->
@@ -700,6 +821,77 @@
        owns the only scroller on this axis; its host must not add a second. */
     flex: 1 1 auto;
     max-height: 100%;
+    min-height: 0;
+  }
+
+  /* ─── Band: the performer edit view's box of choices ─── */
+  .hub-detail.band {
+    height: 100%;
+    max-height: none;
+  }
+
+  .band-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 10px 8px 14px;
+    border-bottom: 1px solid var(--theme-stroke);
+  }
+
+  .band-head > :global(.header) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .band-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .band-action {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--theme-stroke);
+    border-radius: 12px;
+    background: var(--theme-card-bg);
+    color: var(--theme-text);
+    font-size: var(--font-size-base);
+    cursor: pointer;
+    transition: background-color var(--transition-fast);
+  }
+
+  .band-action:hover {
+    background: var(--theme-card-hover-bg);
+  }
+
+  .band-action.remove {
+    color: var(--semantic-error);
+    border-color: var(--theme-danger-border);
+    background: var(--theme-danger-bg);
+  }
+
+  .band-body {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 10px 12px;
+    overflow: hidden;
+  }
+
+  .band-body.fill-grid > .scoped-panes,
+  .band-body.fill-grid :global(.tab-pane) {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
     min-height: 0;
   }
 
@@ -898,8 +1090,17 @@
 
   .effort-section :global(.effort-palette) {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(var(--effort-columns, 4), minmax(0, 1fr));
     gap: 6px;
+  }
+
+  /* "Anticipation" needs about 104px of button at its 14px weight. Four
+     across only where every button gets that; two across otherwise, so no
+     name runs past its button. */
+  @container (max-width: 470px) {
+    .effort-section {
+      --effort-columns: 2;
+    }
   }
 
   .effort-section :global(.palette-btn) {

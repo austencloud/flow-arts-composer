@@ -83,6 +83,11 @@ function derivePositionsForBeat(
       ...beat,
       startPlacement,
       endPlacement,
+      // A start placement also names its placement as gridPlacement, which
+      // the start transforms read.
+      ...("isStartPlacement" in beat && {
+        gridPlacement: beat.gridPlacement ?? startPlacement,
+      }),
     };
   } catch (error) {
     // Use appropriate identifier in warning

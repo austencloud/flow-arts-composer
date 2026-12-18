@@ -20,8 +20,16 @@
 
   interface Props {
     onSettingChange?: ViewerControlSink;
+    /**
+     * One page's height in the performer edit view's band or column. The
+     * planes then fit two pages: the drawing and the primary planes, then the
+     * fusion planes, each row one line.
+     */
+    pageHeight?: number;
   }
-  let { onSettingChange }: Props = $props();
+  let { onSettingChange, pageHeight = 0 }: Props = $props();
+  const paged = $derived(pageHeight > 0);
+
 
   const viewer = getViewer3DContext();
   const selectedIndex = $derived(viewer.primaryPerformerIndex);
@@ -216,7 +224,95 @@
   }
 </script>
 
-<div class="planes-popover">
+{#snippet planeRow(plane: Plane)}
+  {@const label = shortLabel(plane)}
+  {@const visible = isVisible(plane)}
+  {@const handAssigned = hasHandOnPlane(plane)}
+  {@const color = PLANE_COLORS[plane]}
+  <div
+    class="plane-row"
+    class:with-hand={handAssigned}
+    class:hidden-row={!visible}
+  >
+    <button
+      class="plane-left"
+      onclick={(e) => handlePlaneToggleClick(e, plane)}
+      aria-pressed={visible}
+    >
+      <span
+        class="plane-toggle"
+        class:visible
+        class:hidden={!visible}
+        style="--dot-color: {color};"
+      >
+        <i
+          class="plane-eye {visible ? 'fas fa-eye' : 'fas fa-eye-slash'}"
+          aria-hidden="true"
+        ></i>
+      </span>
+      <span class="plane-name">
+        <span class="plane-label">{label}</span>
+        <span class="eye-state">{visible ? "Shown" : "Hidden"}</span>
+      </span>
+    </button>
+    <div class="plane-right">
+      <button
+        class="hand-chip blue"
+        class:filled={leftPlane === plane}
+        class:refused={refusesWall("left", plane)}
+        onclick={(e) => handleHandSlotClick(e, "left", plane)}
+        disabled={noScope}
+        aria-disabled={refusesWall("left", plane) || undefined}
+        aria-pressed={leftPlane === plane}
+        aria-label={`Left hand on ${label}`}
+      >
+        Left
+      </button>
+      <button
+        class="hand-chip red"
+        class:filled={rightPlane === plane}
+        class:refused={refusesWall("right", plane)}
+        onclick={(e) => handleHandSlotClick(e, "right", plane)}
+        disabled={noScope}
+        aria-disabled={refusesWall("right", plane) || undefined}
+        aria-pressed={rightPlane === plane}
+        aria-label={`Right hand on ${label}`}
+      >
+        Right
+      </button>
+    </div>
+  </div>
+{/snippet}
+
+{#snippet diagram()}
+  <PlanesDiagram
+    {leftPlane}
+    {rightPlane}
+    visiblePlanes={viewer.visiblePlanes}
+  />
+{/snippet}
+
+{#snippet primaryGroup()}
+  <div class="plane-group" role="group" aria-label="Primary planes">
+    <span class="group-label">Primary</span>
+    {#each PRIMARY_ROWS as plane (plane)}
+      {@render planeRow(plane)}
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet fusionGroup()}
+  <div class="plane-group fusion" role="group" aria-label="Fusion planes">
+    <span class="group-label">
+      Fusion <span class="group-hint">45° between primaries</span>
+    </span>
+    {#each FUSION_ROWS as plane (plane)}
+      {@render planeRow(plane)}
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet head()}
   {#if (isAllMode || isMultiMode) && overrideCount > 0}
     <CascadeBadge
       mode="overrides"
@@ -273,92 +369,9 @@
   {#if wallBlocked.length > 0}
     <p class="planes-blocked">{wallPlaneBlockedHint(wallBlockedWord)}</p>
   {/if}
+{/snippet}
 
-  <div class="planes-body">
-    <PlanesDiagram
-      {leftPlane}
-      {rightPlane}
-      visiblePlanes={viewer.visiblePlanes}
-    />
-
-    <div class="plane-matrix">
-      <div class="plane-group" role="group" aria-label="Primary planes">
-        <span class="group-label">Primary</span>
-        {#each PRIMARY_ROWS as plane (plane)}
-          {@render planeRow(plane)}
-        {/each}
-      </div>
-      <div class="plane-group" role="group" aria-label="Fusion planes">
-        <span class="group-label">
-          Fusion <span class="group-hint">45° between primaries</span>
-        </span>
-        {#each FUSION_ROWS as plane (plane)}
-          {@render planeRow(plane)}
-        {/each}
-      </div>
-    </div>
-
-    {#snippet planeRow(plane: Plane)}
-      {@const label = shortLabel(plane)}
-      {@const visible = isVisible(plane)}
-      {@const handAssigned = hasHandOnPlane(plane)}
-      {@const color = PLANE_COLORS[plane]}
-      <div
-        class="plane-row"
-        class:with-hand={handAssigned}
-        class:hidden-row={!visible}
-      >
-        <button
-          class="plane-left"
-          onclick={(e) => handlePlaneToggleClick(e, plane)}
-          aria-pressed={visible}
-        >
-          <span
-            class="plane-toggle"
-            class:visible
-            class:hidden={!visible}
-            style="--dot-color: {color};"
-          >
-            <i
-              class="plane-eye {visible ? 'fas fa-eye' : 'fas fa-eye-slash'}"
-              aria-hidden="true"
-            ></i>
-          </span>
-          <span class="plane-name">
-            <span class="plane-label">{label}</span>
-            <span class="eye-state">{visible ? "Shown" : "Hidden"}</span>
-          </span>
-        </button>
-        <div class="plane-right">
-          <button
-            class="hand-chip blue"
-            class:filled={leftPlane === plane}
-            class:refused={refusesWall("left", plane)}
-            onclick={(e) => handleHandSlotClick(e, "left", plane)}
-            disabled={noScope}
-            aria-disabled={refusesWall("left", plane) || undefined}
-            aria-pressed={leftPlane === plane}
-            aria-label={`Left hand on ${label}`}
-          >
-            Left
-          </button>
-          <button
-            class="hand-chip red"
-            class:filled={rightPlane === plane}
-            class:refused={refusesWall("right", plane)}
-            onclick={(e) => handleHandSlotClick(e, "right", plane)}
-            disabled={noScope}
-            aria-disabled={refusesWall("right", plane) || undefined}
-            aria-pressed={rightPlane === plane}
-            aria-label={`Right hand on ${label}`}
-          >
-            Right
-          </button>
-        </div>
-      </div>
-    {/snippet}
-  </div>
-
+{#snippet labelsToggle()}
   <SettingToggleButton
     label="Location labels"
     checked={viewer.showGridLabels}
@@ -366,6 +379,35 @@
     surface="inset"
     density="compact"
   />
+{/snippet}
+
+<div class="planes-popover" class:paged>
+  {#if paged}
+    <!-- A page of the edit view: the hint, the drawing and the primary
+         planes, then the fusion planes. Wide, they sit side by side, and the
+         drawing takes what the page leaves, never cut. -->
+    <div class="paged-first" style:height="{pageHeight}px">
+      <div class="paged-intro">
+        {@render head()}
+        <div class="paged-diagram">{@render diagram()}</div>
+        {@render labelsToggle()}
+      </div>
+      {@render primaryGroup()}
+    </div>
+    {@render fusionGroup()}
+  {:else}
+    {@render head()}
+    <div class="planes-body">
+      {@render diagram()}
+
+      <div class="plane-matrix">
+        {@render primaryGroup()}
+        {@render fusionGroup()}
+      </div>
+    </div>
+
+    {@render labelsToggle()}
+  {/if}
 </div>
 
 <style>
@@ -676,6 +718,111 @@
     border-color: var(--theme-stroke);
     color: var(--theme-text-dim);
   }
+  /* ── A page of the performer edit view ── */
+  .planes-popover.paged {
+    max-width: none;
+    gap: 8px;
+  }
+
+  .paged-first {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+
+  .paged-intro {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .paged-first > .plane-group {
+    flex: none;
+  }
+
+  .paged-diagram {
+    display: flex;
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 0;
+  }
+
+  .paged-diagram :global(.planes-diagram) {
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+  }
+
+  .paged .planes-hint {
+    font-size: var(--font-size-compact, 12px);
+    line-height: 1.35;
+  }
+
+  .paged .plane-row {
+    gap: 6px;
+    padding: 0 4px;
+  }
+
+  .paged .plane-left {
+    gap: 8px;
+  }
+
+  .paged .plane-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* One line a row: the eye says shown or hidden, and screen readers still
+     hear it. */
+  .paged .eye-state {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .paged .plane-right {
+    gap: 6px;
+  }
+
+  .paged .hand-chip {
+    min-width: 0;
+    width: 3.1rem;
+    padding: 0;
+  }
+
+  /* Wide: the hint, drawing and toggle beside the primary planes, then the
+     fusion planes two across. */
+  @container planes-popover (min-width: 520px) {
+    .paged-first {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+      gap: 0 16px;
+    }
+
+    .paged-intro {
+      height: 100%;
+    }
+
+    .paged .plane-group.fusion {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 16px;
+    }
+
+    .paged .plane-group.fusion .group-label {
+      grid-column: 1 / -1;
+    }
+  }
+
   @container planes-popover (max-width: 460px) {
     .planes-body {
       flex-direction: column;

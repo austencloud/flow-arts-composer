@@ -309,6 +309,64 @@ describe("gait animator", () => {
     hands(0.55).forEach((bend, i) => expect(Math.abs(bend - straight[i]!)).toBeLessThan(1));
   });
 
+  it("shapes a hand as the clips do on a body whose fingers and wrists rest bent", () => {
+    const FINGERS = ["Thumb", "Index", "Middle", "Ring", "Pinky"];
+    /** A body standing, then walking; how far each wrist, knuckle and fingertip joint bends, frame by frame (degrees). `bend` curls every finger joint and the wrists at rest. */
+    const hands = (bend: number) => {
+      const { root, bone } = gaitTestBody(clips);
+      root.updateMatrixWorld(true);
+      const tips: Record<string, Object3D> = {};
+      for (const side of ["Left", "Right"])
+        for (const f of FINGERS) {
+          // A fingertip 2 cm on past the last joint, the way the joint before it points.
+          const [two, three] = [bone(`${side}Hand${f}2`), bone(`${side}Hand${f}3`)];
+          const way = three.getWorldPosition(new Vector3()).sub(two.getWorldPosition(new Vector3())).normalize();
+          const tip = new Group();
+          three.add(tip);
+          tip.position.copy(three.worldToLocal(three.getWorldPosition(new Vector3()).addScaledVector(way, 0.02)));
+          tips[side + f] = tip;
+        }
+      for (const side of ["Left", "Right"]) {
+        const at = (name: string) => bone(side + name).getWorldPosition(new Vector3());
+        const across = at("HandIndex1").sub(at("HandPinky1")).normalize();
+        const along = at("HandMiddle1").sub(at("Hand")).normalize();
+        const curl = (name: string, angle: number, axis: Vector3) => {
+          const b = bone(side + name);
+          const above = b.parent!.getWorldQuaternion(new Quaternion());
+          b.quaternion.premultiply(above.clone().invert().multiply(new Quaternion().setFromAxisAngle(axis, angle)).multiply(above));
+          root.updateMatrixWorld(true);
+        };
+        // The wrist bends straight toward the palm; the fingers curl about the knuckles' line.
+        curl("Hand", bend / 2, across.clone().addScaledVector(along, -across.dot(along)).normalize());
+        for (const f of FINGERS) for (const k of [1, 2, 3]) curl(`Hand${f}${k}`, bend, across);
+      }
+      const animator = new GaitAnimator(clips);
+      expect(animator.attach(root)).toBe(true);
+      const seen: number[] = [];
+      for (let i = 0; i < 120; i++) {
+        const speed = i < 60 ? 0 : WALK;
+        root.position.z += speed * DT;
+        root.updateMatrixWorld(true);
+        animator.update(DT, { speed });
+        root.updateMatrixWorld(true);
+        for (const side of ["Left", "Right"]) {
+          const at = (name: string) => bone(side + name).getWorldPosition(new Vector3());
+          const joint = (a: Vector3, b: Vector3, c: Vector3) => (b.clone().sub(a).angleTo(c.clone().sub(b)) * 180) / Math.PI;
+          seen.push(joint(at("ForeArm"), at("Hand"), at("HandMiddle1")));
+          for (const f of FINGERS) {
+            const [one, two, three] = [1, 2, 3].map((k) => at(`Hand${f}${k}`)) as [Vector3, Vector3, Vector3];
+            const tip = tips[side + f]!.getWorldPosition(new Vector3());
+            seen.push(joint(at("Hand"), one, two), joint(one, two, three), joint(two, three, tip));
+          }
+        }
+      }
+      return seen;
+    };
+    const straight = hands(0);
+    const curled = hands(0.5);
+    expect(Math.max(...curled.map((b, i) => Math.abs(b - straight[i]!)))).toBeLessThan(1);
+  });
+
   it("hangs the arms of a body with full thighs out just far enough that, standing, its hands clear them", () => {
     /** A body standing a second, its skin each hand and a tube `round` from its middle round each upper thigh; how far each hand's skin is out past its thigh's at the hand's height (m), and where its hands are. */
     const standing = (round: number | null) => {

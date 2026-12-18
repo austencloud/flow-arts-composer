@@ -32,6 +32,7 @@
   import type { EffectPreset } from "#lib/shared/animation-engine/components/effects-panel/presets/types.js";
   import {
     fitEffectCatalog,
+    fitEffectPage,
     fitEffectRoster,
   } from "#lib/shared/animation-engine/domain/effect-catalog-fit.js";
   import {
@@ -84,6 +85,13 @@
     availableHeight?: number;
     /** Reset the host scroller when moving between the catalog and tuning. */
     onNavigate?: () => void;
+    /**
+     * The height of one page of the performer edit view's band. The hub shows
+     * its effects there as one page of pictures, two rows of eight that share
+     * the page, and the rows below them (the scene's effect, Scene Motion)
+     * take the next page. The intro is left out: the tool's name says it.
+     */
+    pageHeight?: number;
   }
   let {
     performer = null,
@@ -95,7 +103,53 @@
     presentation = "standard",
     availableHeight = 0,
     onNavigate,
+    pageHeight = 0,
   }: Props = $props();
+  const paged = $derived(presentation === "performer-hub" && pageHeight > 0);
+  /**
+   * Every effect on the first page, each a picture: six across in three rows
+   * in the upright band, four by four in the sideways column, whichever
+   * paints bigger pictures. Six across leaves cells after the effects, and
+   * Scene Motion and the scene's effect take them, so the band needs no
+   * second page.
+   */
+  const spareControls = $derived(1 + (showOwnEffectRow ? 1 : 0));
+  const pageFit = $derived(
+    paged
+      ? fitEffectPage({
+          width: catalogWidth,
+          height: pageHeight,
+          count: EFFECTS.length,
+          spare: spareControls,
+        })
+      : null
+  );
+  // An effect's tuning in the band opens on its first page: the name,
+  // Disable and All effects, with every look under them. The looks share
+  // what the page leaves as one or two rows of small cards.
+  let drillHeadHeight = $state(0);
+  let presetsWidth = $state(0);
+  const LOOK_CARD_CHROME = 39; // name line, padding, gap and border
+  const lookFit = $derived.by(() => {
+    const count = activeRegistration?.presetGroup.presets.length ?? 0;
+    if (!paged || count === 0 || presetsWidth <= 0 || drillHeadHeight <= 0) {
+      return null;
+    }
+    const maxCols = presetsWidth >= 520 ? 6 : 3;
+    const rows = Math.ceil(count / maxCols);
+    const cols = Math.ceil(count / rows);
+    // The header's own margin, the section's gap and the looks' margin.
+    const room = pageHeight - drillHeadHeight - 12 - HUB_GAP - 4;
+    const card = (room - (rows - 1) * 8) / rows;
+    const picture = Math.floor(Math.min(card - LOOK_CARD_CHROME, 110));
+    return picture >= 24 ? { cols, picture } : null;
+  });
+
+  /** Scene Motion and the scene's effect sit in the grid's spare cells. */
+  const controlsInGrid = $derived(
+    !!pageFit &&
+      pageFit.cols * pageFit.rows - EFFECTS.length >= spareControls
+  );
 
   // Non-empty group => broadcast scope (All-Performers). Takes precedence over
   // the single-performer path.
@@ -546,11 +600,16 @@
 <section
   class="effects-settings"
   class:hub-presentation={presentation === "performer-hub"}
+  class:paged
   style:gap={presentation === "performer-hub" ? `${HUB_GAP}px` : undefined}
 >
   {#if presentation === "performer-hub"}
     {#if drilldownEffect && activeEffectId === drilldownEffect && activeRegistration}
-      <div class="effect-drill-header">
+      <div
+        class="effect-drill-header"
+        data-page-open-first
+        bind:offsetHeight={drillHeadHeight}
+      >
         <button class="back-button" type="button" onclick={closeEffectDetail}>
           <i class="fas fa-arrow-left" aria-hidden="true"></i>
           <span>All effects</span>
@@ -568,8 +627,16 @@
         </button>
       </div>
 
-      <div class="effect-presets">
+      <div
+        class="effect-presets"
+        class:band-looks={!!lookFit}
+        bind:clientWidth={presetsWidth}
+        style:--band-look-cols={lookFit?.cols}
+        style:--band-look-picture={lookFit ? `${lookFit.picture}px` : undefined}
+      >
         <EffectPresetsSection
+          cards={!!lookFit}
+          showHeading={!lookFit}
           presetGroup={activeRegistration.presetGroup}
           {activePresetId}
           propType={trackingPropType}
@@ -618,7 +685,10 @@
         {/if}
       </div>
     {:else}
+      <!-- A page has no room for an empty head and the gap before it. -->
+      {#if !paged || (showOwnEffectRow && !controlsInGrid)}
       <div class="effects-head" bind:offsetHeight={introHeight}>
+        {#if !paged}
         <div class="effects-intro">
           <strong>Choose an effect</strong>
           <span
@@ -626,8 +696,9 @@
             to tune it.</span
           >
         </div>
+        {/if}
 
-        {#if showOwnEffectRow}
+        {#if showOwnEffectRow && !controlsInGrid}
           <div class="own-effect-row" transition:growFade>
             <span class="own-effect-text"
               >{ownEffectCount === 1
@@ -642,13 +713,22 @@
           </div>
         {/if}
       </div>
+      {/if}
 
       <div
         class="hub-effect-catalog"
+        class:paged
         bind:clientWidth={catalogWidth}
-        style:height={catalogFit?.fill ? `${catalogRoom}px` : undefined}
+        style:height={paged
+          ? `${pageHeight}px`
+          : catalogFit?.fill
+            ? `${catalogRoom}px`
+            : undefined}
+        data-page-item={paged ? "" : undefined}
       >
         <EffectSelector
+          dock={paged}
+          pictures={pageFit}
           activeEffect={activeEffectKey ?? "none"}
           activeAction="tune"
           pair={!multi && !performer?.rawEffect && config.effectsDiffer()
@@ -658,6 +738,7 @@
             if (isEffectId(effect)) openEffectDetail(effect);
           }}
           catalog={catalogFit}
+          trailing={controlsInGrid ? gridControls : undefined}
         >
           {#snippet portrait(effectId: string)}
             {@const look = catalogLooks.find((item) => item.id === effectId)}
@@ -674,6 +755,38 @@
         </EffectSelector>
       </div>
 
+      {#snippet gridControls()}
+        <button
+          type="button"
+          class="grid-control"
+          class:active={motionEnabled}
+          style="--color: {motionChip.color}"
+          onclick={() => toggle(motionChip.key)}
+          aria-label={motionEnabled
+            ? "Disable Scene Motion"
+            : "Enable Scene Motion"}
+          aria-pressed={motionEnabled}
+        >
+          <i class="fas fa-{motionChip.icon}" aria-hidden="true"></i>
+          <span class="grid-control-name">Scene Motion</span>
+          <span class="grid-control-state">{motionEnabled ? "On" : "Off"}</span>
+        </button>
+        {#if showOwnEffectRow}
+          <button
+            type="button"
+            class="grid-control"
+            onclick={useSceneEffect}
+            title={ownEffectCount === 1
+              ? "This performer has its own effect."
+              : `${ownEffectCount} performers have their own effect.`}
+          >
+            <i class="fas fa-rotate-left" aria-hidden="true"></i>
+            <span class="grid-control-name">Use the scene's effect</span>
+          </button>
+        {/if}
+      {/snippet}
+
+      {#if !controlsInGrid}
       <div
         class="scene-modifier hub-scene-modifier"
         bind:offsetHeight={motionHeight}
@@ -696,6 +809,7 @@
           <span>{motionEnabled ? "On" : "Off"}</span>
         </button>
       </div>
+      {/if}
     {/if}
   {:else}
     <h3>{t("viewer3d_effects")}</h3>
@@ -1021,6 +1135,34 @@
     margin-top: 0.2rem;
   }
 
+  /* The band's first page: every look a small card in one or two rows. The
+     supporting line stays for screen readers. */
+  .effect-presets.band-looks :global(.look-cards) {
+    grid-template-columns: repeat(var(--band-look-cols), minmax(0, 1fr));
+  }
+
+  .effect-presets.band-looks :global(.look-card .preview-area) {
+    height: var(--band-look-picture);
+    aspect-ratio: auto;
+  }
+
+  .effect-presets.band-looks :global(.look-card .preset-name) {
+    overflow: hidden;
+    font-size: var(--font-size-compact, 12px);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .effect-presets.band-looks :global(.look-card .preset-trait) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* Active effect's control stack, rendered above the chip grid. */
   .effect-controls {
     margin-top: 0.75rem;
@@ -1108,6 +1250,92 @@
 
   .effects-head {
     flex: none;
+  }
+
+  /* In the edit view's band the pictures are the first page; the scene's
+     effect row and Scene Motion follow them onto the next. */
+  .effects-settings.paged .effects-head {
+    order: 2;
+  }
+
+  .effects-settings.paged .scene-modifier {
+    order: 3;
+  }
+
+  .effects-settings.paged .own-effect-row {
+    margin-top: 0;
+  }
+
+  /* A fingertip's room on a phone. */
+  .effects-settings.paged .own-effect-button {
+    min-height: 44px;
+  }
+
+  /* Scene Motion and the scene's effect in the grid's spare cells: the
+     effect tile's frame, a glyph over a name that wraps at 12px. */
+  .grid-control {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 2px 4px;
+    border: 1.5px solid var(--theme-stroke, rgba(255, 255, 255, 0.1));
+    border-radius: 9px;
+    background: var(--theme-card-bg, rgba(255, 255, 255, 0.04));
+    color: var(--theme-text-dim);
+    font-size: var(--font-size-compact, 12px);
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .grid-control i {
+    font-size: var(--font-size-sm);
+  }
+
+  .grid-control.active {
+    border-color: var(--color, var(--theme-accent));
+    background: color-mix(in srgb, var(--color, var(--theme-accent)) 16%, transparent);
+    color: var(--theme-text);
+  }
+
+  .grid-control-name {
+    overflow-wrap: anywhere;
+  }
+
+  .grid-control-state {
+    font-weight: 800;
+  }
+
+  .grid-control:hover {
+    background: var(--theme-card-hover-bg);
+  }
+
+  /* Upright, short controls go two across, so a tuning page holds them and
+     Advanced together. */
+  .effects-settings.paged {
+    container: effects-band / inline-size;
+  }
+
+  @container effects-band (min-width: 520px) {
+    .effects-settings.paged .effect-controls {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+      gap: 0.6rem 16px;
+    }
+
+    .effects-settings.paged .effect-controls :global(.control-stack) {
+      display: contents;
+    }
+
+    .effects-settings.paged .effect-controls .advanced-toggle {
+      justify-self: start;
+    }
   }
 
   .own-effect-row {

@@ -27,12 +27,13 @@ export const BREAKPOINTS = {
  * unfolded foldables, tablets, and desktop. Measured against `min(width, height)`
  * so it's orientation-proof (an iPhone in landscape stays excluded).
  *
- * Chosen at 600: safely ABOVE every phone's short side (~450 max — iPhone 15 Pro
- * Max landscape is 932×430) and BELOW a Z Fold 6 unfolded short side (~680, see
- * `FOLDABLE_DEVICE_SPECS.zfold6` below: width 800–850 × height 680–750). A 700px
- * threshold would wrongly exclude the unfolded Z Fold 6.
+ * Chosen at 540: safely ABOVE every phone's short side (~450 at most; an
+ * iPhone 15 Pro Max on its side is 932x430) and BELOW an unfolded Z Fold
+ * turned on its side in the browser. Austen's Fold, sideways, gives the page
+ * 823x566 once the browser's bars are drawn, so the old 600 switched 3D off
+ * whenever he turned it, even mid-load. Upright the same Fold is 707x676.
  */
-export const MIN_3D_VIEWPORT_PX = 600;
+export const MIN_3D_VIEWPORT_PX = 540;
 
 export const LANDSCAPE_THRESHOLDS = {
   /** Aspect ratio above this in landscape = phone-like proportions */

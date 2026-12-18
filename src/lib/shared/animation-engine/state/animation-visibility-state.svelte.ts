@@ -6,6 +6,7 @@
 
 import { untrack } from "svelte";
 import type { EffortId } from "#lib/shared/effort/domain/effort-types.js";
+import type { EffortCurve } from "#lib/shared/effort/domain/effort-curve.js";
 import type {
   EffectType,
   TipEffortMap,
@@ -65,6 +66,11 @@ export interface AnimationVisibilitySettings {
   propElementalGlyph: boolean;
   reversalIndicators: boolean;
   effortPreset: EffortId;
+  /**
+   * A measured effort that replaces the preset (`effort-curve.ts`). Only a
+   * Post Studio clip's own manager carries one; picking a preset clears it.
+   */
+  effortCurve?: EffortCurve | null;
   pathShape: "arc" | "linear" | "concave";
   motionAwarePaths: boolean;
   leftPathLines: boolean;
@@ -291,6 +297,7 @@ export class AnimationVisibilityStateManager {
       | "speed"
       | "darkMode"
       | "effortPreset"
+      | "effortCurve"
       | "pathShape"
       | "tipEffortMap"
     >
@@ -306,6 +313,7 @@ export class AnimationVisibilityStateManager {
       ...this.settings,
       ...source.getPathPolicy(),
       effortPreset: source.getEffortPreset(),
+      effortCurve: source.getEffortCurve(),
     };
   }
 
@@ -316,6 +324,7 @@ export class AnimationVisibilityStateManager {
       | "playbackMode"
       | "speed"
       | "effortPreset"
+      | "effortCurve"
       | "pathShape"
       | "tipEffortMap"
     >,
@@ -481,6 +490,14 @@ export class AnimationVisibilityStateManager {
     return this.settings.effortPreset;
   }
 
+  /** The measured curve that replaces the preset, if there is one. */
+  getEffortCurve(): EffortCurve | null {
+    const source = this.motionPolicySource;
+    if (source) return source.getEffortCurve();
+    return this.settings.effortCurve ?? null;
+  }
+
+  /** Picking a preset puts it back in charge: any measured curve goes. */
   setEffortPreset(preset: EffortId): void {
     const source = this.motionPolicySource;
     if (source) {
@@ -489,6 +506,7 @@ export class AnimationVisibilityStateManager {
       return;
     }
     this.settings.effortPreset = preset;
+    this.settings.effortCurve = null;
     this.saveToStorage();
     this.notifyObservers();
   }
@@ -681,6 +699,7 @@ export class AnimationVisibilityStateManager {
       | "speed"
       | "darkMode"
       | "effortPreset"
+      | "effortCurve"
       | "pathShape"
       | "tipEffortMap"
     >

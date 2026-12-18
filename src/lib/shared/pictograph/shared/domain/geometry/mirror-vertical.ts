@@ -1,5 +1,7 @@
 /**
- * Reflection across the vertical axis, and what it does to a motion.
+ * Reflection across the vertical axis, and what it does to a motion. Flip's
+ * effect on an orientation lives here too, so both reflections share one rule
+ * for it.
  *
  * This is one geometric fact that had been written down in six places -
  * loop-labeler's transformation maps, its reflection comparer, the
@@ -49,13 +51,51 @@ export function mirrorRotationDirection(direction: string): string {
   return direction;
 }
 
+const CHIRAL_ORIENTATION_SWAP: Readonly<Record<string, string>> = {
+  clock: "counter",
+  counter: "clock",
+  clockIn: "counterIn",
+  counterIn: "clockIn",
+  clockOut: "counterOut",
+  counterOut: "clockOut",
+};
+
+/** Swap two compass letters in a centric orientation such as centerNE. */
+function reflectCenter(orientation: string, a: string, b: string): string {
+  if (!orientation.startsWith("center")) return orientation;
+  const point = orientation.slice("center".length);
+  const swapped = Array.from(point, (letter) =>
+    letter === a ? b : letter === b ? a : letter
+  ).join("");
+  return `center${swapped}`;
+}
+
 /**
- * Radial orientations (in, out) point at or away from the centre, so the
- * reflection leaves them alone. The rotational pair swaps, for the same reason
- * rotation direction does.
+ * What either reflection does to an orientation. Reflection reverses the sense
+ * of rotation, so the rotational orientations swap with their opposite: clock
+ * and counter, and the interradials clockIn/counterIn and clockOut/counterOut.
+ * In and out lie on the radial line and stay.
  */
-export function mirrorOrientation(orientation: string): string {
-  if (orientation === "clock") return "counter";
-  if (orientation === "counter") return "clock";
-  return orientation;
+function reflectChiral<T extends string>(orientation: T): T | undefined {
+  return CHIRAL_ORIENTATION_SWAP[orientation] as T | undefined;
+}
+
+/**
+ * What Mirror does to an orientation. The rotational pairs swap (see above). A
+ * centric orientation names a compass point, so it reflects like a location:
+ * east and west trade places.
+ */
+export function mirrorOrientation<T extends string>(orientation: T): T {
+  return (reflectChiral(orientation) ??
+    reflectCenter(orientation, "E", "W")) as T;
+}
+
+/**
+ * What Flip does to an orientation, the up and down reflection. The rotational
+ * pairs swap exactly as in Mirror. A centric orientation reflects like a
+ * location across the horizontal axis: north and south trade places.
+ */
+export function flipOrientation<T extends string>(orientation: T): T {
+  return (reflectChiral(orientation) ??
+    reflectCenter(orientation, "N", "S")) as T;
 }

@@ -39,7 +39,7 @@ import {
   getAnimationVisibilityManager,
   type AnimationVisibilityStateManager,
 } from "#lib/shared/animation-engine/state/animation-visibility-state.svelte.js";
-import { applyEffort } from "#lib/shared/effort/domain/effort-easing-unified.js";
+import { easeBeat } from "#lib/shared/effort/domain/effort-curve.js";
 import { interpolatePhrase } from "#lib/shared/phrase-effort-lab/services/phrase-interpolator.js";
 import { findPhraseAtBeat } from "#lib/shared/effort/domain/effort-timeline-types.js";
 import type { EffortTimeline } from "#lib/shared/effort/domain/effort-timeline-types.js";
@@ -340,8 +340,11 @@ export class SequenceAnimationOrchestrator {
       }
     } else {
       // No effort timeline - existing behavior (global preset)
-      const effortPreset = vm.getEffortPreset();
-      const easedProgress = applyEffort(effortPreset, stepState.stepProgress);
+      const easedProgress = easeBeat(
+        vm.getEffortPreset(),
+        vm.getEffortCurve(),
+        stepState.stepProgress
+      );
       interpolationResult = interpolatePropAngles(
         stepState.currentStepData,
         easedProgress,
@@ -681,8 +684,11 @@ export class SequenceAnimationOrchestrator {
       }
     } else {
       // No effort timeline - existing behavior (global preset)
-      const effortPreset = vm.getEffortPreset();
-      const easedProgress = applyEffort(effortPreset, stepState.stepProgress);
+      const easedProgress = easeBeat(
+        vm.getEffortPreset(),
+        vm.getEffortCurve(),
+        stepState.stepProgress
+      );
       interpolationResult = interpolatePropAngles(
         stepState.currentStepData,
         easedProgress,

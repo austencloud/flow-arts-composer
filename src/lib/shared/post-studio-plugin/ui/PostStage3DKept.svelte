@@ -10,7 +10,12 @@
   import type { VideoEditorState } from "@austencloud/video-editor";
   import type { PostAnimationItem } from "../item-kinds";
   import type PostStudioStage3DLayer from "./PostStudioStage3DLayer.svelte";
-  import { stage3DOrbitAngle, stage3DSecondsPerTurn } from "../stage-3d";
+  import { getAnimationVisibilityManager } from "#lib/shared/animation-engine/state/animation-visibility-state.svelte.js";
+  import {
+    stage3DEffort,
+    stage3DOrbitAngle,
+    stage3DSecondsPerTurn,
+  } from "../stage-3d";
   import { createPerformerSequences } from "../performer-sequences.svelte";
   import { useTkaEditor } from "./tka-editor-context";
   import { layerCardRenderOptions } from "./tka-canvas-layer";
@@ -55,6 +60,13 @@
       : 0
   );
 
+  // The post's effort, read once as a 2D clip reads it when its look is set;
+  // a clip's own Movement and paths effort wins, and follows it live.
+  const postEffort = getAnimationVisibilityManager().getEffortPreset();
+  const effort = $derived(stage3DEffort(item, postEffort));
+  // A measured curve on the clip replaces its effort on the stage too.
+  const effortCurve = $derived(item.animationAppearance?.effortCurve ?? null);
+
   const live = $derived(stage3DSlots.get(item.id));
   const slot = $derived(live?.slot ?? null);
   // Off the playhead the performers hold where they were last shown.
@@ -74,6 +86,8 @@
     swapHandColors={tka.handsDrawnSwapped}
     {followerCount}
     {performerSteps}
+    {effort}
+    {effortCurve}
     stage={item.stage3d}
     {orbitAngle}
     postSeconds={editor.previewSeconds}

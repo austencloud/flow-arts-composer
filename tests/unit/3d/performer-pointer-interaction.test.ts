@@ -550,6 +550,29 @@ describe("performer press vs camera-controls listener ordering", () => {
     detach();
   });
 
+  it("keeps the selection on an empty-stage tap while the edit view is open", () => {
+    const { canvas, viewer, orbitDown, detach } = buildHarness();
+    canvas.removeEventListener("pointerdown", orbitDown);
+    viewer.selectedPerformerIndices = [1];
+    viewer.primaryPerformerIndex = 1;
+
+    const editing = viewer as typeof viewer & {
+      performerEditViewOpen?: boolean;
+    };
+    editing.performerEditViewOpen = true;
+    firePointer(canvas, "pointerdown", { clientX: 2, clientY: 2 });
+    firePointer(canvas, "pointerup", { clientX: 2, clientY: 2 });
+    expect(viewer.clearPerformerSelection).not.toHaveBeenCalled();
+    expect(viewer.selectedPerformerIndices).toEqual([1]);
+
+    // Closed, the same tap empties the selection as it always has.
+    editing.performerEditViewOpen = false;
+    firePointer(canvas, "pointerdown", { clientX: 2, clientY: 2 });
+    firePointer(canvas, "pointerup", { clientX: 2, clientY: 2 });
+    expect(viewer.clearPerformerSelection).toHaveBeenCalledTimes(1);
+    detach();
+  });
+
   it("does not treat an active performer plane as the performer's body", () => {
     const { canvas, viewer, orbitDown, detach, camera, proxy, activePlane } =
       buildHarness();

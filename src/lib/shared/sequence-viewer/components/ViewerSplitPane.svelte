@@ -110,6 +110,7 @@
     onCardAction,
     onViewer3DSettingChange,
     onViewer3DAction,
+    onPerformerEditChange,
     suppressProgress = false,
     showcasePlayback = false,
     practiceActive = false,
@@ -610,6 +611,7 @@
       {onSceneReadyChange}
       {onViewer3DSettingChange}
       {onViewer3DAction}
+      {onPerformerEditChange}
       {suppressProgress}
       {showcasePlayback}
       {practiceActive}
@@ -703,6 +705,7 @@
         {onSceneReadyChange}
         {onViewer3DSettingChange}
         {onViewer3DAction}
+        {onPerformerEditChange}
         {suppressProgress}
         {showcasePlayback}
         {practiceActive}

@@ -343,6 +343,10 @@ function literal(text) {
   if (text === "true") return true;
   if (text === "false") return false;
   if (text === "null") return null;
+  // A list, such as a measured effortCurve: effortCurve=[0,0.028,...,1]
+  // Bare decimals (.028, -.5) are read as 0.028 and -0.5.
+  if (text.startsWith("["))
+    return JSON.parse(text.replace(/([[,]\s*)(-?)\./g, "$1$20."));
   return text !== "" && Number.isFinite(Number(text)) ? Number(text) : text;
 }
 /** Bare words after the command, skipping every `--flag value` pair. */
@@ -987,6 +991,7 @@ try {
   hook-speed <ease-out|ease-in|ease-in-out|linear|smooth|overshoot|default|x1,y1,x2,y2>
   hook-frame [--zoom 1.4] [--x 0.5] [--y 0.55] [--whole]   frame the footage behind the opening tunnel
   appearance [--item hook|animations|all|ID] --set glyph=false ...  (keys: tkaGlyph stepNumbers gridMode progressBar ...; null clears)
+                               effortCurve=[0,...,1] replaces the clip's effort with a measured curve (evenly spaced progress through the beat, 3 to 241 values); effortCurve=null goes back to effortPreset
   item --item ID --patch '{"opacity":0.5}'
   trim --item ID --edge start|end --seconds T
   delete --item ID

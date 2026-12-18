@@ -14,16 +14,13 @@
  * softbox behind, a soft window high in front, a small hard key and a lit
  * floor, reflected with Fresnel, a deep body color, the thin edge lit in its
  * own color, and Mercury as a mirror. A piece's `flat` squashes its bulge and
- * `tint` shades it toward the deep puddle color.
+ * `color` is the liquid it is made of, so each prop's goo keeps its own.
  */
 
-/** Floats per piece: (ax, ay, bx, by) (ra, rb, flat, alpha) (depth, tint, -, -). */
+/** Floats per piece: (ax, ay, bx, by) (ra, rb, flat, alpha) (depth, r, g, b). */
 export const GOO_PIECE_FLOATS = 12;
 
 export interface GooLiquidShade {
-  /** Linear RGB. */
-  core: readonly [number, number, number];
-  puddle: readonly [number, number, number];
   alpha: number;
   metal: number;
   glow: number;
@@ -48,8 +45,9 @@ export class GooPieces {
     flat: number,
     alpha: number,
     depth: number,
-    tint: number
+    color: readonly [number, number, number]
   ): void {
+    // `color` is linear RGB.
     if (!(ar > 0.05 || br > 0.05)) return;
     if ((this.count + 1) * GOO_PIECE_FLOATS > this.data.length) {
       const grown = new Float32Array(this.data.length * 2);
@@ -67,9 +65,9 @@ export class GooPieces {
     d[o + 6] = flat;
     d[o + 7] = alpha;
     d[o + 8] = depth;
-    d[o + 9] = tint;
-    d[o + 10] = 0;
-    d[o + 11] = 0;
+    d[o + 9] = color[0];
+    d[o + 10] = color[1];
+    d[o + 11] = color[2];
     this.count++;
   }
 }
@@ -106,8 +104,6 @@ in vec2 vPos;
 flat in vec4 vA;
 flat in vec4 vB;
 flat in vec4 vC;
-uniform vec3 uCore;
-uniform vec3 uPuddle;
 uniform float uAlpha;
 uniform float uMetal;
 uniform float uGlow;
@@ -184,26 +180,26 @@ void main() {
   vec3 s = normalize(vec3(d * flatness, max(z, 1e-3)));
   vec3 n = vec3(s.x, -s.y, s.z);
   float facing = clamp(n.z, 0.0, 1.0);
-  vec3 base = mix(uCore, uPuddle, vC.y);
+  vec3 base = vC.yzw;
   float metal = uMetal;
 
   vec3 env = studio(reflect(vec3(0.0, 0.0, -1.0), n));
   float fresnel = pow(1.0 - facing, 5.0);
   vec3 f0 = mix(vec3(0.04), base, metal);
-  // The base layer, then the clear coat over it.
-  vec3 spec = env * (f0 + (1.0 - f0) * fresnel);
-  spec += env * (0.04 + 0.96 * fresnel) * 0.5 * (1.0 - metal);
+  vec3 spec = env * (f0 + (1.0 - f0) * fresnel * mix(0.06, 1.0, metal));
+  // A soft window over the left shoulder, the same on every body: the shine.
+  float window = dot(n, normalize(vec3(-0.34, 0.6, 0.72)));
+  spec += vec3(0.95, 0.98, 1.0) * (0.8 * smoothstep(0.94, 0.99, window) + 0.04 * smoothstep(0.6, 1.0, window)) * (1.0 - metal);
   vec3 diffuse = base * irradiance(n) * (1.0 - metal);
   // Light skimming through thin liquid lights its edge in its own color.
-  vec3 edge = base * pow(1.0 - facing, 3.0) * 0.45 * (1.0 - metal);
+  float edgeOn = pow(1.0 - facing, 2.0);
+  vec3 edge = base * edgeOn * 0.55 * (1.0 - metal);
   vec3 glow = base * uGlow;
-  // Light from the studio behind passes through the gel and gathers on the
-  // far side of the bead, lit deeper in the liquid's own color.
+  // Light from behind gathers on the far side of the bead, in its own color.
   float through = max(0.0, dot(n, normalize(vec3(0.35, -0.55, 0.76))));
-  vec3 inner = base * (0.12 + 0.55 * through * through * through) * facing * (1.0 - metal);
+  vec3 inner = base * (0.14 + 0.7 * through * through * through) * facing * (1.0 - metal);
 
-  // A view ray crosses more liquid through a bead's middle than its rim.
-  float alpha = uAlpha * vB.w * mix(0.62, 1.0, facing);
+  float alpha = uAlpha * vB.w * mix(0.86, 1.0, facing);
   // Reflections ride on the surface, so transparency must not dim them.
   vec3 color = diffuse + edge + inner + glow + spec / max(alpha, 0.35);
   color = encode(aces(color));
@@ -251,7 +247,7 @@ export class GooLiquidGL {
     this.canvas = canvas;
     this.gl = gl;
     this.program = link(gl, VERTEX, FRAGMENT);
-    for (const name of ["uView", "uCore", "uPuddle", "uAlpha", "uMetal", "uGlow"]) {
+    for (const name of ["uView", "uAlpha", "uMetal", "uGlow"]) {
       this.uniforms[name] = gl.getUniformLocation(this.program, name);
     }
     const vao = gl.createVertexArray();
@@ -298,8 +294,6 @@ export class GooLiquidGL {
     gl.useProgram(this.program);
     const u = this.uniforms;
     gl.uniform2f(u.uView!, width, height);
-    gl.uniform3f(u.uCore!, ...shade.core);
-    gl.uniform3f(u.uPuddle!, ...shade.puddle);
     gl.uniform1f(u.uAlpha!, shade.alpha);
     gl.uniform1f(u.uMetal!, shade.metal);
     gl.uniform1f(u.uGlow!, shade.glow);

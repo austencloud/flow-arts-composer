@@ -87,9 +87,13 @@
     getAnimationVisibilityManager();
 
   let effortPreset = $state(vm.getEffortPreset());
+  // A measured curve (a Post Studio clip's) replaces every preset, so none
+  // shows as picked until one is chosen again.
+  let customCurve = $state(vm.getEffortCurve() !== null);
 
   function handleVisibilityChange(): void {
     effortPreset = vm.getEffortPreset();
+    customCurve = vm.getEffortCurve() !== null;
   }
 
   function selectEffort(id: EffortId): void {
@@ -114,10 +118,10 @@
     {#each EFFORTS as effort}
       <button
         class="effort-btn"
-        class:active={effortPreset === effort.id}
+        class:active={!customCurve && effortPreset === effort.id}
         class:with-sub={showSubtitles}
         type="button"
-        aria-pressed={effortPreset === effort.id}
+        aria-pressed={!customCurve && effortPreset === effort.id}
         onclick={() => selectEffort(effort.id)}
         style:--effort-color={effort.color}
       >

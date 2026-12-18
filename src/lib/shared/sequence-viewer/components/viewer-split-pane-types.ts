@@ -113,6 +113,8 @@ export interface ViewerSplitPaneProps {
   onCardAction?: ViewerActionSink;
   onViewer3DSettingChange?: ViewerControlSink;
   onViewer3DAction?: ViewerActionSink;
+  /** The 3D performer edit view opened or closed; see SceneControlWorkspace. */
+  onPerformerEditChange?: (open: boolean) => void;
   suppressProgress?: boolean;
   /** Use the canonical canvas's compact showcase playback affordance. */
   showcasePlayback?: boolean;
@@ -156,6 +158,8 @@ export interface ViewerMotionSurfaceProps {
   onSceneReadyChange?: (ready: boolean) => void;
   onViewer3DSettingChange?: ViewerControlSink;
   onViewer3DAction?: ViewerActionSink;
+  /** The 3D performer edit view opened or closed; see SceneControlWorkspace. */
+  onPerformerEditChange?: (open: boolean) => void;
   suppressProgress: boolean;
   showcasePlayback?: boolean;
   practiceActive: boolean;

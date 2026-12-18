@@ -17,8 +17,14 @@
      * workspaces already render the spine inside that hub's sheet.
      */
     onScopeSelect?: (index: number | null) => void;
+    /**
+     * The cast row over the stage in the performer edit view: the performers,
+     * everyone, then add, at the touch size and no larger. Picking several
+     * stays a long press on the stage there.
+     */
+    compact?: boolean;
   }
-  let { onSettingChange, onScopeSelect }: Props = $props();
+  let { onSettingChange, onScopeSelect, compact = false }: Props = $props();
 
   const viewer = getViewer3DContext();
   const performers = $derived(viewer.performerManager.performers);
@@ -98,7 +104,49 @@
   }
 </script>
 
-{#if performers.length >= 1}
+{#if performers.length >= 1 && compact}
+  <div
+    class="performer-spine compact"
+    role="toolbar"
+    aria-label="Performer selection"
+    aria-orientation="horizontal"
+  >
+    {#each performers as performer, i (performer.id)}
+      {@const color = getPerformerColor(i)}
+      <button
+        class="spine-chip performer-chip"
+        aria-pressed={selectedIndices.has(i)}
+        aria-label="Performer {i + 1}"
+        title="Performer {i + 1}"
+        style:--performer-color={color}
+        onclick={(event) => selectPerformer(event, i)}
+        animate:flip={{ duration: flipDuration() }}
+        transition:growFade={{ axis: "x" }}
+      >
+        <span class="performer-number">{i + 1}</span>
+        <span class="performer-dot"></span>
+      </button>
+    {/each}
+    <button
+      class="spine-chip all-chip"
+      aria-pressed={viewer.isAllPerformersSelected}
+      aria-label="All performers"
+      title="All performers"
+      onclick={selectAll}
+    >
+      <i class="fas fa-users" aria-hidden="true"></i>
+    </button>
+    <button
+      class="spine-chip add-chip"
+      aria-label="Add performer"
+      title="Add performer"
+      disabled={!canAdd}
+      onclick={addPerformer}
+    >
+      <i class="fas fa-plus" aria-hidden="true"></i>
+    </button>
+  </div>
+{:else if performers.length >= 1}
   <div
     class="performer-spine"
     role="toolbar"
@@ -290,6 +338,38 @@
 
   .performer-chip[aria-pressed="true"] .performer-dot {
     box-shadow: 0 0 8px var(--performer-color);
+  }
+
+  /* The cast row over the stage while a performer is edited. It wraps rather
+     than scroll when a full cast of eight leaves no room on one line. */
+  .performer-spine.compact {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .compact .spine-chip {
+    width: 44px;
+    height: 44px;
+    border-color: transparent;
+    border-radius: 10px;
+  }
+
+  .compact .spine-chip i {
+    font-size: var(--font-size-base);
+  }
+
+  .compact .performer-number {
+    font-size: var(--font-size-base);
+  }
+
+  .compact .add-chip {
+    border-style: solid;
+  }
+
+  .compact .performer-chip[aria-pressed="true"] {
+    border-color: var(--performer-color);
+    background: color-mix(in srgb, var(--performer-color) 18%, transparent);
+    box-shadow: none;
   }
 
   /* Separator */

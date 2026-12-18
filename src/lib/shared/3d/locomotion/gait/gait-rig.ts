@@ -141,16 +141,43 @@ export class GaitRig {
     const srcPlace = (i: number) => new Vector3().fromArray(skeleton.restP, i * 3);
     const at = (name: string) => skeleton.bones.indexOf(name);
 
-    // Where a limb's rest direction differs (an A-pose body), turn it onto the clips' own. A hand goes with its forearm.
+    // Where a limb's rest direction differs (an A-pose body), turn it onto the clips' own.
     const next: Record<string, string> = { UpLeg: "Leg", Leg: "Foot", Arm: "ForeArm", ForeArm: "Hand" };
-    const align = (bone: string): Quaternion => {
-      const name = bone.replace(/^(Left|Right)Hand.*$/, "$1ForeArm");
+    const has = (name: string) => named.has(name) && at(name) >= 0;
+    const limbAlign = (name: string): Quaternion => {
       const limb = /^(Left|Right)(UpLeg|Leg|Arm|ForeArm)$/.exec(name);
       const child = limb && limb[1]! + next[limb[2]!];
-      if (!child || !named.has(child) || at(child) < 0) return new Quaternion();
+      if (!child || !has(child) || !has(name)) return new Quaternion();
       const ours = placeOf(named.get(child)!).sub(placeOf(named.get(name)!)).normalize();
       const theirs = srcPlace(at(child)).sub(srcPlace(at(name))).normalize();
       return new Quaternion().setFromUnitVectors(ours, theirs);
+    };
+    // Which way a wrist or finger joint points at rest, ours and the clips': to the next joint; a last finger joint, on the
+    // way the joint before it points in that joint's own frame (neither body need have a fingertip bone).
+    const handWay = (bone: string): [Vector3, Vector3] | null => {
+      const finger = /^((?:Left|Right)Hand(?:Thumb|Index|Middle|Ring|Pinky))([123])$/.exec(bone);
+      const wrist = /^(Left|Right)Hand$/.exec(bone);
+      const between = (a: string, b: string): [Vector3, Vector3] | null =>
+        has(a) && has(b) ? [placeOf(named.get(b)!).sub(placeOf(named.get(a)!)).normalize(), srcPlace(at(b)).sub(srcPlace(at(a))).normalize()] : null;
+      if (wrist) return between(bone, `${bone}Middle1`);
+      if (!finger) return null;
+      const k = Number(finger[2]);
+      if (k < 3) return between(bone, `${finger[1]}${k + 1}`);
+      const before = `${finger[1]}2`;
+      const ways = between(before, bone);
+      if (!ways) return null;
+      ways[0].applyQuaternion(turnOf(named.get(before)!).invert()).applyQuaternion(turnOf(named.get(bone)!));
+      ways[1].applyQuaternion(srcTurn(at(before)).invert()).applyQuaternion(srcTurn(at(bone)));
+      return ways;
+    };
+    // A hand goes with its forearm, then each of its joints turns the rest of the way onto the clips' own: a body whose
+    // fingers rest curled (a MetaHuman's do) would otherwise take the clips' curl on top of its own and hold a claw.
+    const align = (bone: string): Quaternion => {
+      const hand = /^(Left|Right)Hand/.exec(bone);
+      if (!hand) return limbAlign(bone);
+      const arm = limbAlign(`${hand[1]}ForeArm`);
+      const ways = handWay(bone);
+      return ways ? new Quaternion().setFromUnitVectors(ways[0].applyQuaternion(arm), ways[1]).multiply(arm) : arm;
     };
     const carry = skeleton.bones.map((name, i) => {
       const node = named.get(name);

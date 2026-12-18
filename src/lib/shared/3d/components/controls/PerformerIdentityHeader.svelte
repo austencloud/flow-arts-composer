@@ -22,6 +22,14 @@
     emptyHint?: string | null;
     onSelectAll?: () => void;
     onSettingChange?: ViewerControlSink;
+    /**
+     * The head of the performer edit view: the name (tap to rename) over
+     * "Performer 2 of 3". The edit view keeps remove beside it and the
+     * sequence on its own tool, so neither repeats here.
+     */
+    compact?: boolean;
+    /** This performer's place in the cast, counted from 1. */
+    performerNumber?: number | null;
   }
 
   let {
@@ -37,6 +45,8 @@
     emptyHint = null,
     onSelectAll,
     onSettingChange,
+    compact = false,
+    performerNumber = null,
   }: Props = $props();
 
   const isMultiMode = $derived(selectedCount > 1 && !isAllMode);
@@ -114,7 +124,7 @@
   }
 </script>
 
-<div class="header" style:--performer-color={performerColor}>
+<div class="header" class:compact style:--performer-color={performerColor}>
   <!-- A cast of one is that performer, not a group: show who it is. -->
   {#if (isAllMode && performerCount > 1) || isMultiMode}
     <div class="identity">
@@ -207,6 +217,15 @@
             <i class="fas fa-pen edit-hint" aria-hidden="true"></i>
           </button>
         {/if}
+        {#if compact}
+          <div class="sub-row">
+            <span class="all-hint"
+              >{performerNumber !== null
+                ? `Performer ${performerNumber} of ${performerCount}`
+                : `${performerCount} performers`}</span
+            >
+          </div>
+        {:else}
         <div class="sub-row">
           {#if sequenceWord}
             <div
@@ -228,6 +247,7 @@
             {sequenceSteps === null ? "No sequence" : `${sequenceSteps} steps`}
           </span>
         </div>
+        {/if}
       </div>
     </div>
     {#if canRemove}
@@ -443,6 +463,31 @@
   button:focus-visible {
     outline: 2px solid var(--performer-color);
     outline-offset: 2px;
+  }
+  .header.compact {
+    gap: 8px;
+    padding: 0;
+    min-width: 0;
+  }
+  .compact .character-circle {
+    display: none;
+  }
+  .compact .identity-meta {
+    gap: 0;
+    margin-block: -4px;
+  }
+  .compact .performer-name {
+    font-size: var(--font-size-base);
+  }
+  .compact .performer-name-btn {
+    margin: 0;
+  }
+  .compact .edit-hint {
+    opacity: 0.7;
+  }
+  .compact .all-hint {
+    font-size: var(--font-size-compact, 12px);
+    line-height: 1.3;
   }
   @container (max-width: 460px) {
     .remove-button,

@@ -145,6 +145,8 @@ export function createChoreoCardRenderEngine(
   let disposed = false;
   let isRendering = false;
   let renderQueued = false;
+  // The picture draw in flight, which a card that turns live can drop.
+  let bitmapDraw: { abandoned: boolean; abandon: () => void } | null = null;
   let refreshDelayTimer: ReturnType<typeof setTimeout> | null = null;
   const refreshDelayMs = 200;
 
@@ -475,6 +477,14 @@ export function createChoreoCardRenderEngine(
 
       const totalCellCount = model.cells.length;
       let loadedCount = 0;
+      const draw = { abandoned: false, abandon: () => {} };
+      const abandoned = new Promise<void>((resolve) => {
+        draw.abandon = () => {
+          draw.abandoned = true;
+          resolve();
+        };
+      });
+      bitmapDraw = draw;
       const tasks = buildTasks(deps, mixed);
       markScan("cell-cache-read-start");
       const blobResults = await Promise.all(
@@ -527,6 +537,10 @@ export function createChoreoCardRenderEngine(
       await Promise.all(
         hitUrls.map((url) => (url ? decodeForScan(url) : Promise.resolve()))
       );
+      if (draw.abandoned) {
+        for (const url of hitUrls) if (url) URL.revokeObjectURL(url);
+        return;
+      }
 
       const updatedCells = model.cells.map((cell) => ({ ...cell }));
       const misses: { task: CellTask; cellArrayIndex: number }[] = [];
@@ -557,7 +571,7 @@ export function createChoreoCardRenderEngine(
       }
 
       if (misses.length > 0) {
-        await Promise.allSettled(
+        const drawn = Promise.allSettled(
           misses.map(async ({ task, cellArrayIndex }) => {
             try {
               const imageUrl = await renderCell(
@@ -567,6 +581,10 @@ export function createChoreoCardRenderEngine(
                 task.options
               );
               await decodeForScan(imageUrl);
+              if (draw.abandoned) {
+                URL.revokeObjectURL(imageUrl);
+                return;
+              }
               const current = model.cells[cellArrayIndex];
               if (current?.index === task.cellIndex && !current.isLoaded) {
                 model.cells[cellArrayIndex] = {
@@ -583,6 +601,7 @@ export function createChoreoCardRenderEngine(
                 }
               }
             } catch (error) {
+              if (draw.abandoned) return;
               console.warn(
                 "[ChoreoCard] cell image failed for cell",
                 task.cellIndex,
@@ -604,6 +623,8 @@ export function createChoreoCardRenderEngine(
             }
           })
         );
+        await Promise.race([drawn, abandoned]);
+        if (draw.abandoned) return;
       }
       if (decodeStarted) markScan("cell-decode-end");
 
@@ -628,6 +649,7 @@ export function createChoreoCardRenderEngine(
     } catch (error) {
       console.error("Failed to render cells:", error);
     } finally {
+      bitmapDraw = null;
       isRendering = false;
       sizing.setCellWidthSuppressed(false);
       sizing.setFlipSuppressed(true);
@@ -677,33 +699,39 @@ export function createChoreoCardRenderEngine(
           cached.cells.map((cell) => [cell.index, cell.imageUrl])
         );
       } else {
-        newUrls = new Map();
+        // Every cell is asked for at once, as the first draw does. One after
+        // another, a scanned card on a phone took about twelve seconds to
+        // catch up with a prop that arrived late, showing the old prop beside
+        // an animation that had already switched (Austen's scan, 2026-12-17).
         const cells = cardCells(deps);
+        const mixed = detectMixedDurations(deps.sequence.steps);
+        const jobs: Promise<[number, string]>[] = [];
         if (cells.start) {
-          newUrls.set(
-            -1,
-            await renderCell(
-              cells.start,
+          const start = cells.start;
+          jobs.push(
+            renderCell(
+              start,
               undefined,
               deps.darkMode,
               deps.renderOptions
-            )
+            ).then((url) => [-1, url])
           );
         }
-        const mixed = detectMixedDurations(deps.sequence.steps);
-        for (let index = 0; index < cells.steps.length; index++) {
-          const step = cells.steps[index];
-          if (!step) continue;
+        cells.steps.forEach((step, index) => {
+          if (!step) return;
           const duration = step.duration ?? 1;
           const options =
             deps.useDurationLayout && mixed && duration !== 1
               ? { ...deps.renderOptions, widthMultiplier: duration }
               : deps.renderOptions;
-          newUrls.set(
-            index,
-            await renderCell(step, index + 1, deps.darkMode, options)
+          jobs.push(
+            renderCell(step, index + 1, deps.darkMode, options).then((url) => [
+              index,
+              url,
+            ])
           );
-        }
+        });
+        newUrls = new Map(await Promise.all(jobs));
         storePreviewInCache(
           key,
           {
@@ -866,7 +894,17 @@ export function createChoreoCardRenderEngine(
     clearCellUrls();
   }
 
+  /**
+   * Stop waiting for the picture draw in flight: its pictures were asked for
+   * with settings the card no longer shows. The draw settles at once, and
+   * pictures still arriving are dropped.
+   */
+  function abandonBitmapDraw(): void {
+    bitmapDraw?.abandon();
+  }
+
   return {
+    abandonBitmapDraw,
     relayoutCells,
     renderAllCells,
     transitionCellImages,

@@ -74,6 +74,22 @@ function deriveGridPlacementFromMotions(
 }
 
 /**
+ * The placement a start placement holds. A start decoded from a share link
+ * carries only start/end placement, or only its hands, so fall back through
+ * those before giving up.
+ */
+function currentGridPlacement(
+  startPos: StartPlacementData
+): GridPlacement | null {
+  return (
+    startPos.gridPlacement ??
+    startPos.startPlacement ??
+    startPos.endPlacement ??
+    deriveGridPlacementFromMotions(startPos)
+  );
+}
+
+/**
  * Mirror a start placement across the vertical axis (E ↔ W).
  * @param targetHand - Which hand(s) to transform. Defaults to "both".
  */
@@ -97,9 +113,8 @@ export function mirrorStartPlacement(
   // For "both", use the lookup table
   let newGridPlacement: GridPlacement | null;
   if (targetHand === "both") {
-    newGridPlacement = startPos.gridPlacement
-      ? VERTICAL_MIRROR_PLACEMENT_MAP[startPos.gridPlacement]
-      : null;
+    const current = currentGridPlacement(startPos);
+    newGridPlacement = current ? VERTICAL_MIRROR_PLACEMENT_MAP[current] : null;
   } else {
     const tempStartPos = createStartPlacementData({
       ...startPos,
@@ -116,6 +131,7 @@ export function mirrorStartPlacement(
     motions: mirroredMotions,
     gridPlacement: newGridPlacement,
     startPlacement: newGridPlacement,
+    endPlacement: newGridPlacement,
     letter: newLetter,
   });
 }
@@ -144,8 +160,9 @@ export function flipStartPlacement(
   // For "both", use the lookup table
   let newGridPlacement: GridPlacement | null;
   if (targetHand === "both") {
-    newGridPlacement = startPos.gridPlacement
-      ? HORIZONTAL_MIRROR_PLACEMENT_MAP[startPos.gridPlacement]
+    const current = currentGridPlacement(startPos);
+    newGridPlacement = current
+      ? HORIZONTAL_MIRROR_PLACEMENT_MAP[current]
       : null;
   } else {
     const tempStartPos = createStartPlacementData({
@@ -163,6 +180,7 @@ export function flipStartPlacement(
     motions: flippedMotions,
     gridPlacement: newGridPlacement,
     startPlacement: newGridPlacement,
+    endPlacement: newGridPlacement,
     letter: newLetter,
   });
 }
@@ -197,7 +215,8 @@ export function rotateStartPlacement(
 
   // Derive new gridPlacement from rotated motion locations
   // This correctly handles the DIAMOND ↔ BOX mode transitions
-  let rotatedGridPlacement: GridPlacement | null = startPos.gridPlacement ?? null;
+  let rotatedGridPlacement: GridPlacement | null =
+    currentGridPlacement(startPos);
   const leftMotion = rotatedMotions[HandSide.LEFT];
   const rightMotion = rotatedMotions[HandSide.RIGHT];
 
@@ -216,6 +235,7 @@ export function rotateStartPlacement(
     motions: rotatedMotions,
     gridPlacement: rotatedGridPlacement,
     startPlacement: rotatedGridPlacement,
+    endPlacement: rotatedGridPlacement,
     letter: newLetter,
   });
 }
@@ -237,15 +257,15 @@ export function handSwapStartPlacement(
       : undefined,
   };
 
-  const newGridPlacement = startPos.gridPlacement
-    ? SWAPPED_PLACEMENT_MAP[startPos.gridPlacement]
-    : null;
+  const current = currentGridPlacement(startPos);
+  const newGridPlacement = current ? SWAPPED_PLACEMENT_MAP[current] : null;
 
   return createStartPlacementData({
     ...startPos,
     motions: swappedMotions,
     gridPlacement: newGridPlacement,
     startPlacement: newGridPlacement,
+    endPlacement: newGridPlacement,
   });
 }
 
@@ -299,7 +319,7 @@ export function invertStartPlacement(
     };
   }
 
-  const newGridPlacement: GridPlacement | null = startPos.gridPlacement ?? null;
+  const newGridPlacement: GridPlacement | null = currentGridPlacement(startPos);
 
   // Derive letter from grid placement
   const newLetter = deriveLetterFromGridPlacement(newGridPlacement);
@@ -309,6 +329,7 @@ export function invertStartPlacement(
     motions: invertedMotions,
     gridPlacement: newGridPlacement,
     startPlacement: newGridPlacement,
+    endPlacement: newGridPlacement,
     letter: newLetter,
   });
 }

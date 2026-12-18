@@ -198,14 +198,20 @@
   background: transparent;
 }
 
+/* The docked panel takes the stage's right edge; the performer edit view
+   takes its right edge (a column, sideways) or its bottom (the band and the
+   tools row, upright). The stage, and the play bar at its foot, really shrink
+   into what is left rather than being covered. */
 .split-view .canvas-3d-layer {
   position: absolute;
   inset: 0;
   right: var(--scene-control-reserved-width, 0px);
+  bottom: var(--scene-control-reserved-bottom, 0px);
   z-index: 2;
   transition:
     opacity var(--transition-normal),
-    right var(--duration-emphasis) var(--ease-out, var(--ease-out));
+    right var(--duration-emphasis) var(--ease-out, var(--ease-out)),
+    bottom var(--duration-emphasis) var(--ease-out, var(--ease-out));
 }
 
 .split-view .canvas-2d-layer {

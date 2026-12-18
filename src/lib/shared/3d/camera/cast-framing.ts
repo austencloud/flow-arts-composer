@@ -252,6 +252,31 @@ export function fitBodiesShot(
 ): { target: Point3; distance: number } | null {
   const box = bodyFrameBox(spots, floorY);
   if (!box) return null;
+  return fitBoxInBand(box, direction, {
+    ...options,
+    heightFill: options.heightFill ?? BODY_HEIGHT_FILL,
+    maxWidthFill: options.maxWidthFill ?? BODY_MAX_WIDTH_FILL,
+  });
+}
+
+/**
+ * A performer being edited fills this much of the clear band, prop reach
+ * included, so the result of every change reads at a glance and no prop tip
+ * leaves the picture.
+ */
+export const EDIT_CAST_HEIGHT_FILL = 0.86;
+
+/**
+ * Where to aim and how far back to sit, along `direction` (target to eye), so
+ * `box` stands as large as `heightFill` of the clear band allows, centred top
+ * to bottom in the part of the view no bar covers. The shot for the bodies
+ * alone and the shot for a cast with its props are both this fit.
+ */
+export function fitBoxInBand(
+  box: CastFrameBox,
+  direction: Point3,
+  options: BodyShotOptions
+): { target: Point3; distance: number } {
   const centre = castFrameCenter(box);
   const minDistance = options.minDistance ?? 1.5;
   const maxDistance = options.maxDistance ?? 24;
@@ -283,8 +308,8 @@ export function fitBodiesShot(
   // at `bandCentre` and reaches `band` either side of it.
   const band = 1 - top - bottom;
   const bandCentre = bottom - top;
-  const halfSpan = (options.heightFill ?? BODY_HEIGHT_FILL) * band;
-  const maxWidthFill = options.maxWidthFill ?? BODY_MAX_WIDTH_FILL;
+  const halfSpan = (options.heightFill ?? CAST_HEIGHT_FILL) * band;
+  const maxWidthFill = options.maxWidthFill ?? CAST_MAX_WIDTH_FILL;
   const tanV = Math.tan(((options.fovDeg / 2) * Math.PI) / 180);
 
   // At a given distance, slide the aim along the screen's up until the bodies

@@ -714,11 +714,19 @@
     performanceEditorActive && !share.panelOpen
   );
   /**
+   * The 3D performer edit view is open on a narrow screen. Like practice, it
+   * clears the header, the "Made with" line and the mode bar, and gives their
+   * room to the stage; Done brings them back. The chrome that steps aside is
+   * marked `data-performer-edit-yields` so the view can plan for that room.
+   */
+  let performerEditActive = $state(false);
+
+  /**
    * Practice clears the chrome that is not the decision. Share does not: the
    * rail and the phone's media switcher are how the person picks what they
    * share, so both stay while the panel is open.
    */
-  const focusedModeActive = $derived(ctx.practiceActive);
+  const focusedModeActive = $derived(ctx.practiceActive || performerEditActive);
 
   // A run that reaches its goal or cap leaves practice exactly like the back
   // button: view restored, exit event fired, camera and messages cleared.
@@ -1465,6 +1473,7 @@
   class:landscape={layout.isLandscape}
   class:practice-mobile={isMobile && ctx.practiceActive}
   class:intro-preview={introPreview}
+  data-performer-edit-frame
   data-practice-coach={ctx.practiceActive
     ? (ctx.practiceGuide.coachTarget ?? undefined)
     : undefined}
@@ -1556,9 +1565,10 @@
     />
   {/snippet}
 
-  {#if !introPreview && !headerInColumn}
+  {#if !introPreview && !headerInColumn && !performerEditActive}
     <div
       class="viewer-header-row"
+      data-performer-edit-yields
       transition:growFade={{
         duration: layout.prefersReducedMotion ? 0 : DURATION.emphasis,
       }}
@@ -1567,8 +1577,16 @@
     </div>
   {/if}
 
-  {#if contextContent && !ctx.isFullscreen && !introPreview}
-    {@render contextContent()}
+  {#if contextContent && !ctx.isFullscreen && !introPreview && !performerEditActive}
+    <div
+      class="viewer-context-row"
+      data-performer-edit-yields
+      transition:growFade={{
+        duration: layout.prefersReducedMotion ? 0 : DURATION.emphasis,
+      }}
+    >
+      {@render contextContent()}
+    </div>
   {/if}
 
   <!-- The presenter reads viewer-open from the viewer itself. It used to hang
@@ -1658,9 +1676,10 @@
                  Studio access resolving after sign-in. -->
             <div
               class="viewer-rail-wrap"
-              class:collapsed={ctx.practiceActive || !modeSwitcherShown}
-              inert={ctx.practiceActive || !modeSwitcherShown}
-              aria-hidden={ctx.practiceActive || !modeSwitcherShown}
+              class:collapsed={focusedModeActive || !modeSwitcherShown}
+              inert={focusedModeActive || !modeSwitcherShown}
+              aria-hidden={focusedModeActive || !modeSwitcherShown}
+              data-performer-edit-yields="width"
             >
               <ViewerContentRail
                 subject={viewerSubject}
@@ -1882,6 +1901,8 @@
                         onViewer3DAction={scanInstrumentationEnabled
                           ? interactions.handleViewer3DAction
                           : undefined}
+                        onPerformerEditChange={(open) =>
+                          (performerEditActive = open)}
                         practiceActive={ctx.practiceActive}
                         practiceRunning={ctx.practiceRunning}
                         practiceCountdown={ctx.practiceCountdown}
@@ -2200,6 +2221,7 @@
            cubicOut curve as the tray — reads as the tray displacing the
            bar, not a pop. -->
       <div
+        data-performer-edit-yields
         transition:growFade={{
           duration: layout.prefersReducedMotion ? 0 : DURATION.emphasis,
           easing: standardEasing,
@@ -2383,6 +2405,15 @@
     min-height: 0;
     min-width: 0;
   }
+  /* Holds the host's context line ("Made with") so it can step aside with
+     the header while a performer is edited; it adds no box of its own. */
+  .viewer-context-row {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    min-width: 0;
+  }
+
   .drawer-viewer-container {
     /* One shared clock so the rail-out and bar-up choreograph in lockstep. */
     --ws-dur: 300ms;

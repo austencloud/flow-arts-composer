@@ -392,3 +392,38 @@ export function fitEffectDock(box: EffectCatalogBox): EffectPictureFit | null {
   }
   return best;
 }
+
+/** Six across in the phone edit view's upright band. */
+const BAND_COLUMNS = 6;
+
+/**
+ * A page of the phone edit view's band or column: every effect on one page,
+ * six across in three rows (upright) or four across in four (sideways),
+ * whichever paints the bigger pictures. Six across counts `spare` more cells
+ * after the effects, for the controls that would otherwise need a page of
+ * their own; four across does not, and those controls go to the next page.
+ * Null when neither leaves a picture worth drawing.
+ */
+export function fitEffectPage(
+  box: EffectCatalogBox & { spare?: number }
+): EffectPictureFit | null {
+  let best: EffectPictureFit | null = null;
+  const options = [
+    { columns: BAND_COLUMNS, count: box.count + (box.spare ?? 0) },
+    { columns: PICTURE_COLUMNS, count: box.count },
+  ];
+  for (const { columns, count } of options) {
+    const fit = fitEffectPictures({
+      width: box.width,
+      height: box.height,
+      count,
+      columns,
+      tile: DOCK_PICTURE_TILE,
+    });
+    if (!fit || fit.pictureHeight < MIN_DOCK_PICTURE_HEIGHT) continue;
+    // A tile narrower than a fingertip is no tile.
+    if (fit.tileWidth < 44) continue;
+    if (!best || paintedArea(fit) > paintedArea(best)) best = fit;
+  }
+  return best;
+}

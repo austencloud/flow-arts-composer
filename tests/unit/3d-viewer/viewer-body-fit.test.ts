@@ -5,7 +5,9 @@ import {
   bodyFrameBox,
   castFrameBox,
   castFrameCenter,
+  EDIT_CAST_HEIGHT_FILL,
   fitBodiesShot,
+  fitBoxInBand,
   fitCastDistance,
   projectedBoxFill,
 } from "#lib/shared/3d/camera/viewer-camera-framing.js";
@@ -160,5 +162,38 @@ describe("framing the bodies for the Character tool", () => {
     expect(
       fitBodiesShot([], FLOOR, OVERVIEW, { fovDeg: FOV, aspect: 1 })
     ).toBeNull();
+  });
+});
+
+describe("framing a performer in the edit view", () => {
+  it("keeps head, feet and both prop tips in the free stage under the cast row", () => {
+    // 707x676 upright: the stage is 707 wide and about 340 tall, the cast row
+    // covers its top 60px. A staff swing reaches about 1.35 m.
+    const aspect = 707 / 340;
+    const bars = { top: 60 / 340, bottom: 0 };
+    const box = castFrameBox(
+      [{ position: { x: 1.6, z: -0.5 }, reach: 1.35 }],
+      FLOOR
+    )!;
+    const shot = fitBoxInBand(box, OVERVIEW, {
+      fovDeg: FOV,
+      aspect,
+      heightFill: EDIT_CAST_HEIGHT_FILL,
+      topInset: bars.top,
+      bottomInset: bars.bottom,
+    });
+    const span = verticalSpan(eyeAt(shot.target, shot.distance), shot.target, box);
+    expect(span.top).toBeGreaterThanOrEqual(bars.top);
+    expect(span.bottom).toBeLessThanOrEqual(1 - bars.bottom);
+    // Large: the box takes most of the free band, not a corner of it.
+    expect(span.bottom - span.top).toBeGreaterThan(0.75 * (1 - bars.top));
+    const fill = projectedBoxFill(
+      eyeAt(shot.target, shot.distance),
+      shot.target,
+      box,
+      FOV,
+      aspect
+    );
+    expect(fill.width).toBeLessThanOrEqual(1);
   });
 });

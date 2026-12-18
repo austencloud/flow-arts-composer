@@ -69,6 +69,7 @@
   } from "#lib/shared/media-composition/domain/loop-run.js";
   import { DEFAULT_MANDALA_OVERLAY_CONFIG } from "#lib/shared/mandala/domain/mandala-overlay-types.js";
   import { useTkaEditor } from "./tka-editor-context";
+  import { tunnelLookClips } from "../tunnel-look";
   import { growFade } from "#lib/shared/transitions/motion.js";
   import { CARD_TITLE_LANDING_SECONDS } from "../card-ending";
   import { TITLES_SPOKEN_SIZE } from "#lib/shared/media-composition/domain/tunnel-titles.js";
@@ -90,6 +91,13 @@
     appearanceFill = true,
   }: ToolPanelProps = $props();
   const tka = useTkaEditor();
+  // Whether an Appearance change on a tunnel's clip reaches every clip of
+  // that tunnel (the whole cast, each person, each hand) or this one alone.
+  let tunnelLookScope = $state<"tunnel" | "clip">("tunnel");
+  const drawsSharedTunnel = $derived(
+    item?.kind === "animation" &&
+      tunnelLookClips(tka.editor.project, item.id).length > 1
+  );
 
   function change(field: string, patch: PostItemPatch): void {
     if (!item) return;
@@ -456,7 +464,23 @@
       defaultPropType={tka.cardRenderOptions?.propTypeOverride}
     />
   {:else if tool === "appearance" && item.kind === "animation"}
-    <PostStage3DTool {editor} {item} {locked} />
+    <!-- Beside 2D and 3D, so choosing who a change reaches costs no height. -->
+    <div class="look-head">
+      <PostStage3DTool {editor} {item} {locked} />
+      {#if !item.stage3d && drawsSharedTunnel}
+        <SegmentedControl
+          color="accent"
+          options={[
+            { value: "tunnel", label: "Whole tunnel", disabled: locked },
+            { value: "clip", label: "This clip only", disabled: locked },
+          ]}
+          value={tunnelLookScope}
+          onchange={(scope) =>
+            (tunnelLookScope = scope === "clip" ? "clip" : "tunnel")}
+          ariaLabel="Appearance changes reach"
+        />
+      {/if}
+    </div>
     {#if !item.stage3d}
       <PostAnimationAppearanceTool
         fill={appearanceFill}
@@ -464,6 +488,7 @@
         {item}
         {locked}
         defaultPropType={tka.cardRenderOptions?.propTypeOverride}
+        tunnelScope={drawsSharedTunnel ? tunnelLookScope : "clip"}
       />
     {/if}
   {:else if tool === "labels" && item.kind === "animation"}
@@ -813,6 +838,16 @@
 {/if}
 
 <style>
+  .look-head {
+    display: flex;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .look-head > :global(*) {
+    flex: 1;
+    min-width: 0;
+  }
+
   .preset-list {
     display: grid;
     gap: 0.125rem;

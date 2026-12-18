@@ -243,6 +243,12 @@ interface InteractionViewer {
   selectedPerformerIndices: readonly number[];
   performerSelectionMode: boolean;
   isCameraDragging: boolean;
+  /**
+   * The performer edit view is open: a tap on empty stage keeps the
+   * selection, so the view stays on the performer being edited. A tap on
+   * another performer still switches to them.
+   */
+  performerEditViewOpen?: boolean;
   performerManager: {
     performers: PerformerPositionSource[];
     handleDrag(index: number, position: StagePosition): void;
@@ -981,7 +987,11 @@ export function createPerformerPointerInteraction(options: InteractionOptions) {
         }
         if (options.canvas.hasPointerCapture?.(event.pointerId))
           options.canvas.releasePointerCapture(event.pointerId);
-      } else if (isClick && !options.viewer.isCameraDragging) {
+      } else if (
+        isClick &&
+        !options.viewer.isCameraDragging &&
+        !options.viewer.performerEditViewOpen
+      ) {
         options.viewer.clearPerformerSelection();
         announceSelection(false);
       }

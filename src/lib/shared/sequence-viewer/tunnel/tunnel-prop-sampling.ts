@@ -1,6 +1,8 @@
 import type { SequenceData } from "#lib/shared/foundation/domain/models/sequence-data.js";
 import type { PropState } from "#lib/shared/foundation/domain/types/prop-state.js";
 import { interpolatePropAngles } from "#lib/shared/animation-engine/services/prop-interpolator.js";
+import type { AnimationVisibilityStateManager } from "#lib/shared/animation-engine/state/animation-visibility-state.svelte.js";
+import { easeBeat } from "#lib/shared/effort/domain/effort-curve.js";
 import { stepToIndexProgress } from "./tunnel-fold-math";
 
 const DEFAULT_PROP_STATE: PropState = {
@@ -74,6 +76,9 @@ export function tunnelStepIndexAt(
  * sequence so a staggered/faster arm shows a different moment. Defaults (0, 1)
  * leave the playhead untouched — identical to a plain sample.
  *
+ * `vm` supplies the path settings (shape, motion-aware paths); without one the
+ * app's own settings apply.
+ *
  * Shared by {@link TunnelViewController} (live kaleidoscope) and the
  * `/test/tunnel-looks` gallery so both derive props identically.
  */
@@ -82,7 +87,8 @@ export function sampleTunnelProps(
   currentStep: number,
   ease?: (progress: number) => number,
   offset = 0,
-  speed = 1
+  speed = 1,
+  vm?: AnimationVisibilityStateManager
 ): { left: PropState; right: PropState } {
   const steps = seq.steps ?? [];
   const length = steps.length;
@@ -105,7 +111,7 @@ export function sampleTunnelProps(
       right: { ...DEFAULT_PROP_STATE },
     };
   const eased = ease ? ease(progress) : progress;
-  const r = interpolatePropAngles(step, eased);
+  const r = interpolatePropAngles(step, eased, vm);
   return {
     left: r.isValid
       ? (r.leftAngles ?? { ...DEFAULT_PROP_STATE })
@@ -114,4 +120,27 @@ export function sampleTunnelProps(
       ? (r.rightAngles ?? { ...DEFAULT_PROP_STATE })
       : { ...DEFAULT_PROP_STATE },
   };
+}
+
+/**
+ * Sample one tunnel performer the way the canvas's own pair moves under `vm`:
+ * its Effort, or the measured curve that replaces it, reshapes the
+ * within-step progress and its path settings choose the path. A Post Studio clip scopes one manager to itself, so every
+ * performer behind the front pair moves on the clip's Effort and paths too.
+ */
+export function sampleTunnelPropsUnder(
+  seq: SequenceData,
+  currentStep: number,
+  vm: AnimationVisibilityStateManager
+): { left: PropState; right: PropState } {
+  const effort = vm.getEffortPreset();
+  const curve = vm.getEffortCurve();
+  return sampleTunnelProps(
+    seq,
+    currentStep,
+    (progress) => easeBeat(effort, curve, progress),
+    0,
+    1,
+    vm
+  );
 }

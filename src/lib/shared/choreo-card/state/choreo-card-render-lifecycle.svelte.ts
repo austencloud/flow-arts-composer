@@ -17,6 +17,14 @@ export interface ChoreoCardRenderLifecycleDeps {
   readonly triadBuild?: import("#lib/shared/pictograph/prop/domain/triad-build.js").TriadBuild;
   readonly primaryPropColors?: { left: string; right: string } | null;
   readonly sequence: SequenceData;
+  /**
+   * A scanned card's pictures are fetched for one pair of props. When the
+   * props change, it drops them at once (a first draw still loading too) and
+   * shows loading cells until the new ones arrive, never the old prop beside
+   * an animation that has already switched (Austen, 2026-12-17: "Never show
+   * wrong prop").
+   */
+  readonly dropStaleProps?: boolean;
   readonly handPathMode?: boolean;
   readonly leftPropType: PropType | undefined;
   readonly rightPropType: PropType | undefined;
@@ -65,6 +73,10 @@ export function createChoreoCardRenderLifecycle(
   let settleWindowOpen = true;
   let settleWindowTimer: ReturnType<typeof setTimeout> | null = null;
   let lastRerenderTrigger = 0;
+  let drawnProps = "";
+
+  const propsOf = (deps: ChoreoCardRenderLifecycleDeps): string =>
+    `${deps.leftPropType}|${deps.rightPropType}`;
 
   const flipDuration = $derived(
     flipEnabled && !getDeps().flipSuppressed ? 250 : 0
@@ -116,6 +128,13 @@ export function createChoreoCardRenderLifecycle(
     const deps = getDeps();
     void deps.columnCount;
     const { imageKey, contentKey, structuralKey, renderKey } = renderKeys(deps);
+    const props = propsOf(deps);
+    const dropPictures = !!deps.dropStaleProps && props !== drawnProps;
+    // Props that land during the first draw: stop waiting for its pictures.
+    // The draw settles at once and the redraw below replaces it.
+    if (!hasMounted && dropPictures) {
+      untrack(() => engine.abandonBitmapDraw());
+    }
     if (!hasMounted || renderKey === lastRenderKey) return;
 
     const cellsLoaded = untrack(
@@ -142,8 +161,14 @@ export function createChoreoCardRenderLifecycle(
     crossfader.updateKeys({ contentKey, imageKey, gridStableKey });
     const animateChange = !settleWindowOpen;
     settleWindowOpen = false;
+    drawnProps = props;
 
-    if (changeType === "dark-mode-only") {
+    if (dropPictures) {
+      crossfader.setActiveDarkMode(deps.darkMode);
+      untrack(() => {
+        void engine.renderAllCells();
+      });
+    } else if (changeType === "dark-mode-only") {
       untrack(() => {
         void engine.transitionCellImages("crossfade", animateChange);
       });
@@ -189,6 +214,7 @@ export function createChoreoCardRenderLifecycle(
     });
     lastRenderKey = initialKeys.renderKey;
     lastStructuralKey = initialKeys.structuralKey;
+    drawnProps = propsOf(deps);
 
     if (engine.adoptCachedPreview()) {
       markRenderSettled();

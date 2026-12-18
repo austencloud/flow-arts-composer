@@ -59,6 +59,11 @@
      * scene default.
      */
     onBuildChange?: PropBuildPatchSink;
+    /**
+     * One page's height in the phone edit view. Every prop then shares the
+     * first page, and the styles and builds follow on the next.
+     */
+    pageHeight?: number;
   }
 
   let {
@@ -68,7 +73,9 @@
     showBareHands = true,
     build: buildOverride,
     onBuildChange,
+    pageHeight = 0,
   }: Props = $props();
+  const paged = $derived(pageHeight > 0);
 
   const build = $derived(clampFanBuild(buildOverride ?? propFinishState.build));
   const chirality = createGlobalChiralitySeam();
@@ -156,6 +163,8 @@
 
 <div
   class="scene-prop-picker"
+  class:paged
+  style:--prop-page-height={paged ? `${pageHeight}px` : null}
   style:--prop-picker-accent={accentColor || null}
   style:--theme-accent={accentColor || null}
 >
@@ -195,6 +204,11 @@
       {onSelect}
       variant="inline"
       scrollMode="host"
+      flat={paged}
+      fill={paged}
+      wholeNames={paged}
+      stylesAfter={paged}
+      sizeInBar={paged}
       allowedProps={SCENE_PROP_TYPES}
       showColors={false}
       {fanAppearance}
@@ -222,6 +236,38 @@
 
   .canonical-prop-gallery :global(.grid-scroll) {
     padding: 0;
+  }
+
+  /* A page of the phone edit view: every prop on the first page, the styles
+     and the builds after it. The grid's scroller is exactly one page tall,
+     so the tiles share it. A family opened for its styles hugs its tiles
+     instead, and the pages carry them. */
+  .scene-prop-picker.paged .canonical-prop-gallery {
+    order: -1;
+  }
+
+  /* The fan's look opened from its tile shows the same looks the build
+     stage would repeat below it. */
+  .scene-prop-picker.paged:has(:global(.grid-scroll.drilled)) .build-stage {
+    display: none;
+  }
+
+  /* A band wide enough seats the fan's nine looks five across (5 + 4), so
+     each row of them is one page with nothing left alone. */
+  @container (min-width: 30rem) {
+    .scene-prop-picker.paged :global(.fan-look-drill .option-grid) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+
+  .scene-prop-picker.paged .canonical-prop-gallery :global(.prop-grid-root) {
+    height: auto;
+  }
+
+  .scene-prop-picker.paged .canonical-prop-gallery :global(.grid-scroll:not(.drilled)) {
+    flex: none;
+    height: var(--prop-page-height);
+    overflow: hidden;
   }
 
   .build-controls-empty {

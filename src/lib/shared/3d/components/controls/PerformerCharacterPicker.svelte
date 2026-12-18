@@ -1,6 +1,9 @@
 <script lang="ts">
   import { type CharacterId } from "#lib/shared/3d/domain/character-model.js";
-  import { resolveCharacterGrid } from "#lib/shared/3d/domain/character-grid.js";
+  import {
+    resolveCharacterGrid,
+    resolveCharacterPage,
+  } from "#lib/shared/3d/domain/character-grid.js";
   import { characterThumbnailUrl } from "../../constants/r2-cdn";
   import { getCharacterCatalogContext } from "../../context/character-catalog-context";
 
@@ -14,6 +17,12 @@
      * that only gives it a width (a lab page) leaves this off.
      */
     fill?: boolean;
+    /**
+     * The height of one page in the performer edit view's band. The tiles are
+     * then sized so whole rows fill a page, and the band pages through the
+     * rest of the cast. Takes the place of `fill`.
+     */
+    pageHeight?: number;
     onSelect: (id: CharacterId) => void;
     onIntent: (id: CharacterId) => void;
     onCancelIntent: () => void;
@@ -24,6 +33,7 @@
     pendingCharacterId,
     groupLabel = "Select character",
     fill = false,
+    pageHeight = 0,
     onSelect,
     onIntent,
     onCancelIntent,
@@ -46,13 +56,21 @@
   // resolves cannot feed back into the measurement.
   let pickerWidth = $state(0);
   let pickerHeight = $state(0);
+  const paged = $derived(pageHeight > 0);
+  const page = $derived(
+    paged
+      ? resolveCharacterPage(characters.length, pickerWidth, pageHeight, GRID_GAP)
+      : null
+  );
   const grid = $derived(
-    resolveCharacterGrid(
-      characters.length,
-      pickerWidth,
-      fill ? pickerHeight : 0,
-      GRID_GAP
-    )
+    page
+      ? { columns: page.columns, rows: page.rows * page.pages, fills: false }
+      : resolveCharacterGrid(
+          characters.length,
+          pickerWidth,
+          fill && !paged ? pickerHeight : 0,
+          GRID_GAP
+        )
   );
 
   // A tile is its portrait and nothing else. Picking one puts that body on the
@@ -92,13 +110,15 @@
 
 <div
   class="character-picker"
-  class:bounded={fill}
+  class:bounded={fill && !paged}
   bind:clientWidth={pickerWidth}
   bind:clientHeight={pickerHeight}
 >
   <div
     class="character-grid"
     class:fills={grid.fills}
+    class:paged
+    style:--tile-height={page ? `${page.tileHeight}px` : undefined}
     style:--grid-columns={grid.columns}
     style:--grid-rows={grid.rows}
     style:--grid-gap="{GRID_GAP}px"
@@ -227,6 +247,26 @@
       border-color var(--transition-fast),
       transform var(--transition-fast),
       box-shadow var(--transition-fast);
+  }
+
+  /* On pages: whole rows of a fixed height, so each page holds whole rows. */
+  .character-grid.paged {
+    grid-auto-rows: var(--tile-height);
+  }
+
+  .character-grid.paged .character-card {
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* A page tile is narrow: a long name takes a second line rather than
+     being cut. */
+  .character-grid.paged .character-card-name {
+    padding-top: 1rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
 
   .character-grid.fills .character-card {

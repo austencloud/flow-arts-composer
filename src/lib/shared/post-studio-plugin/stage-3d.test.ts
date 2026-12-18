@@ -17,6 +17,7 @@ import {
   STAGE_3D_FALLBACK_SECONDS_PER_TURN,
   postPerformerPositions,
   stage3DCastCharacters,
+  stage3DEffort,
   stage3DOrbitAngle,
   stage3DPerformerSteps,
   stage3DSecondsPerTurn,
@@ -48,6 +49,21 @@ function withAnimation(
     })),
   };
 }
+
+// The Σ-VNY- 3D ending (2026-12-17): its clips said Dab, the stage moved
+// Linear, and the ending's beat feel no longer matched the 2D tunnel above it.
+describe("stage3DEffort", () => {
+  it("moves with the clip's own Movement and paths effort", () => {
+    expect(
+      stage3DEffort({ animationAppearance: { effortPreset: "dab" } }, "linear")
+    ).toBe("dab");
+  });
+
+  it("takes the post's effort when the clip has none of its own", () => {
+    expect(stage3DEffort({ animationAppearance: {} }, "glide")).toBe("glide");
+    expect(stage3DEffort({}, "glide")).toBe("glide");
+  });
+});
 
 describe("stage3DOrbitAngle", () => {
   it("starts at zero where the clip starts and makes one turn per period", () => {

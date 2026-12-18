@@ -1055,6 +1055,7 @@
       triadBuild: cardTriadBuild,
       primaryPropColors: effectivePrimaryPropColors,
       sequence: cardSequence,
+      dropStaleProps: cloudProbeEnabled,
       leftPropType,
       rightPropType,
       browseViewMode,

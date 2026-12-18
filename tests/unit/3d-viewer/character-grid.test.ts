@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveCharacterGrid } from "#lib/shared/3d/domain/character-grid.js";
+import { resolveCharacterGrid, resolveCharacterPage } from "#lib/shared/3d/domain/character-grid.js";
 
 const GAP = 8;
 
@@ -98,5 +98,35 @@ describe("character picker grid", () => {
       columns: 1,
       rows: 1,
     });
+  });
+});
+
+describe("resolveCharacterPage", () => {
+  it("puts two rows of faces on a page of the 707x676 band, not one", () => {
+    const page = resolveCharacterPage(30, 600, 200, 8);
+    expect(page.rows).toBe(2);
+    expect(page.columns).toBe(7);
+    expect(page.pages).toBe(3);
+    // A whole number of rows fills the page, gaps included.
+    expect(page.tileHeight * page.rows + 8 * (page.rows - 1)).toBeLessThanOrEqual(200);
+  });
+
+  it("keeps every tile big enough for a face and a name", () => {
+    for (const [width, height] of [
+      [300, 120],
+      [328, 380],
+      [600, 200],
+      [740, 280],
+    ] as const) {
+      const page = resolveCharacterPage(30, width, height, 8);
+      const tileWidth = (width - 8 * (page.columns - 1)) / page.columns;
+      expect(tileWidth).toBeGreaterThanOrEqual(76);
+      expect(page.tileHeight).toBeGreaterThanOrEqual(72);
+      expect(page.columns * page.rows * page.pages).toBeGreaterThanOrEqual(30);
+    }
+  });
+
+  it("needs one page when the cast fits", () => {
+    expect(resolveCharacterPage(6, 600, 200, 8).pages).toBe(1);
   });
 });
